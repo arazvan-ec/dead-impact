@@ -1,8 +1,15 @@
 {
   "extraKnownMarketplaces": {
-    "xmarks": { "source": { "source": "github", "repo": "arazvan-ec/xmarks" } }
+    "xmarks": {
+      "source": {
+        "source": "github",
+        "repo": "arazvan-ec/xmarks"
+      }
+    }
   },
-  "enabledPlugins": { "flywheel@xmarks": true },
+  "enabledPlugins": {
+    "flywheel@xmarks": true
+  },
   "hooks": {
     "SessionStart": [
       {
