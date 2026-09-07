@@ -8,9 +8,11 @@ núcleo.
 
 ## Disciplina de desarrollo: flywheel (obligatoria)
 
-Este repo usa el plugin **flywheel** (vendored desde `arazvan-ec/xmarks` en
-`.claude/skills/flywheel-*`; también instalable por marketplace vía
-`.claude/settings.json`). Todo cambio de comportamiento sigue el ciclo:
+Este repo usa el plugin **flywheel**, vendored desde `arazvan-ec/xmarks` en
+`.claude/skills/flywheel-*` — la copia vendored es la ÚNICA instalación (no
+habilitar además el marketplace: duplicaría hooks y comandos con skew de
+versiones; se actualiza con `/flywheel-update`). Todo cambio de comportamiento
+sigue el ciclo:
 
 `/flywheel-spec` → `/flywheel-plan` → `/flywheel-work` → `/flywheel-verify` → `/flywheel-compound`
 
