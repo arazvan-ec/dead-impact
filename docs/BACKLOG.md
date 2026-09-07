@@ -7,9 +7,8 @@ idea (en `.claude/flywheel/specs/<slug>.md`) dice el siguiente comando exacto.
 
 ### close-loot-bag — cerrar la bolsa de loot tras lootear un animal
 
-- Spec: `.claude/flywheel/specs/close-loot-bag.md` — **signed 2026-09-07**.
-- **Siguiente paso: `/flywheel-plan close-loot-bag`**, después `/flywheel-work`
-  (implementación test-first) y `/flywheel-verify`.
+- Spec: `.claude/flywheel/specs/close-loot-bag.md` — el siguiente comando es el
+  que indique su línea `**Status:**` (fuente única del estado vivo).
 - Pendiente que requiere al usuario y su móvil (tras el work):
   1. Recortar el PNG real del botón de cierre → `assets/templates/close-loot-bag@<WxH>.png`
      y poner coords de fallback reales en `src/config/targets.js`.
