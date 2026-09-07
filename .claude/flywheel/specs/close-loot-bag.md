@@ -13,7 +13,9 @@ In scope:
   captura pantalla, detecta el botón de cerrar la bolsa de loot por template
   matching y lo pulsa vía gesto de accesibilidad.
 - Fallback a coordenadas fijas (definidas a una resolución base y escaladas a la
-  del dispositivo) tras N fallos consecutivos de matching.
+  del dispositivo) tras `fallbackAfterMisses` fallos consecutivos de matching.
+  **Deshabilitado por defecto** en cada target (`fallback.enabled: false`) hasta
+  calibrarlo en dispositivo.
 - Núcleo puro testeable en desktop con Node (sin dispositivo).
 - Modo `dryRun` (loguea el tap resuelto sin pulsar) para la puesta a punto.
 - Condiciones de parada: `maxRuntimeMs`, `maxTaps`, `maxConsecutiveMisses`.
@@ -36,7 +38,13 @@ tecla física (`events.observeKey`), empaquetado APK.
 
 Template matching con `images.matchTemplate(captureScreen(), tpl, {threshold, region, max:1})`
 leyendo `.best` (da similarity para logging/tuning), con fallback a coordenadas
-escaladas tras `maxConsecutiveMisses`. Tap con `press(x, y, duración)` — gesto
+escaladas tras `fallbackAfterMisses` fallos — umbral distinto y **menor** que el
+stop `maxConsecutiveMisses`, para que ambos puedan actuar. Un tap de fallback NO
+resetea el contador de misses; solo lo resetean un match de template o un verify
+de fallback exitoso. Verify de un tap de fallback (el template no está
+disponible por definición, señal independiente): diff de píxeles de la `region`
+antes/después del tap — si la región no cambia, el tap cuenta como miss.
+Tap con `press(x, y, duración)` — gesto
 de accesibilidad bloqueante, Android 7+, y la duración aleatoria humaniza gratis.
 Arranque: `auto.waitFor()` + `images.requestScreenCapture()` (denegación → toast
 y salida limpia).
@@ -110,6 +118,12 @@ inyectados; solo `src/autojs/` toca globals AutoJS6.
   hace fuera del juego (pantalla inocua).
 - Stops obligatorios activos siempre (`maxRuntimeMs`, `maxTaps`,
   `maxConsecutiveMisses`) — un bucle de taps desbocado es el mayor riesgo.
+  `fallbackAfterMisses < maxConsecutiveMisses` (validado por config-validate).
+- Fallback deshabilitado por defecto: un tap a coordenadas sin confirmación de
+  que la bolsa está abierta solo se habilita tras calibrar en dispositivo.
+- Las plantillas `@<WxH>` no cubren cambios de escala por config gráfica del
+  juego a igual resolución; el smoke test en dispositivo lo valida antes de
+  fijar el threshold.
 - Denegación de captura de pantalla → toast + salida limpia, nunca reintento
   infinito.
 - Memoria: reciclar plantillas al cerrar; jamás el Image de `captureScreen()`.
