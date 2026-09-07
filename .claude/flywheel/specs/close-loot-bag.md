@@ -43,7 +43,10 @@ stop `maxConsecutiveMisses`, para que ambos puedan actuar. Un tap de fallback NO
 resetea el contador de misses; solo lo resetean un match de template o un verify
 de fallback exitoso. Verify de un tap de fallback (el template no está
 disponible por definición, señal independiente): diff de píxeles de la `region`
-antes/después del tap — si la región no cambia, el tap cuenta como miss.
+antes/después del tap — si la región no cambia, el tap cuenta como miss. El diff
+debe superar un umbral mínimo de cambio y medirse tras el cooldown (animaciones
+o partículas del juego cambian píxeles sin que la bolsa cierre); su calibración
+va junto a la del threshold en dispositivo.
 Tap con `press(x, y, duración)` — gesto
 de accesibilidad bloqueante, Android 7+, y la duración aleatoria humaniza gratis.
 Arranque: `auto.waitFor()` + `images.requestScreenCapture()` (denegación → toast
@@ -134,4 +137,6 @@ inyectados; solo `src/autojs/` toca globals AutoJS6.
 
 `bash run-tests.sh` sale con código 0 (suite `node --test` cubriendo scaling,
 humanize, config-validate, target-resolver, task-machine y runner con mocks),
-y `node --check main.js src/autojs/*.js src/tasks/*.js` sale 0.
+y `for f in main.js src/autojs/*.js src/tasks/*.js; do node --check "$f" || exit 1; done`
+sale 0 — en bucle porque `node --check` solo valida su primer argumento y trata
+el resto como argv del script.
