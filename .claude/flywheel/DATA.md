@@ -7,10 +7,14 @@ escriben son ficheros versionados de este repo.
 
 ## Access
 
-Edición directa de ficheros + `git add`. Un write ha "aterrizado" cuando el
-fichero está presente en el árbol **y staged**.
+Edición directa de ficheros + `git add` + `git commit`. Un write ha
+"aterrizado" cuando está **commiteado** (commit atómico por cambio lógico);
+los procesos `/flywheel-run` commitean su resultado como parte de la ejecución.
 
 ## Schema
+
+Este fichero es el **canónico** del schema persistido; specs y contratos lo
+referencian en vez de duplicar los campos.
 
 - `src/config/targets.js` — registro de targets de automatización: un objeto por
   target-id con `{ template, fallback {x,y}, region, threshold, cooldownMs }`.
