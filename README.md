@@ -15,6 +15,13 @@ idea. El código AutoJS6 se desarrolla siguiendo el ciclo flywheel
 - Pendiente y siguiente paso: ver `docs/BACKLOG.md` y la sección
   «Trabajo pendiente / cómo continuar» de `CLAUDE.md`.
 
+## Uso responsable
+
+La entrada automatizada puede contravenir los términos de servicio del juego.
+El proyecto está pensado para sesiones cortas y supervisadas: `dryRun` por
+defecto hasta calibrar y stops obligatorios (`maxRuntimeMs`, `maxTaps`,
+`maxConsecutiveMisses`) siempre activos.
+
 ## Desarrollo
 
 Abre el repo con Claude Code (los comandos `/flywheel-*` cargan solos desde
