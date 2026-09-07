@@ -17,7 +17,11 @@ Este fichero es el **canónico** del schema persistido; specs y contratos lo
 referencian en vez de duplicar los campos.
 
 - `src/config/targets.js` — registro de targets de automatización: un objeto por
-  target-id con `{ template, fallback {x,y}, region, threshold, cooldownMs }`.
+  target-id con `{ template, fallback {x, y, enabled}, region, threshold,
+  cooldownMs, fallbackAfterMisses? }`. `fallback.enabled` es `false` por defecto
+  hasta calibrar en dispositivo. `fallbackAfterMisses` tiene su default en
+  `src/config/settings.js` con override opcional por target; siempre menor que
+  el stop `maxConsecutiveMisses` (invariante validada por config-validate).
 - `assets/templates/<target-id>@<WxH>.png` — recorte PNG del elemento a detectar,
   nombrado por resolución de captura.
 - `src/tasks/<target-id>.js` — definición de la tarea que consume el target.
