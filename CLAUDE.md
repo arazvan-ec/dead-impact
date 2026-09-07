@@ -31,6 +31,12 @@ Al empezar una sesión para desarrollar una idea con flywheel:
 3. Ejecuta ese comando y avanza el ciclo; al cerrar, actualiza `Status:` y el
    backlog para la siguiente sesión.
 
+**Pendiente ahora mismo**: el spec `close-loot-bag` está firmado; el siguiente
+paso es `/flywheel-plan close-loot-bag` y después `/flywheel-work` (toda la
+implementación AutoJS6 está por hacer). El contrato pilar 2 `add-tap-task`
+(`/flywheel-process`) se creará cuando la primera tarea pase `/flywheel-verify`.
+Detalle y pendientes de dispositivo: `docs/BACKLOG.md`.
+
 ## Convenciones del proyecto (cuando exista código)
 
 - Solo `src/autojs/` puede tocar globals de AutoJS6 (`images`, `press`, `auto`,
