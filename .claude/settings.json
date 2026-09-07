@@ -1,7 +1,7 @@
 {
   "permissions": {
     "allow": [
-      "Bash(bash run-tests.sh*)"
+      "Bash(bash run-tests.sh:*)"
     ]
   },
   "hooks": {
