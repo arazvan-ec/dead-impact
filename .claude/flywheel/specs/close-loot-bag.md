@@ -26,7 +26,7 @@ tecla física (`events.observeKey`), empaquetado APK.
 
 | Entidad | Campos clave | Relación |
 | --- | --- | --- |
-| target | id, template (ruta PNG), fallback {x,y}@baseRes, region, threshold, cooldownMs | registrado en `src/config/targets.js`; su PNG vive en `assets/templates/<id>@<WxH>.png` |
+| target | ver Schema en `.claude/flywheel/DATA.md` (canónico del schema persistido) | registrado en `src/config/targets.js`; su PNG en `assets/templates/` |
 | task | targetId, regla verify ("el target desaparece tras el tap"), overrides de stops | `src/tasks/<id>.js`; consume un target |
 | match | point {x,y} nativo, similarity | producido por el adaptador screen; consumido por target-resolver |
 | tap resuelto | point, source: 'template'\|'fallback', durationMs | salida de target-resolver; ejecutado por tapper |
