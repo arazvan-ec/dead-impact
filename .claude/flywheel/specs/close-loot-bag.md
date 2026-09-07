@@ -43,10 +43,14 @@ stop `maxConsecutiveMisses`, para que ambos puedan actuar. Un tap de fallback NO
 resetea el contador de misses; solo lo resetean un match de template o un verify
 de fallback exitoso. Verify de un tap de fallback (el template no está
 disponible por definición, señal independiente): diff de píxeles de la `region`
-antes/después del tap — si la región no cambia, el tap cuenta como miss. El diff
-debe superar un umbral mínimo de cambio y medirse tras el cooldown (animaciones
-o partículas del juego cambian píxeles sin que la bolsa cierre); su calibración
-va junto a la del threshold en dispositivo.
+antes/después del tap, comparado contra el **ruido base** — el diff entre frames
+consecutivos SIN tap, que la máquina mide gratis durante SCAN (animaciones y
+partículas cambian píxeles constantemente, un diff crudo sería fail-open).
+Verify-éxito solo si el diff post-tap, medido tras el cooldown, supera
+claramente ese ruido (factor configurable); en caso contrario el tap cuenta
+como miss y no resetea el contador. Si en dispositivo el ruido no permite
+separar la señal, el fallback se degrada a «no verificable»: nunca resetea el
+contador y queda acotado solo por `maxTaps` + `cooldownMs`, documentado así.
 Tap con `press(x, y, duración)` — gesto
 de accesibilidad bloqueante, Android 7+, y la duración aleatoria humaniza gratis.
 Arranque: `auto.waitFor()` + `images.requestScreenCapture()` (denegación → toast
