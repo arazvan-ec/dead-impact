@@ -55,3 +55,35 @@ Al empezar una sesión para desarrollar una idea con flywheel:
   `src/tasks/` + registro en `main.js`. Nunca modificar `src/core/` para ello.
 - En dispositivo: siempre `dryRun` primero; nunca reciclar el `Image` de
   `captureScreen()`, sí las plantillas de `images.read()`.
+
+## Prompts de job: contexto resuelto, no redescubierto (norma de todo plan)
+
+Todo plan que reparta el trabajo en jobs (`/flywheel-plan`) crea un issue por job,
+y ese issue lleva el prompt con el que se abre la sesión nueva. Ese prompt es el
+contrato de arranque: la sesión gasta su contexto **implementando**, no
+averiguando cómo está el repo. Cada prompt lleva, en este orden:
+
+1. **Identidad** — repo, issue y rama a crear (`claude/job-<n>-<stream>`).
+2. **Estado de `main` ya comprobado** — lo que la sesión encontrará hecho, para
+   que no lo investigue: cómo se ejecuta la suite, qué hay y qué no hay en `src/`,
+   versión de Node, dependencias (ninguna).
+3. **Normas que muerden** — lo que hará fallar la suite si se ignora. Hoy: la
+   sintaxis que Rhino no soporta y que vigila `test/rhino-compat.test.js`.
+4. **Qué leer y qué NO** — las secciones exactas del plan y del spec que ese job
+   necesita, con la orden explícita de no explorar el resto del repo ni los
+   ficheros de otros streams.
+5. **Trabajo** — el comando flywheel, las tareas exactas (solo las suyas),
+   test-first donde el plan lo marque, y los ficheros propios como lista cerrada.
+6. **Qué hacer si un contrato no encaja** — no cambiarlo: anotarlo en el PR.
+7. **Cierre** — commit atómico por tarea con su check en verde y push tras cada
+   uno, `bash run-tests.sh` verde antes de cada push, `/flywheel-verify`, PR con
+   `Closes #N` y resumen final.
+
+Dos reglas que sostienen esto:
+
+- **No duplicar contratos.** El prompt *apunta* a las secciones del plan; nunca
+  las copia. El plan es la única fuente: una copia en el issue deriva en silencio.
+- **Estado visible en el issue.** Un issue abierto no distingue «sin empezar» de
+  «en curso», y con jobs en paralelo eso provoca trabajo duplicado o arrancado
+  antes de tiempo. Cada sesión comenta en su issue sus transiciones de estado
+  (arranque y PR abierto); el detalle técnico vive en el PR, no en el issue.
