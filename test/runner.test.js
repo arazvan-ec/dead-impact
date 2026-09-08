@@ -426,3 +426,19 @@ test('E1: con los settings REALES (dryRun true) no se toca la pantalla', () => {
   assert.equal(entradas[0].source, 'template');
   assert.equal(r.resultado.taps, 1, 'pero el tap se cuenta igual');
 });
+
+test('E2: el registro real de la tarea compone con la config real', () => {
+  const taskReal = require('../src/tasks/close-loot-bag');
+  assert.ok(targetsReales[taskReal.targetId], 'la tarea apunta a un target que existe');
+  const c = effective(
+    settingsReales,
+    Object.assign({ id: taskReal.targetId }, targetsReales[taskReal.targetId]),
+    taskReal
+  );
+  // Los stops embarcados, sin overrides: es lo que correra en el movil.
+  assert.deepEqual(c.stops, settingsReales.stops);
+  assert.equal(c.verify, 'target-gone');
+  assert.equal(c.template, targetsReales[taskReal.targetId].template);
+  assert.ok(c.fallbackAfterMisses < c.stops.maxConsecutiveMisses,
+    'el fallback tiene que poder actuar antes que el stop');
+});
