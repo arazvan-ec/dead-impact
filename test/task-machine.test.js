@@ -321,3 +321,141 @@ test('regla 5: el frame de verify no alimenta noise', () => {
     assert.deepEqual(r.state.noise, [0.01, 0.02, 0.03], pendiente);
   });
 });
+
+// --- Regla 5, verify de fallback ------------------------------------------
+//
+// El tap a ciegas solo se da por bueno si el frame siguiente cambio MUCHO mas
+// que el ruido de fondo medido durante el escaneo:
+//   baseline = noise.length >= minSamples ? max(noise) : null
+//   ok ⇔ diff > noiseFactor * baseline
+// El sentido de la desigualdad es lo que sostiene el sistema: al revés (o con
+// `>=`, o con la media en vez del maximo) queda fail-open y da por cerrada una
+// bolsa que sigue abierta.
+
+function verifyFallback(c, extra) {
+  const s = state(c, Object.assign({ phase: 'COOLDOWN', pendingSource: 'fallback' }, extra || {}));
+  return s;
+}
+
+test('regla 5 fallback: un caso por reason', () => {
+  const c = cfg({ fallback: CON_FALLBACK, fallbackVerify: { noiseFactor: 3, minSamples: 3, window: 8 } });
+  const casos = [
+    {
+      nombre: 'noise vacio → no-baseline',
+      noise: [],
+      diff: 0.9,
+      ok: false,
+      reason: 'no-baseline',
+    },
+    {
+      nombre: 'menos muestras que minSamples → no-baseline',
+      noise: [0.01, 0.02],
+      diff: 0.9,
+      ok: false,
+      reason: 'no-baseline',
+    },
+    {
+      nombre: 'baseline bajo y diff muy por encima → diff (ok)',
+      noise: [0.01, 0.01, 0.02],
+      diff: 0.5,
+      ok: true,
+      reason: 'diff',
+    },
+    {
+      nombre: 'baseline alto y diff por debajo del listón → no-diff',
+      noise: [0.1, 0.2, 0.3],
+      diff: 0.5,
+      ok: false,
+      reason: 'no-diff',
+    },
+    {
+      nombre: 'sin diff observado → no-diff',
+      noise: [0.01, 0.01, 0.02],
+      diff: null,
+      ok: false,
+      reason: 'no-diff',
+    },
+    {
+      nombre: 'factor·baseline ≥ 1 → noise-saturated',
+      noise: [0.34, 0.34, 0.34],
+      diff: 0.99,
+      ok: false,
+      reason: 'noise-saturated',
+    },
+    {
+      nombre: 'factor·baseline exactamente 1 → noise-saturated',
+      noise: [1 / 3, 0.1, 0.1],
+      diff: 1,
+      ok: false,
+      reason: 'noise-saturated',
+    },
+  ];
+  casos.forEach((caso) => {
+    const r = machine.step(verifyFallback(c, { noise: caso.noise, misses: 9 }), frame(null, caso.diff), 0);
+    assert.deepEqual(r.state.lastVerify, { ok: caso.ok, reason: caso.reason }, caso.nombre);
+    assert.equal(r.state.misses, caso.ok ? 0 : 10, `${caso.nombre}: misses`);
+    assert.equal(r.state.phase, 'SCAN', caso.nombre);
+    assert.equal(r.state.pendingSource, null, caso.nombre);
+    assert.deepEqual(r.actions, [{ type: 'SLEEP', ms: c.scanIntervalMs }], caso.nombre);
+  });
+});
+
+test('regla 5 fallback: la desigualdad es estricta — igualar el listón no vale', () => {
+  const c = cfg({ fallback: CON_FALLBACK, fallbackVerify: { noiseFactor: 3, minSamples: 3, window: 8 } });
+  // baseline = 0.1 → listón = 0.3
+  const noise = [0.05, 0.1, 0.02];
+  const casos = [
+    { diff: 0, ok: false, reason: 'no-diff' },
+    { diff: 0.1, ok: false, reason: 'no-diff' },
+    { diff: 0.2999, ok: false, reason: 'no-diff' },
+    { diff: 0.3, ok: false, reason: 'no-diff' },
+    { diff: 0.3001, ok: true, reason: 'diff' },
+    { diff: 1, ok: true, reason: 'diff' },
+  ];
+  casos.forEach((caso) => {
+    const r = machine.step(verifyFallback(c, { noise: noise }), frame(null, caso.diff), 0);
+    assert.deepEqual(
+      r.state.lastVerify,
+      { ok: caso.ok, reason: caso.reason },
+      `diff ${caso.diff} contra listón 0.3`
+    );
+  });
+});
+
+test('regla 5 fallback: el baseline es el MAXIMO del ruido, no la media ni el ultimo', () => {
+  const c = cfg({ fallback: CON_FALLBACK, fallbackVerify: { noiseFactor: 3, minSamples: 3, window: 8 } });
+  // media 0.107 (listón 0.32) y ultimo 0.01 (listón 0.03) darian ok con diff
+  // 0.5; el maximo 0.3 pone el listón en 0.9 y lo deja en no-diff.
+  const r = machine.step(verifyFallback(c, { noise: [0.3, 0.01, 0.01] }), frame(null, 0.5), 0);
+  assert.deepEqual(r.state.lastVerify, { ok: false, reason: 'no-diff' });
+});
+
+test('regla 5 fallback: minSamples se cumple justo en el limite', () => {
+  const c = cfg({ fallback: CON_FALLBACK, fallbackVerify: { noiseFactor: 3, minSamples: 3, window: 8 } });
+  const dos = machine.step(verifyFallback(c, { noise: [0.01, 0.01] }), frame(null, 0.9), 0);
+  assert.equal(dos.state.lastVerify.reason, 'no-baseline');
+  const tres = machine.step(verifyFallback(c, { noise: [0.01, 0.01, 0.01] }), frame(null, 0.9), 0);
+  assert.deepEqual(tres.state.lastVerify, { ok: true, reason: 'diff' });
+});
+
+test('regla 5 fallback: sin baseline y sin diff manda no-baseline', () => {
+  const c = cfg({ fallback: CON_FALLBACK });
+  const r = machine.step(verifyFallback(c, { noise: [] }), frame(null, null), 0);
+  assert.deepEqual(r.state.lastVerify, { ok: false, reason: 'no-baseline' });
+});
+
+test('regla 5 fallback: ningun caso da ok con el listón sin superar (barrido)', () => {
+  const c = cfg({ fallback: CON_FALLBACK, fallbackVerify: { noiseFactor: 4, minSamples: 2, window: 8 } });
+  [[0.05, 0.02], [0.1, 0.1], [0.2, 0.05], [0.24, 0.01]].forEach((noise) => {
+    const baseline = Math.max(noise[0], noise[1]);
+    [null, 0, 0.01, 0.1, 0.3, 0.5, 0.8, 1].forEach((diff) => {
+      const r = machine.step(verifyFallback(c, { noise: noise }), frame(null, diff), 0);
+      const esperado = diff !== null && 4 * baseline < 1 && diff > 4 * baseline;
+      assert.equal(
+        r.state.lastVerify.ok,
+        esperado,
+        `noise ${JSON.stringify(noise)} (listón ${4 * baseline}) con diff ${diff}`
+      );
+    });
+  });
+});

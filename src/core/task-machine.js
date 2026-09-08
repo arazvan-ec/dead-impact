@@ -38,13 +38,45 @@ function ventana(valores, valor, tamano) {
   return salida.length > tamano ? salida.slice(salida.length - tamano) : salida;
 }
 
-// Regla 5: veredicto del tap pendiente. Template: el tap surtio efecto si el
-// objetivo ya NO esta (ok ⇔ !hit).
+// Suelo de ruido: el mayor cambio observado entre frames consecutivos mientras
+// se escaneaba. El MAXIMO y no la media: basta un frame agitado para que la
+// media deje el liston por debajo del ruido real y el verify de fallback se
+// vuelva fail-open. null mientras no haya muestras suficientes.
+function baselineDeRuido(noise, minSamples) {
+  if (noise.length < minSamples) return null;
+  let mayor = noise[0];
+  noise.forEach((valor) => {
+    if (valor > mayor) mayor = valor;
+  });
+  return mayor;
+}
+
+// Regla 5: veredicto del tap pendiente.
+//
+// Template: el tap surtio efecto si el objetivo ya NO esta (ok ⇔ !hit).
+//
+// Fallback: el tap fue a ciegas, asi que solo se da por bueno si el frame
+// siguiente cambio MUCHO mas que el ruido de fondo — `diff > noiseFactor *
+// baseline`, estricto. Invertir la desigualdad, relajarla a `>=` o dar por
+// bueno un caso sin datos deja el sistema fail-open: daria por cerrada una
+// bolsa que sigue abierta y el bucle seguiria tapeando a ciegas. Por eso los
+// tres casos sin evidencia (`no-baseline`, `no-diff`, `noise-saturated`) son
+// ok:false, nunca un ok por defecto.
 function verificar(state, event, hit) {
   if (state.pendingSource === 'template') {
     return hit ? { ok: false, reason: 'visible' } : { ok: true, reason: 'gone' };
   }
-  return { ok: false, reason: 'no-baseline' };
+  const fv = state.cfg.fallbackVerify;
+  const baseline = baselineDeRuido(state.noise, fv.minSamples);
+  // Orden de los reasons: el del plan. Sin baseline no hay nada que comparar;
+  // sin diff tampoco; y si el liston llega a 1 es inalcanzable por definicion
+  // (diff es una fraccion de [0,1]), asi que el caso no es verificable.
+  if (baseline === null) return { ok: false, reason: 'no-baseline' };
+  if (event.diff === null || event.diff === undefined) return { ok: false, reason: 'no-diff' };
+  const liston = fv.noiseFactor * baseline;
+  if (liston >= 1) return { ok: false, reason: 'noise-saturated' };
+  if (event.diff > liston) return { ok: true, reason: 'diff' };
+  return { ok: false, reason: 'no-diff' };
 }
 
 function init(cfg, now) {
