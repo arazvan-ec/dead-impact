@@ -265,4 +265,5 @@ Patrón del prompt: «Lee este plan (sección Job N) y el spec;
 ejecuta con `/flywheel-work close-loot-bag` SOLO las tareas del Job N, TF donde
 el plan lo marca; toca únicamente los ficheros propios del job; commit atómico
 por tarea; `bash run-tests.sh` verde; `/flywheel-verify` sobre el check del job;
-PR a `main` enlazando el issue».
+PR a `main` con `Closes #N` en la descripción». Así cada issue se cierra al
+mergear y la barra de sub-issues del epic #3 refleja el progreso sola.
