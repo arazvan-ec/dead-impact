@@ -459,3 +459,85 @@ test('regla 5 fallback: ningun caso da ok con el listón sin superar (barrido)',
     });
   });
 });
+
+// --- B5: pureza y guion completo ------------------------------------------
+
+// Congela el objeto y todo lo que cuelga de el: si `step` intentara mutar el
+// state (o su cfg, o la ventana de ruido), en modo estricto lanzaria.
+function congelarProfundo(valor) {
+  if (valor === null || typeof valor !== 'object') return valor;
+  Object.getOwnPropertyNames(valor).forEach((clave) => congelarProfundo(valor[clave]));
+  return Object.freeze(valor);
+}
+
+test('congelarProfundo protege de verdad (control del propio test)', () => {
+  const objeto = congelarProfundo({ a: { b: [1] } });
+  assert.throws(() => {
+    objeto.a.b.push(2);
+  });
+  assert.throws(() => {
+    objeto.a.b = [];
+  });
+});
+
+test('B5: step no muta el state ni con el state congelado recursivamente', () => {
+  const c = cfg({ fallback: CON_FALLBACK, fallbackAfterMisses: 2, verify: 'target-gone' });
+  const eventos = [
+    frame(null, 0.01),
+    frame(null, 0.02),
+    frame(hitAt(10, 20), 0.03),
+    frame(null, 0.9),
+    TICK,
+  ];
+  const estados = [
+    state(c, {}),
+    state(c, { misses: 2, noise: [0.01, 0.02, 0.03] }),
+    state(c, { phase: 'COOLDOWN', pendingSource: 'template' }),
+    state(c, { phase: 'COOLDOWN', pendingSource: 'fallback', noise: [0.01, 0.02, 0.03] }),
+    state(c, { phase: 'DONE', stop: { reason: 'maxTaps' } }),
+  ];
+  estados.forEach((base, i) => {
+    eventos.forEach((evento, j) => {
+      const congelado = congelarProfundo(state(c, base));
+      const antes = JSON.stringify(congelado);
+      const r = machine.step(congelado, congelarProfundo(evento), 1000);
+      assert.equal(JSON.stringify(congelado), antes, `estado ${i} / evento ${j}: state intacto`);
+      assert.ok(r.state && Array.isArray(r.state.noise), `estado ${i} / evento ${j}: devuelve un state usable`);
+    });
+  });
+});
+
+test('B5: el state devuelto es un objeto nuevo cuando algo cambia', () => {
+  const c = cfg();
+  const s = congelarProfundo(state(c));
+  const r = machine.step(s, frame(null), 0);
+  assert.notEqual(r.state, s, 'no devuelve la misma referencia tras un cambio');
+  assert.equal(s.misses, 0, 'el original sigue a 0');
+  assert.equal(r.state.misses, 1);
+});
+
+test('B5: guion [miss, miss, hit, gone] → exactamente 1 TAP y el bucle vuelve a SCAN', () => {
+  const c = cfg({ fallback: CON_FALLBACK, fallbackAfterMisses: 8 });
+  const guion = [
+    frame(null, 0.01),
+    frame(null, 0.02),
+    frame(hitAt(500, 1200), 0.03),
+    frame(null, 0.9),
+  ];
+  let s = congelarProfundo(machine.init(c, 0));
+  const acciones = [];
+  guion.forEach((evento, i) => {
+    const r = machine.step(s, evento, i * 100);
+    acciones.push(r.actions);
+    s = congelarProfundo(r.state);
+  });
+  const taps = acciones.reduce((suma, lista) => suma.concat(lista.filter((a) => a.type === 'TAP')), []);
+  assert.deepEqual(taps, [{ type: 'TAP', source: 'template', anchor: { x: 500, y: 1200 } }]);
+  assert.equal(s.taps, 1);
+  assert.equal(s.misses, 0, 'el verify en gone reinicio misses');
+  assert.equal(s.phase, 'SCAN');
+  assert.equal(s.pendingSource, null);
+  assert.deepEqual(s.lastVerify, { ok: true, reason: 'gone' });
+  assert.deepEqual(s.noise, [0.01, 0.02], 'ni el frame del tap ni el del verify alimentan noise');
+  assert.equal(s.stop, null);
+});
