@@ -162,3 +162,141 @@ test('tras release, un match vuelve a leer la plantilla en vez de usar una recic
     assert.deepEqual(spies.images.read, [TARGET.template, TARGET.template]);
   });
 });
+
+// --- regionDiff ------------------------------------------------------------
+
+const NEGRO = 0xff000000;
+const BLANCO = 0xffffffff;
+
+// Imagen `ancho`x`alto` donde `pintar(x, y)` decide el color de cada píxel.
+function imagenPintada(ancho, alto, pintar, nombre) {
+  const pixels = new Array(ancho * alto);
+  for (let y = 0; y < alto; y += 1) {
+    for (let x = 0; x < ancho; x += 1) pixels[y * ancho + x] = pintar(x, y);
+  }
+  return mocks.crearImagen({ width: ancho, height: alto, pixels: pixels, nombre: nombre });
+}
+
+test('regionDiff sin frame previo devuelve null', () => {
+  conMocks({}, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+    const img = imagenPintada(4, 4, () => NEGRO);
+    assert.equal(screen.regionDiff(null, img, [0, 0, 4, 4]), null);
+  });
+});
+
+test('regionDiff de dos imágenes idénticas es 0', () => {
+  conMocks({}, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+    const prev = imagenPintada(4, 4, (x, y) => (x + y) % 2 ? NEGRO : BLANCO, 'prev');
+    const img = imagenPintada(4, 4, (x, y) => (x + y) % 2 ? NEGRO : BLANCO, 'img');
+    assert.equal(screen.regionDiff(prev, img, [0, 0, 4, 4]), 0);
+  });
+});
+
+test('regionDiff de dos imágenes opuestas es 1', () => {
+  conMocks({}, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+    const prev = imagenPintada(4, 4, () => NEGRO, 'prev');
+    const img = imagenPintada(4, 4, () => BLANCO, 'img');
+    assert.equal(screen.regionDiff(prev, img, [0, 0, 4, 4]), 1);
+  });
+});
+
+test('regionDiff con la mitad de los píxeles cambiados es 0.5', () => {
+  conMocks({}, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+    const prev = imagenPintada(4, 4, () => NEGRO, 'prev');
+    const img = imagenPintada(4, 4, (x, y) => (y < 2 ? BLANCO : NEGRO), 'img');
+    assert.equal(screen.regionDiff(prev, img, [0, 0, 4, 4]), 0.5);
+  });
+});
+
+test('regionDiff solo mira dentro de la región: un cambio fuera no cuenta', () => {
+  conMocks({}, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+    const prev = imagenPintada(8, 8, () => NEGRO, 'prev');
+    const img = imagenPintada(8, 8, (x, y) => (x >= 4 ? BLANCO : NEGRO), 'img');
+    assert.equal(screen.regionDiff(prev, img, [0, 0, 4, 8]), 0, 'la mitad izquierda no ha cambiado');
+    assert.equal(screen.regionDiff(prev, img, [4, 0, 4, 8]), 1, 'la mitad derecha ha cambiado entera');
+  });
+});
+
+test('regionDiff hace UNA llamada Java por imagen, nunca un pixel por muestra', () => {
+  conMocks({}, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+    const prev = imagenPintada(16, 16, () => NEGRO, 'prev');
+    const img = imagenPintada(16, 16, () => BLANCO, 'img');
+
+    screen.regionDiff(prev, img, [0, 0, 16, 16]);
+
+    assert.equal(prev.getPixelsCalls.length, 1, 'una sola lectura del frame anterior');
+    assert.equal(img.getPixelsCalls.length, 1, 'una sola lectura del frame actual');
+    assert.equal(spies.buffers.length, 2, 'un buffer int[] por imagen, reservado del lado Java');
+    spies.buffers.forEach((buffer) => {
+      assert.equal(buffer.tipo, 'int', 'el buffer tiene que ser un int[] real: Rhino no escribe de vuelta en un array JS');
+      assert.equal(buffer.longitud, 16 * 16);
+    });
+    assert.equal(typeof images.pixel, 'undefined', 'ni siquiera está disponible images.pixel: si se usara, reventaría');
+  });
+});
+
+test('regionDiff con el mismo Image en prev e img es 0 sin tocar Java', () => {
+  conMocks({}, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+    // `captureScreen()` puede devolver el mismo objeto dos veces seguidas
+    // (la doc habla de ~16ms): eso es «no ha cambiado nada», no un diff.
+    const frame = imagenPintada(4, 4, () => NEGRO, 'frame');
+    assert.equal(screen.regionDiff(frame, frame, [0, 0, 4, 4]), 0);
+    assert.equal(frame.getPixelsCalls.length, 0, 'no hace falta ninguna llamada Java');
+  });
+});
+
+test('regionDiff recorta la región a los límites de la imagen en vez de reventar', () => {
+  conMocks({}, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+    const prev = imagenPintada(4, 4, () => NEGRO, 'prev');
+    const img = imagenPintada(4, 4, () => BLANCO, 'img');
+    // getPixels de Android lanza si el recorte se sale; una región mal
+    // escalada no puede tumbar el bucle de escaneo.
+    assert.equal(screen.regionDiff(prev, img, [2, 2, 100, 100]), 1);
+    assert.deepEqual(
+      { x: img.getPixelsCalls[0].x, y: img.getPixelsCalls[0].y, w: img.getPixelsCalls[0].width, h: img.getPixelsCalls[0].height },
+      { x: 2, y: 2, w: 2, h: 2 },
+    );
+  });
+});
+
+test('regionDiff con una región vacía o fuera de la imagen devuelve null', () => {
+  conMocks({}, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+    const prev = imagenPintada(4, 4, () => NEGRO, 'prev');
+    const img = imagenPintada(4, 4, () => BLANCO, 'img');
+    assert.equal(screen.regionDiff(prev, img, [0, 0, 0, 4]), null, 'ancho 0: nada que observar');
+    assert.equal(screen.regionDiff(prev, img, [10, 10, 4, 4]), null, 'entera fuera de la imagen');
+  });
+});
+
+test('regionDiff usa el solape cuando los dos frames no miden lo mismo', () => {
+  conMocks({}, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+    const prev = imagenPintada(4, 4, () => NEGRO, 'prev');
+    const img = imagenPintada(8, 8, () => BLANCO, 'img');
+    assert.equal(screen.regionDiff(prev, img, [0, 0, 8, 8]), 1);
+    assert.equal(prev.getPixelsCalls[0].width, 4, 'el recorte se limita a lo que existe en ambas');
+  });
+});
+
+test('regionDiff redondea una región fraccionaria: getPixels no acepta decimales', () => {
+  conMocks({}, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+    const prev = imagenPintada(8, 8, () => NEGRO, 'prev');
+    const img = imagenPintada(8, 8, () => BLANCO, 'img');
+    assert.equal(screen.regionDiff(prev, img, [1.4, 2.6, 3.5, 2.2]), 1);
+    const llamada = img.getPixelsCalls[0];
+    assert.deepEqual(
+      { x: llamada.x, y: llamada.y, w: llamada.width, h: llamada.height },
+      { x: 1, y: 3, w: 4, h: 2 },
+    );
+  });
+});
