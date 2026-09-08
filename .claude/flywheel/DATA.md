@@ -24,7 +24,13 @@ referencian en vez de duplicar los campos.
   el stop `maxConsecutiveMisses` (invariante validada por config-validate).
 - `assets/templates/<target-id>@<WxH>.png` — recorte PNG del elemento a detectar,
   nombrado por resolución de captura.
-- `src/tasks/<target-id>.js` — definición de la tarea que consume el target.
+- `src/tasks/<target-id>.js` — registro de la tarea que consume el target:
+  `{ targetId, verify, stops? }`. `targetId` es el id de la entrada de
+  `targets.js` que la tarea automatiza (y debe coincidir con ella: invariante
+  validada por `effective`). `verify` es `'target-gone'` o `'none'`. `stops` es
+  un objeto de overrides opcionales sobre `settings.stops`; los que no aparezcan
+  se heredan, y `maxConsecutiveMisses` sigue teniendo que quedar por encima del
+  `fallbackAfterMisses` efectivo.
 - `.claude/flywheel/runs/<slug>/<fecha>.jsonl` — telemetría de ejecuciones.
 
 ## Conventions
