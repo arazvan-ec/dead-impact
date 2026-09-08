@@ -1,6 +1,6 @@
 # Spec: close-loot-bag — cerrar la bolsa de loot automáticamente
 
-**Slug:** close-loot-bag · **Created:** 2026-09-07 · **Status:** in work — plan aprobado 2026-09-08 (PR #12); siguiente: Jobs 1–4 (#6 #7 #8 #9) · **Backlog:** docs/BACKLOG.md
+**Slug:** close-loot-bag · **Created:** 2026-09-07 · **Status:** in work — Jobs 1–4 mergeados 2026-09-08 (#18 #20 #19 #21; `main` verde, 153 tests); siguiente: Job 5 integración (#5, prompt en el issue) · **Backlog:** docs/BACKLOG.md
 
 Al lootear un animal en el juego, la bolsa de loot queda abierta y exige un tap
 manual innecesario. Script AutoJS6 que detecta el botón de cierre y lo pulsa
