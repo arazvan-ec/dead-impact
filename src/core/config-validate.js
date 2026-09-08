@@ -122,4 +122,73 @@ function validate(settings, targets) {
   return errors.length === 0 ? { ok: true } : { ok: false, errors: errors };
 }
 
-module.exports = { validate: validate };
+// --- effective ------------------------------------------------------------
+
+// Objetos anidados: no se copian con el merge llano de cada capa, se resuelven
+// aparte para que `cfg` nunca comparta referencia con `settings` ni con el
+// target (una mutación del runner no debe reescribir los defaults del proceso).
+const CLAVES_ANIDADAS = ['stops', 'fallback', 'fallbackVerify', 'tapDurationMs', 'baseResolution'];
+const VERIFY_VALIDOS = ['target-gone', 'none'];
+
+// Copia llana de `origen` saltándose las claves de `excluir`.
+function copiarLlano(origen, excluir) {
+  const copia = {};
+  if (!origen || typeof origen !== 'object') return copia;
+  Object.keys(origen).forEach((clave) => {
+    if (excluir.indexOf(clave) === -1) copia[clave] = origen[clave];
+  });
+  return copia;
+}
+
+function objetoO(valor) {
+  return valor && typeof valor === 'object' ? valor : {};
+}
+
+// effective(settings, target, task) → cfg
+// Merge plano por capas settings ⊕ target ⊕ task; lanza un Error con la lista
+// de errores (también en `error.errors`) si alguna invariante de valor falla.
+// El id del target entra por `target.id`: el contrato exige comprobar
+// `task.targetId === id` y `targets.js` está indexado por él, así que el
+// composition root pasa `Object.assign({id: id}, targets[id])`.
+function effective(settings, target, task) {
+  const ajustes = objetoO(settings);
+  const objetivo = objetoO(target);
+  const tarea = objetoO(task);
+
+  const cfg = {};
+  Object.assign(cfg, copiarLlano(ajustes, CLAVES_ANIDADAS));
+  Object.assign(cfg, copiarLlano(objetivo, ['id'].concat(CLAVES_ANIDADAS)));
+  Object.assign(cfg, copiarLlano(tarea, ['targetId'].concat(CLAVES_ANIDADAS)));
+
+  cfg.stops = Object.assign({}, ajustes.stops, objetivo.stops, tarea.stops);
+  cfg.fallback = Object.assign({}, objetivo.fallback);
+  cfg.fallbackVerify = Object.assign({}, ajustes.fallbackVerify);
+  cfg.tapDurationMs = Object.assign({}, ajustes.tapDurationMs);
+  cfg.baseResolution = Object.assign({}, ajustes.baseResolution);
+  if (Array.isArray(cfg.region)) cfg.region = cfg.region.slice();
+  cfg.targetId = objetivo.id;
+
+  const errors = [];
+  if (objetivo.id === undefined) {
+    errors.push('target.id ausente: effective() lo necesita para comprobar task.targetId');
+  } else if (tarea.targetId !== objetivo.id) {
+    errors.push("task.targetId '" + tarea.targetId + "' no coincide con el id del target '" + objetivo.id + "'");
+  }
+  if (VERIFY_VALIDOS.indexOf(cfg.verify) === -1) {
+    errors.push("task.verify debe ser 'target-gone' o 'none', no '" + cfg.verify + "'");
+  }
+  const desdeMiss = cfg.fallbackAfterMisses;
+  const stopMisses = cfg.stops.maxConsecutiveMisses;
+  if (!esNumero(desdeMiss) || !esNumero(stopMisses) || desdeMiss >= stopMisses) {
+    errors.push('fallbackAfterMisses (' + desdeMiss + ') debe ser un número menor que '
+      + 'stops.maxConsecutiveMisses (' + stopMisses + '): el fallback nunca debe llegar después del stop');
+  }
+  if (errors.length > 0) {
+    const error = new Error('configuración efectiva inválida:\n- ' + errors.join('\n- '));
+    error.errors = errors;
+    throw error;
+  }
+  return cfg;
+}
+
+module.exports = { validate: validate, effective: effective };

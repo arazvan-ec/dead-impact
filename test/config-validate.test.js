@@ -153,3 +153,136 @@ test('validate: cooldownMs de target ausente es válido (usa el default)', () =>
 test('validate: el error de un target lo identifica por su id', () => {
   assertError(validarCon((s, t) => { t.t.threshold = 5; }), "'t'");
 });
+
+// --- C2: effective --------------------------------------------------------
+//
+// El id del target llega en `target.id`: el contrato exige comprobar
+// `task.targetId === id` pero no dice por dónde entra el id, y `targets.js`
+// está indexado por él. El composition root hará
+// `effective(settings, Object.assign({id: id}, targets[id]), task)`.
+
+function targetValido() {
+  const target = targetsValidos().t;
+  target.id = 't';
+  return target;
+}
+
+function taskValida() {
+  return { targetId: 't', verify: 'target-gone' };
+}
+
+// Ejecuta `effective` sobre copias frescas mutadas por `mutar`.
+function efectivaCon(mutar) {
+  const settings = settingsValidos();
+  const target = targetValido();
+  const task = taskValida();
+  if (mutar) mutar(settings, target, task);
+  return effective(settings, target, task);
+}
+
+// Comprueba que `effective` lanza y que el mensaje menciona `fragmento`.
+function assertLanza(mutar, fragmento) {
+  assert.throws(() => efectivaCon(mutar), (error) => {
+    assert.ok(error instanceof Error, 'debe lanzar un Error');
+    assert.ok(Array.isArray(error.errors), 'el error debe llevar la lista en .errors');
+    assert.ok(
+      error.message.indexOf(fragmento) !== -1,
+      `el mensaje no menciona "${fragmento}": ${error.message}`
+    );
+    return true;
+  });
+}
+
+test('effective: cfg trae las claves del contrato con los defaults de settings', () => {
+  const cfg = efectivaCon(null);
+  assert.equal(cfg.template, 'assets/templates/t@1080x2400.png');
+  assert.deepEqual(cfg.region, [648, 1320, 432, 480]);
+  assert.equal(cfg.threshold, 0.85);
+  assert.deepEqual(cfg.fallback, { x: 864, y: 1560, enabled: false });
+  assert.equal(cfg.fallbackAfterMisses, 8);
+  assert.equal(cfg.verify, 'target-gone');
+  assert.deepEqual(cfg.stops, { maxRuntimeMs: 600000, maxTaps: 50, maxConsecutiveMisses: 30 });
+  assert.equal(cfg.cooldownMs, 800);
+  assert.equal(cfg.scanIntervalMs, 400);
+  assert.deepEqual(cfg.fallbackVerify, { noiseFactor: 3, minSamples: 3, window: 8 });
+});
+
+test('effective: target.cooldownMs pisa el default de settings', () => {
+  const cfg = efectivaCon((s, t) => { t.cooldownMs = 1500; });
+  assert.equal(cfg.cooldownMs, 1500);
+});
+
+test('effective: target.fallbackAfterMisses pisa el default de settings', () => {
+  const cfg = efectivaCon((s, t) => { t.fallbackAfterMisses = 12; });
+  assert.equal(cfg.fallbackAfterMisses, 12);
+});
+
+test('effective: task.stops pisa solo los stops que trae, no los demás', () => {
+  const cfg = efectivaCon((s, t, k) => { k.stops = { maxTaps: 5 }; });
+  assert.deepEqual(cfg.stops, { maxRuntimeMs: 600000, maxTaps: 5, maxConsecutiveMisses: 30 });
+});
+
+test('effective: task sin stops deja los defaults intactos', () => {
+  const cfg = efectivaCon((s, t, k) => { delete k.stops; });
+  assert.deepEqual(cfg.stops, { maxRuntimeMs: 600000, maxTaps: 50, maxConsecutiveMisses: 30 });
+});
+
+test('effective: task.stops.maxConsecutiveMisses por debajo del fallback → error', () => {
+  assertLanza((s, t, k) => { k.stops = { maxConsecutiveMisses: 5 }; }, 'fallbackAfterMisses');
+});
+
+test('effective: maxConsecutiveMisses igual al fallback → error (la relación es estricta)', () => {
+  assertLanza((s, t, k) => { k.stops = { maxConsecutiveMisses: 8 }; }, 'fallbackAfterMisses');
+});
+
+test('effective: el override de fallbackAfterMisses del target también se contrasta', () => {
+  assertLanza((s, t) => { t.fallbackAfterMisses = 30; }, 'fallbackAfterMisses');
+});
+
+test('effective: verify desconocido → error', () => {
+  assertLanza((s, t, k) => { k.verify = 'lo-que-sea'; }, 'verify');
+});
+
+test("effective: verify 'none' es válido", () => {
+  assert.equal(efectivaCon((s, t, k) => { k.verify = 'none'; }).verify, 'none');
+});
+
+test('effective: task.targetId distinto del id del target → error', () => {
+  assertLanza((s, t, k) => { k.targetId = 'otro'; }, 'targetId');
+});
+
+test('effective: target sin id → error (no se puede comprobar targetId)', () => {
+  assertLanza((s, t) => { delete t.id; }, 'id');
+});
+
+test('effective: el Error acumula todas las invariantes rotas', () => {
+  try {
+    efectivaCon((s, t, k) => { k.verify = 'nope'; k.targetId = 'otro'; });
+    assert.fail('se esperaba que lanzara');
+  } catch (error) {
+    assert.ok(error.errors.length >= 2, `se esperaban ≥2 errores: ${JSON.stringify(error.errors)}`);
+  }
+});
+
+test('effective: no muta las capas de entrada', () => {
+  const settings = Object.freeze(settingsValidos());
+  Object.freeze(settings.stops);
+  Object.freeze(settings.fallbackVerify);
+  const target = Object.freeze(targetValido());
+  Object.freeze(target.fallback);
+  const task = Object.freeze(taskValida());
+  effective(settings, target, task);
+  assert.deepEqual(settings.stops, { maxRuntimeMs: 600000, maxTaps: 50, maxConsecutiveMisses: 30 });
+});
+
+test('effective: cfg no comparte los objetos anidados de settings ni del target', () => {
+  const settings = settingsValidos();
+  const target = targetValido();
+  const cfg = effective(settings, target, taskValida());
+  cfg.stops.maxTaps = 1;
+  cfg.fallback.enabled = true;
+  cfg.fallbackVerify.window = 99;
+  assert.equal(settings.stops.maxTaps, 50, 'cfg.stops aliasa settings.stops');
+  assert.equal(target.fallback.enabled, false, 'cfg.fallback aliasa target.fallback');
+  assert.equal(settings.fallbackVerify.window, 8, 'cfg.fallbackVerify aliasa settings.fallbackVerify');
+});
