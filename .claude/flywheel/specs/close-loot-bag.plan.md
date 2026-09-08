@@ -204,7 +204,14 @@ resueltas, con el commit que las toca cuando hubo cambio de código.
 Además, un hallazgo de la review de integración: `effective()` copiaba las
 claves anidadas de una sola capa (`fallback` del target, el resto de settings),
 así que un override declarado en otra capa se perdía en silencio. Corregido: las
-cinco se mezclan `settings ⊕ target ⊕ task` como las llanas.
+cinco se mezclan `settings ⊕ target ⊕ task` como las llanas, **con una
+excepción**: `fallback.enabled` solo puede venir del target, y declararlo en
+otra capa es error, no un valor ignorado. Antes del merge uniforme esa
+salvaguarda estaba garantizada por construcción (el `fallback` salía solo del
+target) y generalizar sin más habría dejado que una task —generada por
+`add-tap-task` o grabada con `overlay-config-mode`— encendiera el tap a ciegas
+sin pasar por la calibración. Las coordenadas del fallback viven en el target,
+así que el permiso para usarlas vive donde ellas.
 
 ## Tareas
 

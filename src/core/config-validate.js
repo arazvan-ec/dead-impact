@@ -167,10 +167,26 @@ function effective(settings, target, task) {
   CLAVES_ANIDADAS.forEach((clave) => {
     cfg[clave] = Object.assign({}, objetoO(ajustes[clave]), objetoO(objetivo[clave]), objetoO(tarea[clave]));
   });
+  // Excepcion deliberada: `fallback.enabled` NO se mezcla, solo puede venir del
+  // target. Es la salvaguarda mayor del spec — habilitar el tap a ciegas por
+  // coordenadas exige haberlas calibrado en el dispositivo, y las coordenadas
+  // viven en el target. Si el merge lo dejara pasar, una task generada
+  // (`add-tap-task`, Job 6) o grabada en el movil (`overlay-config-mode`)
+  // podria encender el fallback sin tocar `targets.js` ni pasar por la
+  // calibracion. Se rechaza en vez de ignorarse: ignorarlo en silencio es el
+  // mismo defecto que este merge vino a arreglar.
+  cfg.fallback.enabled = objetoO(objetivo.fallback).enabled;
   if (Array.isArray(cfg.region)) cfg.region = cfg.region.slice();
   cfg.targetId = objetivo.id;
 
   const errors = [];
+  ['settings', 'task'].forEach((capa) => {
+    const declarada = capa === 'settings' ? objetoO(ajustes.fallback) : objetoO(tarea.fallback);
+    if (declarada.enabled !== undefined) {
+      errors.push('fallback.enabled solo puede declararse en el target (lo declara la capa '
+        + capa + '): habilitar el tap por coordenadas exige haberlas calibrado en el dispositivo');
+    }
+  });
   if (objetivo.id === undefined) {
     errors.push('target.id ausente: effective() lo necesita para comprobar task.targetId');
   } else if (tarea.targetId !== objetivo.id) {

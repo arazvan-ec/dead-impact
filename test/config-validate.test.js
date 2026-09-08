@@ -297,14 +297,42 @@ test('effective: las claves anidadas se mezclan por las tres capas, no por una',
   const tarea = {
     targetId: objetivo.id,
     verify: 'target-gone',
-    fallback: { enabled: true },
+    fallback: { x: 12 },
     tapDurationMs: { max: 300 },
   };
   const cfg = effective(ajustes, objetivo, tarea);
 
-  assert.equal(cfg.fallback.enabled, true, 'la capa task pisa el enabled del target');
-  assert.equal(cfg.fallback.x, objetivo.fallback.x, 'y hereda del target lo que no declara');
+  assert.equal(cfg.fallback.x, 12, 'la capa task pisa la coordenada del target');
+  assert.equal(cfg.fallback.y, objetivo.fallback.y, 'y hereda del target lo que no declara');
   assert.equal(cfg.fallbackVerify.noiseFactor, 5, 'la capa target pisa el default de settings');
   assert.equal(cfg.fallbackVerify.minSamples, ajustes.fallbackVerify.minSamples, 'el resto se hereda');
   assert.deepEqual(cfg.tapDurationMs, { min: ajustes.tapDurationMs.min, max: 300 });
+});
+
+test('effective: fallback.enabled solo puede venir del target, y declararlo fuera es error', () => {
+  // Salvaguarda mayor del spec: el tap a ciegas por coordenadas se habilita
+  // SOLO tras calibrarlas, y las coordenadas viven en el target. Si el merge
+  // por capas dejara pasar un `enabled` de la task, una task generada
+  // (add-tap-task) o grabada en el movil podria encenderlo sin pasar por la
+  // calibracion ni tocar targets.js. Se rechaza, no se ignora: ignorarlo en
+  // silencio es el mismo defecto que el merge por capas vino a arreglar.
+  const objetivo = targetValido();
+  objetivo.fallback.enabled = false;
+
+  const conTask = () => effective(settingsValidos(), objetivo, {
+    targetId: objetivo.id,
+    verify: 'target-gone',
+    fallback: { enabled: true },
+  });
+  assert.throws(conTask, /fallback.enabled solo puede declararse en el target/);
+
+  const ajustes = settingsValidos();
+  ajustes.fallback = { enabled: true };
+  const conSettings = () => effective(ajustes, objetivo, taskValida());
+  assert.throws(conSettings, /fallback.enabled solo puede declararse en el target/);
+
+  // Y el target manda: el valor efectivo es el suyo, en los dos sentidos.
+  assert.equal(effective(settingsValidos(), objetivo, taskValida()).fallback.enabled, false);
+  objetivo.fallback.enabled = true;
+  assert.equal(effective(settingsValidos(), objetivo, taskValida()).fallback.enabled, true);
 });
