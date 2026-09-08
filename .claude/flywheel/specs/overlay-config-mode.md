@@ -1,6 +1,6 @@
 # Spec: overlay-config-mode — configurar automatizaciones desde el propio juego
 
-**Slug:** overlay-config-mode · **Created:** 2026-09-08 · **Status:** signed 2026-09-08 (owner; D1–D4 según recomendación) — siguiente: `/flywheel-plan overlay-config-mode`; el work espera a que close-loot-bag Job 5 (#5) esté en `main` (el plan puede escribirse antes contra los contratos de `close-loot-bag.plan.md`) · **Backlog:** docs/BACKLOG.md
+**Slug:** overlay-config-mode · **Created:** 2026-09-08 · **Status:** signed 2026-09-08 (owner; D1–D4 según recomendación) · enmienda A1 (panel de automatizaciones) 2026-09-08 pendiente de firma — siguiente: `/flywheel-plan overlay-config-mode` desde el prompt del issue #13 cuando close-loot-bag Job 5 (#5) esté en `main` · **Backlog:** docs/BACKLOG.md
 
 Hoy añadir una automatización exige un ordenador: recortar el PNG, escribir el
 target y la task. Este spec añade un **modo de configuración in-game**: una
@@ -193,7 +193,85 @@ de la métrica: la cierra el owner con el móvil.
   `none`. Pospuesta: diff de píxeles automático.
 - **D4 Coordenadas**: `baseResolution` por automatización = la del móvil al
   grabar. Descartada: convertir a la base global 1080x2400.
-- **Secuencia**: el plan puede escribirse ya contra los contratos de
-  `close-loot-bag.plan.md`; el work arranca cuando close-loot-bag Job 5 (#5)
-  esté en `main`, y su primera tarea reconcilia el plan con cualquier contrato
-  que la integración haya cambiado.
+- **Secuencia** (owner, 2026-09-08): esperar. El plan se escribe desde el
+  prompt del issue #13 cuando close-loot-bag Job 5 (#5) esté en `main`, sobre
+  los contratos ya integrados.
+
+## Enmienda A1 — panel de automatizaciones (propuesta 2026-09-08, pendiente de firma)
+
+Petición del owner tras la firma: **activar y desactivar automatizaciones desde
+el móvil**, con una lista como esta:
+
+```
+AUTOMATIZACIONES
+
+🟢 Detectar bolsa
+   [ ACTIVADO ]
+
+🔴 Abrir bolsa automáticamente
+   [ DESACTIVADO ]
+```
+
+Lectura adoptada (A1-D1): cada automatización tiene **dos conmutadores**, el
+detector («Detectar X») y la acción («<acción> automáticamente»). Apagar el
+detector apaga todo. Detector encendido con acción apagada = la automatización
+**solo detecta**: registra similarity, cuenta detecciones y lo muestra en la
+burbuja, sin pulsar — un `dryRun` por automatización que sirve para calibrar
+antes de activar el tap. Encender la acción implica encender el detector.
+
+Cambios sobre el spec firmado:
+
+- **R**: la burbuja gana un botón ☰ que abre el panel «AUTOMATIZACIONES»: dos
+  filas por automatización (codificadas en el repo y grabadas en el móvil),
+  cada una con su conmutador 🟢 ACTIVADO / 🔴 DESACTIVADO; el cambio se
+  persiste al instante y sobrevive reinicios. Optimización: el watcher solo
+  hace match de los detectores encendidos (coste por frame proporcional a los
+  detectores activos) y, sin ninguno encendido, no captura pantalla y duerme
+  `idleIntervalMs`.
+- **E**: `enabled` se sustituye por `mode: 'off' | 'detect' | 'act'` (`act`
+  implica detectar; el estado inválido no existe). Nuevos campos opcionales
+  `name` (etiqueta del detector: fila «Detectar <name>») y `actionName`
+  (etiqueta de la acción; default «Pulsar automáticamente»). Default al grabar:
+  `detect` (A1-D2). Default de las codificadas en el repo: `act`; el `dryRun`
+  global sigue protegiendo.
+- **Store**: `data/targets.json` admite, además de automatizaciones completas
+  grabadas en el móvil, **overrides parciales** `{mode}` para ids del repo,
+  porque `targets.js` es código y no se escribe en runtime. Merge en
+  `target-store`: repo ⊕ device; a una entrada del repo se le aplica el `mode`
+  del override si existe; una entrada device completa con id del repo → gana el
+  repo y se registra aviso (grabarla ya se rechaza en el flujo).
+- **Watcher**: `off` → ni match ni máquina; `detect` → match + contador de
+  detecciones + log y estado en la burbuja, sin `step` de la task-machine y sin
+  ocupar el slot de tap del frame; `act` → el comportamiento firmado. El
+  `dryRun` global sigue siendo el interruptor maestro por encima de `act`.
+- **S**: `src/autojs/panel.js` (lista `floaty` con dos filas por automatización
+  y botón conmutador — reproduce la lista del owner con estado en vivo;
+  alternativa mínima si el plan la prefiere: `dialogs.build` con
+  `itemsSelectMode: 'multiChoice'` y dos ítems por automatización),
+  `target-store.js` (+ overrides), `watcher.js` (+ modos), `config-validate.js`
+  (+ `mode`, `name`, `actionName`), `store-fs.js` (+ escritura de overrides),
+  `overlay.js` (+ botón ☰ y estado «detectado <name>»).
+- **O**: 2 → `mode` y overrides en `target-store` + `config-validate`; 4 →
+  modos en `watcher`; 5 → `panel.js` test-first con los mocks; 6 → botón ☰ y
+  estado de detección en la burbuja.
+- **Safeguards**: `data/targets.json` se escribe completo en cada cambio vía
+  fichero temporal + renombrado (`files.move`/`files.rename`, comprobar en la
+  doc): nunca se pierde una entrada por un write a medias. Un cambio de modo
+  no toca ningún otro campo. La burbuja se muestra en rojo cuando hay taps
+  reales posibles (`dryRun` apagado y alguna automatización en `act`). Grabar
+  deja `mode: 'detect'`.
+- **Métrica**: mismo comando; la suite añade casos: `target-store` aplica un
+  override `{mode}` a un id del repo conservando el resto de campos; `watcher`
+  con tres automatizaciones (`off`, `detect`, `act`) hace match solo de dos,
+  pulsa solo por una y cuenta la detección de la otra; sin detectores
+  encendidos no llama a `capture`; `test/autojs-panel.test.js` conmuta una fila
+  sobre los mocks y comprueba que `files.write` deja el `mode` nuevo sin tocar
+  los demás campos.
+
+Decisiones para firmar la enmienda:
+
+- **A1-D1 Granularidad**: dos conmutadores por automatización (detectar /
+  actuar). Alternativa: uno solo (encendida / apagada). *Recomendado: dos —
+  reproduce la lista del owner y da el dryRun por automatización.*
+- **A1-D2 Modo al grabar**: `detect`. Alternativa: `act`. *Recomendado:
+  `detect`; el tap se activa desde el panel al ver que detecta bien.*
