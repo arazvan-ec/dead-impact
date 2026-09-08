@@ -23,15 +23,15 @@ idea (en `.claude/flywheel/specs/<slug>.md`) dice el siguiente comando exacto.
   `add-tap-task` con `/flywheel-process` para que las siguientes ideas sean
   `/flywheel-run add-tap-task "<idea>"`.
 
-## Siguiente (spec en borrador, sign-off pendiente)
+## Siguiente (spec firmado 2026-09-08; work tras el Job 5)
 
 ### overlay-config-mode — configurar automatizaciones desde el propio juego
 
 - Spec: `.claude/flywheel/specs/overlay-config-mode.md` — burbuja flotante para
   grabar disparador (imagen) + acción (pulsación) sin ordenador, store
-  `data/targets.json`, watcher multi-automatización. Decisiones D1–D4 para el
-  sign-off en el issue #13; se planifica cuando close-loot-bag Job 5 (#5) esté en
-  `main`. Siguiente comando: el de su línea `**Status:**`.
+  `data/targets.json`, watcher multi-automatización. Firmado con D1–D4 según
+  recomendación (issue #13); el work arranca cuando close-loot-bag Job 5 (#5)
+  esté en `main`. Siguiente comando: el de su línea `**Status:**`.
 
 ## Ideas futuras
 
