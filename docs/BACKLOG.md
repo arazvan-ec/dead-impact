@@ -12,6 +12,9 @@ idea (en `.claude/flywheel/specs/<slug>.md`) dice el siguiente comando exacto.
 - Plan: `.claude/flywheel/specs/close-loot-bag.plan.md` — jobs, issues y
   prompts de sesión en el epic #3. Lo que requiere al usuario y su móvil es el
   Job 7 (#11); el contrato pilar 2 `add-tap-task` es el Job 6 (#10).
+- Jobs 0–5 cerrados: el código está completo y la suite verde en Node. Lo que
+  queda no es programar, es calibrar en el dispositivo (Job 7): plantilla PNG
+  real, `region` y `fallback` (hoy placeholders) y `threshold`.
 
 ## Siguiente
 
