@@ -29,10 +29,10 @@ idea (en `.claude/flywheel/specs/<slug>.md`) dice el siguiente comando exacto.
 
 - Spec: `.claude/flywheel/specs/overlay-config-mode.md` — burbuja flotante para
   grabar disparador (imagen) + acción (pulsación) sin ordenador, store
-  `data/targets.json`, watcher multi-automatización. Firmado con D1–D4;
-  enmienda A1 (panel para activar/desactivar automatizaciones, detectar vs
-  actuar) pendiente de firma (issue #13). El plan se lanza desde el prompt del
-  issue cuando close-loot-bag Job 5 (#5) esté en `main`.
+  `data/targets.json`, watcher multi-automatización, panel para activar y
+  desactivar automatizaciones (detectar vs actuar). Firmado con D1–D4 y la
+  enmienda A1 (issue #13). El plan se lanza desde el prompt del issue cuando
+  close-loot-bag Job 5 (#5) esté en `main`.
 
 ## Ideas futuras
 
