@@ -4,7 +4,9 @@ Automatización de interacción Android con **AutoJS6** (JS sobre el servicio de
 accesibilidad, sin root) para eliminar taps manuales repetitivos en el juego
 (p. ej. cerrar la bolsa de loot tras lootear un animal). El repo está pensado
 para escalar: cada nueva automatización es un target + una tarea, sin tocar el
-núcleo.
+núcleo. Las automatizaciones también podrán grabarse desde el móvil con un
+modo de configuración en overlay (spec `overlay-config-mode`), persistidas en
+`data/targets.json` y fusionadas en runtime con `src/config/targets.js`.
 
 ## Disciplina de desarrollo: flywheel (obligatoria)
 
