@@ -310,3 +310,119 @@ test('B6: el verify solo se registra cuando cambia', () => {
   assert.equal(verificaciones.length, 1, 'el segundo gone es el mismo veredicto: no se repite');
   assert.equal(r.resultado.taps, 2);
 });
+
+// --- E1: caso compuesto ----------------------------------------------------
+//
+// Los mismos módulos que compone `main.js`, sin dobles de política: máquina,
+// `toTap`, `effective` y `scaleRect` REALES sobre la config REAL de
+// `src/config/`. Solo el mundo exterior es falso (pantalla, tapper, reloj).
+// Es el único test que prueba que las piezas de los cuatro streams encajan
+// entre sí; los de arriba prueban el bucle en aislamiento.
+
+const settingsReales = require('../src/config/settings');
+const targetsReales = require('../src/config/targets');
+const { effective } = require('../src/core/config-validate');
+const { scaleRect } = require('../src/core/scaling');
+const { toTap } = require('../src/core/target-resolver');
+const { makeRng } = require('../src/core/humanize');
+
+const DEVICE_E1 = { width: 1440, height: 3200 };
+// Un candidato dentro de la region escalada, en px NATIVOS del dispositivo:
+// es lo que devolvería el motor de match, y no debe escalarse en ningún sitio.
+const HIT_E1 = { point: { x: 1150, y: 2080 }, similarity: 0.93 };
+
+// Stops de test: los reales (30 misses, 10 min) pedirían un guion enorme.
+// maxConsecutiveMisses sigue por encima de `fallbackAfterMisses` (8), que es
+// la invariante que `effective` comprueba.
+const STOPS_E1 = { maxRuntimeMs: 600000, maxTaps: 50, maxConsecutiveMisses: 12 };
+
+function componer(opciones) {
+  const o = opciones || {};
+  const id = 'close-loot-bag';
+  const task = { targetId: id, verify: 'target-gone', stops: STOPS_E1 };
+  // Composición idéntica a la de `main.js`: el id entra por `target.id`.
+  const c = effective(settingsReales, Object.assign({ id: id }, targetsReales[id]), task);
+  const s = Object.assign({}, settingsReales, o.settings || {});
+  const regionDev = scaleRect(c.region, s.baseResolution, DEVICE_E1);
+
+  const screen = fakeScreen(o.guion || []);
+  const taps = [];
+  const logs = [];
+  let reloj = 0;
+  const runner = createRunner({
+    machine: machine,
+    toTap: toTap,
+    cfg: c,
+    regionDev: regionDev,
+    baseRes: s.baseResolution,
+    deviceRes: DEVICE_E1,
+    settings: s,
+    screen: screen,
+    tapper: { tap: function (tap) { taps.push(tap); } },
+    clock: { now: function () { return reloj; } },
+    sleep: function (ms) { reloj += ms; },
+    log: function (entrada) { logs.push(entrada); },
+    rng: makeRng(1),
+  });
+  return { cfg: c, regionDev: regionDev, resultado: runner.run(), taps: taps, logs: logs, llamadas: screen.llamadas };
+}
+
+// Guion del plan: nada, nada, el objetivo, y ya nunca más.
+function guionE1() {
+  const guion = [{ match: null }, { match: null }, { match: HIT_E1 }, { match: null }];
+  for (let i = 0; i < STOPS_E1.maxConsecutiveMisses; i += 1) guion.push({ match: null });
+  return guion;
+}
+
+test('E1: config real + maquina real + toTap real → exactamente 1 tap y stop por misses', () => {
+  const r = componer({ guion: guionE1(), settings: { dryRun: false } });
+
+  assert.equal(r.taps.length, 1, 'el hit se toca una vez; el resto del guion son misses');
+  assert.equal(r.resultado.taps, 1);
+  assert.deepEqual(r.resultado.stop, { reason: 'maxConsecutiveMisses' });
+  assert.equal(r.resultado.misses, STOPS_E1.maxConsecutiveMisses);
+
+  // El ancla del template NO se escala: el tap cae sobre el punto del match,
+  // movido como mucho `jitterPx`. Escalarlo (el error que `scaling.js` existe
+  // para no cometer) lo dejaria a cientos de px del boton.
+  const punto = r.taps[0].point;
+  assert.ok(Math.abs(punto.x - HIT_E1.point.x) <= settingsReales.jitterPx, 'x dentro del jitter');
+  assert.ok(Math.abs(punto.y - HIT_E1.point.y) <= settingsReales.jitterPx, 'y dentro del jitter');
+  assert.ok(Number.isInteger(punto.x) && Number.isInteger(punto.y), 'px enteros');
+  assert.ok(r.taps[0].durationMs >= settingsReales.tapDurationMs.min
+    && r.taps[0].durationMs <= settingsReales.tapDurationMs.max, 'duracion dentro del rango');
+});
+
+test('E1: la region del target se escala una vez y es la que ve screen.match', () => {
+  const r = componer({ guion: guionE1(), settings: { dryRun: false } });
+  const base = settingsReales.baseResolution;
+  const region = targetsReales['close-loot-bag'].region;
+  assert.deepEqual(r.regionDev, [
+    Math.round(region[0] * DEVICE_E1.width / base.width),
+    Math.round(region[1] * DEVICE_E1.height / base.height),
+    Math.round(region[2] * DEVICE_E1.width / base.width),
+    Math.round(region[3] * DEVICE_E1.height / base.height),
+  ]);
+  r.llamadas.match.forEach((llamada) => {
+    assert.deepEqual(llamada.region, r.regionDev, 'todos los frames miran la misma region escalada');
+  });
+});
+
+test('E1: con el fallback deshabilitado (config real) 8 misses no producen tap a ciegas', () => {
+  const r = componer({ guion: guionE1(), settings: { dryRun: false } });
+  assert.equal(r.cfg.fallback.enabled, false, 'salvaguarda del spec: sin calibrar, no hay tap a ciegas');
+  assert.ok(r.resultado.misses > r.cfg.fallbackAfterMisses, 'se rebaso el umbral del fallback');
+  assert.equal(r.taps.length, 1, 'y aun asi el unico tap es el del template');
+  assert.deepEqual(r.llamadas.regionDiff, [], 'sin fallback no se paga el diff');
+});
+
+test('E1: con los settings REALES (dryRun true) no se toca la pantalla', () => {
+  const r = componer({ guion: guionE1() });
+  assert.equal(settingsReales.dryRun, true, 'el default embarcado es dryRun');
+  assert.deepEqual(r.taps, [], 'dryRun no llega al tapper');
+  const entradas = r.logs.filter((e) => e.kind === 'tap');
+  assert.equal(entradas.length, 1);
+  assert.equal(entradas[0].dryRun, true);
+  assert.equal(entradas[0].source, 'template');
+  assert.equal(r.resultado.taps, 1, 'pero el tap se cuenta igual');
+});
