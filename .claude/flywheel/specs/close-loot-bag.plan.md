@@ -258,8 +258,9 @@ eso `dryRun: true` por defecto.
 
 ## Cómo arrancar cada job en una sesión nueva
 
-Cada job tiene un issue en GitHub con el prompt exacto (epic enlazado desde
-`docs/BACKLOG.md`). Patrón del prompt: «Lee este plan (sección Job N) y el spec;
+Cada job tiene un issue en GitHub con el prompt exacto — epic #3; Job 0 #4 ·
+Job 1 #6 · Job 2 #7 · Job 3 #8 · Job 4 #9 · Job 5 #5 · Job 6 #10 · Job 7 #11.
+Patrón del prompt: «Lee este plan (sección Job N) y el spec;
 ejecuta con `/flywheel-work close-loot-bag` SOLO las tareas del Job N, TF donde
 el plan lo marca; toca únicamente los ficheros propios del job; commit atómico
 por tarea; `bash run-tests.sh` verde; `/flywheel-verify` sobre el check del job;
