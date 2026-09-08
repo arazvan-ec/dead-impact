@@ -160,6 +160,52 @@ template strings; **prohibido** `??`, `?.`, spread/rest `...`, `async/await`,
 `class`, `import/export`. `test/rhino-compat.test.js` (Job 0) lo comprueba por
 grep. Los tests corren en Node 22.
 
+## Notas de contrato resueltas (Job 5, integración)
+
+Los cuatro streams dejaron abiertas siete notas de «este contrato no encaja del
+todo». El job de integración es el sitio previsto para cerrarlas: aquí están
+resueltas, con el commit que las toca cuando hubo cambio de código.
+
+1. **El id del target entra por `target.id`** (#19) — ratificado. El
+   composition root llama
+   `effective(settings, Object.assign({id: id}, targets[id]), task)`. La
+   alternativa `effective(settings, targets, taskId)` se descarta: obligaría a
+   `effective` a conocer la forma del registro, y sus tres argumentos dejarían
+   de ser las tres capas del merge que resuelve.
+2. **`cfg` es un superconjunto del contrato** (#19) — ratificado, no se recorta.
+   El merge plano arrastra `baseResolution`, `tapDurationMs`, `jitterPx`,
+   `dryRun`, `logEveryFrames` y `targetId` además de las claves que el contrato
+   lista (todas presentes y con su valor). Recortarlo exigiría una lista blanca
+   que habría que editar con cada setting nuevo, y `targetId` se usa en el log.
+   A cambio, nadie debe depender de los extras: ver la nota 4.
+3. **`cfg` viaja dentro del state** (#20) — ratificado. `init(cfg, now)` lo
+   guarda y `step(state, event, now)` solo lo lee, así que la firma del
+   contrato se cumple y el state sigue siendo congelable. `createMachine(cfg)`
+   cambiaría la forma del módulo a cambio de nada: el runner inyecta un único
+   módulo-máquina, no una instancia por tarea.
+4. **El runner pasaba `cfg` como `target` a `screen.match`** (#20) — corregido.
+   Descriptor `{template: cfg.template}` construido una vez, y error inmediato
+   si falta la plantilla. Era el único acoplamiento que solo habría fallado en
+   el móvil.
+5. **Las entradas de log son objetos con `kind`** (#20) — mandan los objetos
+   (`'match'|'tap'|'verify'|'stop'|'heartbeat'`); el `log(tap)` del contrato del
+   runner era taquigrafía. `main.js` es quien los formatea, y por eso cambiar el
+   destino del log (consola, fichero, telemetría) no toca el bucle.
+6. **`no-diff` cubría dos casos** (#20) — separado en `no-diff` (no hay medida)
+   y `below-noise` (la hay y no supera el listón); ver la regla 5. El tuning del
+   Job 7 los arregla con parámetros distintos.
+7. **Riesgos de Stream D** (#21) — abiertos a propósito, no son de este job:
+   `getBitmap()` sobre `ImageWrapper` está tomado del plan y no de la doc
+   (página incompleta), `regionDiff` devuelve `null` también con región vacía o
+   fuera de la imagen (la máquina ya lo trata como «sin observación»), y el
+   global `java` está falseado en los mocks. Los tres se validan en el móvil
+   (Job 7), no en Node.
+
+Además, un hallazgo de la review de integración: `effective()` copiaba las
+claves anidadas de una sola capa (`fallback` del target, el resto de settings),
+así que un override declarado en otra capa se perdía en silencio. Corregido: las
+cinco se mezclan `settings ⊕ target ⊕ task` como las llanas.
+
 ## Tareas
 
 TF = test-first (`/flywheel-work`). Cada tarea = 1 commit atómico con su check
