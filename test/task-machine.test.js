@@ -258,3 +258,66 @@ test('regla 4: un frame con tap no alimenta noise', () => {
   const conFallback = machine.step(state(c, { misses: 2, noise: [0.01] }), frame(null, 0.5), 0);
   assert.deepEqual(conFallback.state.noise, [0.01], 'tap de fallback');
 });
+
+// --- Regla 5, verify de template ------------------------------------------
+
+test("regla 5 template: ok ⇔ !hit, con reason 'gone' | 'visible'", () => {
+  const c = cfg();
+  const casos = [
+    {
+      nombre: 'sin candidato → gone',
+      evento: frame(null),
+      ok: true,
+      reason: 'gone',
+    },
+    {
+      nombre: 'candidato por debajo del umbral → gone',
+      evento: { type: 'FRAME', match: { point: { x: 1, y: 1 }, similarity: 0.84 }, diff: null },
+      ok: true,
+      reason: 'gone',
+    },
+    {
+      nombre: 'candidato en el umbral → visible',
+      evento: { type: 'FRAME', match: { point: { x: 1, y: 1 }, similarity: 0.85 }, diff: null },
+      ok: false,
+      reason: 'visible',
+    },
+    {
+      nombre: 'candidato claro → visible',
+      evento: frame(hitAt(1, 1)),
+      ok: false,
+      reason: 'visible',
+    },
+  ];
+  casos.forEach((caso) => {
+    const s = state(c, { phase: 'COOLDOWN', pendingSource: 'template', misses: 4, taps: 1 });
+    const r = machine.step(s, caso.evento, 0);
+    assert.deepEqual(r.state.lastVerify, { ok: caso.ok, reason: caso.reason }, caso.nombre);
+    assert.equal(r.state.phase, 'SCAN', caso.nombre);
+    assert.equal(r.state.pendingSource, null, caso.nombre);
+    assert.deepEqual(r.actions, [{ type: 'SLEEP', ms: c.scanIntervalMs }], caso.nombre);
+    assert.equal(r.state.taps, 1, `${caso.nombre}: el verify no cuenta taps`);
+    // ok reinicia misses; !ok lo incrementa (el tap no surtio efecto).
+    assert.equal(r.state.misses, caso.ok ? 0 : 5, caso.nombre);
+  });
+});
+
+test('regla 5 template: el frame de verify no emite TAP aunque el objetivo siga visible', () => {
+  const c = cfg();
+  const s = state(c, { phase: 'COOLDOWN', pendingSource: 'template' });
+  const r = machine.step(s, frame(hitAt(50, 60)), 0);
+  assert.equal(r.actions.some((a) => a.type === 'TAP'), false);
+});
+
+test('regla 5: el frame de verify no alimenta noise', () => {
+  const c = cfg({ fallback: CON_FALLBACK });
+  ['template', 'fallback'].forEach((pendiente) => {
+    const s = state(c, {
+      phase: 'COOLDOWN',
+      pendingSource: pendiente,
+      noise: [0.01, 0.02, 0.03],
+    });
+    const r = machine.step(s, frame(null, 0.5), 0);
+    assert.deepEqual(r.state.noise, [0.01, 0.02, 0.03], pendiente);
+  });
+});

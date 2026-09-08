@@ -38,6 +38,15 @@ function ventana(valores, valor, tamano) {
   return salida.length > tamano ? salida.slice(salida.length - tamano) : salida;
 }
 
+// Regla 5: veredicto del tap pendiente. Template: el tap surtio efecto si el
+// objetivo ya NO esta (ok ⇔ !hit).
+function verificar(state, event, hit) {
+  if (state.pendingSource === 'template') {
+    return hit ? { ok: false, reason: 'visible' } : { ok: true, reason: 'gone' };
+  }
+  return { ok: false, reason: 'no-baseline' };
+}
+
 function init(cfg, now) {
   return {
     cfg: cfg,
@@ -84,6 +93,21 @@ function step(state, event, now) {
 
   const cfg = state.cfg;
   const hit = esHit(event.match, cfg.threshold);
+
+  // Regla 5: en COOLDOWN el FRAME es el verify del tap pendiente. No busca
+  // objetivo, no emite TAP y no alimenta `noise`.
+  if (state.phase === 'COOLDOWN') {
+    const veredicto = verificar(state, event, hit);
+    return {
+      state: conCambios(state, {
+        phase: 'SCAN',
+        pendingSource: null,
+        lastVerify: veredicto,
+        misses: veredicto.ok ? 0 : state.misses + 1,
+      }),
+      actions: [dormir],
+    };
+  }
 
   // Reglas 3-4: el frame de SCAN decide entre tap y miss.
   const fallbackNow = !hit && cfg.fallback.enabled && state.misses >= cfg.fallbackAfterMisses;
