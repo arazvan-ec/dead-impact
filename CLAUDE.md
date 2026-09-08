@@ -87,3 +87,42 @@ Dos reglas que sostienen esto:
   «en curso», y con jobs en paralelo eso provoca trabajo duplicado o arrancado
   antes de tiempo. Cada sesión comenta en su issue sus transiciones de estado
   (arranque y PR abierto); el detalle técnico vive en el PR, no en el issue.
+
+## Sesiones en paralelo: registro y suscripción (norma de la coordinadora)
+
+Cuando una sesión reparte el trabajo en varias sesiones paralelas —los jobs de un
+plan— esa sesión queda de **coordinadora** y contrae tres obligaciones. Sin ellas
+el paralelismo es un lanzamiento a ciegas: nadie se entera de que un job lleva
+media hora parado esperando una respuesta del owner, y nadie dice cuándo toca el
+siguiente paso.
+
+1. **Registrar a los hijos al lanzarlos.** Una línea por sesión en
+   `.claude/flywheel/runs/<spec-slug>/sessions.jsonl` con
+   `{ts, job, issue, branch, session_id, title}`. Reconstruirlo después es
+   adivinar: una sesión lanzada a mano solo se distingue por su título y su hora.
+   El `session_id` lo devuelve `create_session`; si las lanzó el owner, la
+   coordinadora las localiza con `list_sessions` y completa el registro. Las ramas
+   `claude/job-<n>-<stream>` de §Prompts de job son la clave que une sesión, issue
+   y PR.
+2. **Suscribirse a lo que emite eventos.** `subscribe_pr_activity` sobre el PR de
+   cada job en cuanto existe: es el único canal que despierta a la coordinadora
+   sola (comentarios de review, CI). Todo lo demás hay que ir a consultarlo.
+3. **Sondear lo que no los emite**, con un check-in propio programado que se
+   rearma solo hasta que el último job del reparto está mergeado, y que calla si
+   no hay novedad:
+   - `list_sessions` → `status_bucket` y `post_turn_summary`: distingue WORKING de
+     BLOCKED y trae `needs_action`. Es lo único que detecta al job detenido
+     pidiendo input, que desde GitHub es indistinguible de un job lento.
+   - los issues y PRs de los jobs: comentarios de estado (§Prompts de job) y PRs
+     abiertos.
+
+La coordinadora **no implementa jobs**: revisa los PRs contra los contratos del
+plan, acumula las notas de «este contrato no encaja» que son la agenda del job de
+integración, comprueba que `main` sigue verde tras cada merge, y dice cuál es el
+siguiente paso. Cuando el reparto termina es quien escribe el prompt del job de
+integración con el estado real de `main`, que hasta ese momento no se podía
+escribir.
+
+Límite conocido: no hay canal de mensajería hacia las sesiones hijas lanzadas
+desde la web —se las observa, no se las dirige—. Lo que haya que corregirles se le
+dice al owner o se arregla al revisar el PR del job.
