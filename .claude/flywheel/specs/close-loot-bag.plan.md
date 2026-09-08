@@ -146,6 +146,8 @@ createRunner({machine, toTap, cfg, regionDev, baseRes, deviceRes, settings, scre
 // main.js calcula cfg (effective) y regionDev (scaleRect) una vez
 // bucle: frame = screen.capture(); sin frame → step(TICK)
 //        con frame: match = screen.match(frame, target, regionDev);
+//                   target = {template: cfg.template}, construido UNA vez al crear el runner (Job 5): pasarle `cfg`
+//                   entero cuela hoy (el merge plano arrastra `template`) pero el acoplamiento solo fallaria en el movil
 //                   diff = cfg.fallback.enabled ? screen.regionDiff(prev, frame, regionDev) : null; prev = cfg.fallback.enabled ? frame : null;
 //                   step(FRAME{match, diff})
 //        TAP → tap = toTap({source, anchor, baseRes, deviceRes, jitterPx, tapDurationMs, rng}); settings.dryRun ? log(tap) : tapper.tap(tap)

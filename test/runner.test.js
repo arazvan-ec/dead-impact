@@ -258,8 +258,15 @@ test('B6: match recibe el frame, el target con su plantilla y la region escalada
   const r = arrancar({ guion: [{ match: null }], cfg: c });
   assert.equal(r.llamadas.match.length, 1);
   assert.deepEqual(r.llamadas.match[0].img, { __i: 0 });
-  assert.equal(r.llamadas.match[0].target.template, c.template);
+  assert.deepEqual(r.llamadas.match[0].target, { template: c.template },
+    'el descriptor es explicito: solo la plantilla, no el cfg entero');
   assert.deepEqual(r.llamadas.match[0].region, REGION_DEV);
+});
+
+test('B6: un cfg sin plantilla falla al construir el runner, no en el movil', () => {
+  const c = cfg();
+  delete c.template;
+  assert.throws(() => arrancar({ guion: [{ match: null }], cfg: c }), /cfg.template ausente/);
 });
 
 test('B6: log solo con candidato, TAP, STOP o cambio de verify, mas el latido', () => {
