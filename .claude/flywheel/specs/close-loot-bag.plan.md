@@ -116,9 +116,10 @@ ensureReady({toast, log}) → {deviceRes:{width,height}} | null
 createScreen({matchFloor, log}) → {
   capture() → Image|null,                      // images.captureScreen(); null = frame perdido
   match(img, target, region) → {point:{x,y}, similarity}|null,
-    // images.matchTemplate(img, tpl, {threshold: matchFloor, region, max: 1}).best; best null/undefined → null
+    // images.matchTemplate(img, tpl, {threshold: matchFloor, region, max: 1}) → mejor match (la doc lo lista como best(); comprobar propiedad vs método); sin match → null
+    // images.read devuelve null si falta el PNG → error claro «plantilla ausente», nunca seguir sin plantilla
     // plantillas: images.read(target.template) cacheadas por ruta; `region` llega ya escalada a deviceRes
-  regionDiff(prev, img, region) → number|null, // fracción de píxeles muestreados (stride) distintos; null si prev == null
+  regionDiff(prev, img, region) → number|null, // fracción de píxeles muestreados (stride) distintos vía img.pixel(x, y); null si prev == null. La doc no tiene API de similitud de imágenes
   release() }                                  // recycle() de cada plantilla cacheada UNA vez; jamás de un frame de captureScreen()
 // tapper.js
 createTapper() → { tap({point, durationMs}) }  // press(Math.round(x), Math.round(y), durationMs)
@@ -156,7 +157,7 @@ verde). Cada tarea = 1 commit atómico con su check en verde.
 | --- | --- | --- | --- | --- |
 | 0.1 | Marcar este plan `aprobado <fecha>`; spec `Status:` → `in work` | `close-loot-bag.plan.md`, `close-loot-bag.md` | `grep -q 'Estado del plan:\*\* aprobado' .claude/flywheel/specs/close-loot-bag.plan.md` | — |
 | 0.2 | `run-tests.sh` = `cd` al repo + `exec node --test test/*.test.js` (en Node 22 `node --test test/` falla y trataría `test/mocks/*` como tests — comprobado 2026-09-08) + `test/rhino-compat.test.js` (grep de la sintaxis prohibida sobre `src/**/*.js`; pasa con `src/` vacío) | `run-tests.sh`, `test/rhino-compat.test.js` | `bash run-tests.sh` exit 0 y su salida TAP solo lista `*.test.js` | TF |
-| 0.3 | `project.json` (name, `main: "main.js"`, versionName/versionCode, packageName, exclusión de `test .claude .git docs` — confirmar el nombre exacto del campo en docs.autojs6.com; el spec anota `excludedDirs`) + `main.js` stub que solo hace `toast('not wired')` | `project.json`, `main.js` | `node --check main.js` exit 0 y `node -e 'JSON.parse(require("fs").readFileSync("project.json","utf8"))'` exit 0 | — |
+| 0.3 | `project.json` (name, `main: "main.js"`, versionName/versionCode, packageName, exclusión de `test .claude .git docs` solo si la doc documenta un campo para ello — la consultada el 2026-09-08 solo muestra name/main/versionName/versionCode/packageName/launchConfig; si no existe, omitirlo: `test/` en el móvil es inocuo) + `main.js` stub que solo hace `toast('not wired')` | `project.json`, `main.js` | `node --check main.js` exit 0 y `node -e 'JSON.parse(require("fs").readFileSync("project.json","utf8"))'` exit 0 | — |
 | 0.4 | `assets/templates/README.md`: convención `<id>@<WxH>.png`, recorte desde captura nativa ajustado al botón, sin reescalar, qué resolución anotar | `assets/templates/README.md` | `test -f assets/templates/README.md` | — |
 | 0.5 | Gate: `.claude/flywheel/gate.sh` ya ejecuta `run-tests.sh` cuando existe — nada que cambiar, solo comprobar | — | `bash .claude/flywheel/gate.sh` exit 0 | — |
 | 0.6 | PR a `main`; al mergear, comentar en el epic que los Jobs 1–4 quedan desbloqueados | — | PR mergeado | — |
@@ -194,8 +195,8 @@ verde). Cada tarea = 1 commit atómico con su check en verde.
 | --- | --- | --- | --- | --- |
 | D1 | `test/mocks/autojs-globals.js`: `install(overrides) → spies` / `uninstall()` sobre `globalThis` (`images.{requestScreenCapture,captureScreen,read,matchTemplate,clip,pixels}`, `press`, `auto.waitFor`, `device.{width,height}`, `toast`, `sleep`); imágenes falsas `{width,height,pixels,recycle(),recycled}` | `test/mocks/autojs-globals.js` | requerible desde un test; no es `*.test.js` | — |
 | D2 | `env.js`: `waitFor` invocado; captura denegada → toast + `null` sin reintento; concedida → deviceRes | `src/autojs/env.js`, `test/autojs-env.test.js` | `node --test test/autojs-env.test.js` | TF |
-| D3 | `screen.js`: `match` llama `matchTemplate(img, tpl, {threshold: matchFloor, region, max: 1})` y mapea `.best` (null/undefined → null); `images.read` una vez por plantilla (caché); `release` recicla cada plantilla una vez y nunca un frame; `capture` propaga null | `src/autojs/screen.js`, `test/autojs-screen.test.js` | `node --test test/autojs-screen.test.js` | TF |
-| D4 | `regionDiff`: fracción de píxeles distintos con stride (confirmar en la doc `images.clip`+`images.pixels`, o `images.getSimilarity` si existe); null sin frame previo; idénticas → 0; opuestas → 1 | `src/autojs/screen.js`, `test/autojs-screen.test.js` | ídem | TF |
+| D3 | `screen.js`: `match` llama `matchTemplate(img, tpl, {threshold: matchFloor, region, max: 1})` y mapea el mejor match (la doc lo lista como `best()`: comprobar propiedad vs método; sin match → null); `images.read` una vez por plantilla (caché) y null → error «plantilla ausente»; `release` recicla cada plantilla una vez y nunca un frame; `capture` propaga null | `src/autojs/screen.js`, `test/autojs-screen.test.js` | `node --test test/autojs-screen.test.js` | TF |
+| D4 | `regionDiff`: fracción de píxeles distintos muestreando con stride vía `img.pixel(x, y)` (la doc de AutoJS6 no tiene API de similitud de imágenes; comprobado 2026-09-08); null sin frame previo; idénticas → 0; opuestas → 1 | `src/autojs/screen.js`, `test/autojs-screen.test.js` | ídem | TF |
 | D5 | `tapper.js`: `press(round(x), round(y), durationMs)` | `src/autojs/tapper.js`, `test/autojs-tapper.test.js` | `node --test test/autojs-tapper.test.js` | TF |
 | D6 | `docs/DEVICE-SETUP.md`: instalar AutoJS6, accesibilidad, permiso de captura, copiar el proyecto, primer arranque en `dryRun`, primer tap real fuera del juego, leer el log de similarity para fijar el threshold | `docs/DEVICE-SETUP.md` | `test -f docs/DEVICE-SETUP.md` | — |
 | D7 | `node --check` en bucle sobre `src/autojs/*.js` + suite verde; PR | — | ambos exit 0 | — |
