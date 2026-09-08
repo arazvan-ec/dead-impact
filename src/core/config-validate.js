@@ -160,11 +160,13 @@ function effective(settings, target, task) {
   Object.assign(cfg, copiarLlano(objetivo, ['id'].concat(CLAVES_ANIDADAS)));
   Object.assign(cfg, copiarLlano(tarea, ['targetId'].concat(CLAVES_ANIDADAS)));
 
-  cfg.stops = Object.assign({}, ajustes.stops, objetivo.stops, tarea.stops);
-  cfg.fallback = Object.assign({}, objetivo.fallback);
-  cfg.fallbackVerify = Object.assign({}, ajustes.fallbackVerify);
-  cfg.tapDurationMs = Object.assign({}, ajustes.tapDurationMs);
-  cfg.baseResolution = Object.assign({}, ajustes.baseResolution);
+  // Las claves anidadas se mezclan por las MISMAS tres capas que las llanas.
+  // Copiarlas de una sola capa (como hacia `fallback`, solo del target) tira
+  // en silencio un override de otra: el que lo escribe ve su valor en el
+  // fichero y otro distinto en ejecucion, sin ningun error que lo delate.
+  CLAVES_ANIDADAS.forEach((clave) => {
+    cfg[clave] = Object.assign({}, objetoO(ajustes[clave]), objetoO(objetivo[clave]), objetoO(tarea[clave]));
+  });
   if (Array.isArray(cfg.region)) cfg.region = cfg.region.slice();
   cfg.targetId = objetivo.id;
 

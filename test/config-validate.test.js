@@ -286,3 +286,25 @@ test('effective: cfg no comparte los objetos anidados de settings ni del target'
   assert.equal(target.fallback.enabled, false, 'cfg.fallback aliasa target.fallback');
   assert.equal(settings.fallbackVerify.window, 8, 'cfg.fallbackVerify aliasa settings.fallbackVerify');
 });
+
+test('effective: las claves anidadas se mezclan por las tres capas, no por una', () => {
+  // Un override declarado en una capa no puede desaparecer sin avisar: quien lo
+  // escribe leeria su valor en el fichero y veria otro en ejecucion.
+  const ajustes = settingsValidos();
+  const objetivo = Object.assign(targetValido(), {
+    fallbackVerify: { noiseFactor: 5 },
+  });
+  const tarea = {
+    targetId: objetivo.id,
+    verify: 'target-gone',
+    fallback: { enabled: true },
+    tapDurationMs: { max: 300 },
+  };
+  const cfg = effective(ajustes, objetivo, tarea);
+
+  assert.equal(cfg.fallback.enabled, true, 'la capa task pisa el enabled del target');
+  assert.equal(cfg.fallback.x, objetivo.fallback.x, 'y hereda del target lo que no declara');
+  assert.equal(cfg.fallbackVerify.noiseFactor, 5, 'la capa target pisa el default de settings');
+  assert.equal(cfg.fallbackVerify.minSamples, ajustes.fallbackVerify.minSamples, 'el resto se hereda');
+  assert.deepEqual(cfg.tapDurationMs, { min: ajustes.tapDurationMs.min, max: 300 });
+});
