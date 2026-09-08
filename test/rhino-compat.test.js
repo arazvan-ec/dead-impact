@@ -10,15 +10,20 @@
 // sintaxis y no deben tumbar la suite. Efecto colateral aceptado: lo que viva
 // dentro de una interpolación `${...}` tampoco se inspecciona.
 //
-// Este fichero corre en Node 22, no en Rhino: la norma aplica a `src/`, no a
-// `test/`.
+// Este fichero corre en Node 22, no en Rhino: la norma aplica a lo que ejecuta
+// el movil (`src/` y `main.js`, el entrypoint que declara `project.json`), no a
+// `test/`. `main.js` entra por nombre y no por vivir en un directorio: es el
+// unico fichero de codigo en la raiz, y dejarlo fuera fue justo el hueco que se
+// abrio al crearlo (el guardian escaneaba solo `src/`).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const RAIZ_SRC = path.join(__dirname, '..', 'src');
+const RAIZ = path.join(__dirname, '..');
+const RAIZ_SRC = path.join(RAIZ, 'src');
+const ENTRYPOINT = path.join(RAIZ, 'main.js');
 
 // `(?<![.\w$])` evita acusar a una propiedad (`obj.class`) o a un identificador
 // que solo contiene la palabra (`module.exports`, `exports.foo`: tras «export»
@@ -135,10 +140,14 @@ test('el detector ignora comentarios y literales de texto', () => {
   assert.deepEqual(buscarProhibido(fuente), []);
 });
 
-test('src/ cumple la norma de sintaxis de Rhino', () => {
+test('el codigo que corre en el movil cumple la norma de sintaxis de Rhino', () => {
   const infracciones = [];
-  ficherosJs(RAIZ_SRC).forEach((fichero) => {
-    const relativo = path.relative(path.join(__dirname, '..'), fichero);
+  const ficheros = ficherosJs(RAIZ_SRC);
+  // El entrypoint corre en Rhino igual que `src/`, asi que se vigila igual.
+  assert.ok(fs.existsSync(ENTRYPOINT), 'main.js es el entrypoint de project.json: tiene que existir');
+  ficheros.push(ENTRYPOINT);
+  ficheros.forEach((fichero) => {
+    const relativo = path.relative(RAIZ, fichero);
     buscarProhibido(fs.readFileSync(fichero, 'utf8')).forEach((hallazgo) => {
       infracciones.push(`${relativo}:${hallazgo.linea} usa ${hallazgo.regla}`);
     });
