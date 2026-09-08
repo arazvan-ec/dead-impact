@@ -1,6 +1,6 @@
 # Spec: overlay-config-mode — configurar automatizaciones desde el propio juego
 
-**Slug:** overlay-config-mode · **Created:** 2026-09-08 · **Status:** signed 2026-09-08 (owner; D1–D4 según recomendación) · enmienda A1 (panel de automatizaciones) 2026-09-08 pendiente de firma — siguiente: `/flywheel-plan overlay-config-mode` desde el prompt del issue #13 cuando close-loot-bag Job 5 (#5) esté en `main` · **Backlog:** docs/BACKLOG.md
+**Slug:** overlay-config-mode · **Created:** 2026-09-08 · **Status:** signed 2026-09-08 (owner; D1–D4 y enmienda A1 según recomendación) — siguiente: `/flywheel-plan overlay-config-mode` desde el prompt del issue #13 cuando close-loot-bag Job 5 (#5) esté en `main` · **Backlog:** docs/BACKLOG.md
 
 Hoy añadir una automatización exige un ordenador: recortar el PNG, escribir el
 target y la task. Este spec añade un **modo de configuración in-game**: una
@@ -197,7 +197,7 @@ de la métrica: la cierra el owner con el móvil.
   prompt del issue #13 cuando close-loot-bag Job 5 (#5) esté en `main`, sobre
   los contratos ya integrados.
 
-## Enmienda A1 — panel de automatizaciones (propuesta 2026-09-08, pendiente de firma)
+## Enmienda A1 — panel de automatizaciones (firmada por el owner el 2026-09-08)
 
 Petición del owner tras la firma: **activar y desactivar automatizaciones desde
 el móvil**, con una lista como esta:
@@ -268,10 +268,10 @@ Cambios sobre el spec firmado:
   sobre los mocks y comprueba que `files.write` deja el `mode` nuevo sin tocar
   los demás campos.
 
-Decisiones para firmar la enmienda:
+Decisiones firmadas de la enmienda (owner, 2026-09-08):
 
 - **A1-D1 Granularidad**: dos conmutadores por automatización (detectar /
-  actuar). Alternativa: uno solo (encendida / apagada). *Recomendado: dos —
-  reproduce la lista del owner y da el dryRun por automatización.*
-- **A1-D2 Modo al grabar**: `detect`. Alternativa: `act`. *Recomendado:
-  `detect`; el tap se activa desde el panel al ver que detecta bien.*
+  actuar); reproduce la lista del owner y da el dryRun por automatización.
+  Descartada: uno solo (encendida / apagada).
+- **A1-D2 Modo al grabar**: `detect`; el tap se activa desde el panel al ver
+  que detecta bien. Descartada: nacer en `act`.
