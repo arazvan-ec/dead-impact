@@ -9,30 +9,16 @@ idea (en `.claude/flywheel/specs/<slug>.md`) dice el siguiente comando exacto.
 
 - Spec: `.claude/flywheel/specs/close-loot-bag.md` — el siguiente comando es el
   que indique su línea `**Status:**` (fuente única del estado vivo).
-- Plan: `.claude/flywheel/specs/close-loot-bag.plan.md` — 8 jobs para sesiones
-  en paralelo, seguidos como issues de GitHub (epic #3): Job 0 cimientos #4 →
-  Jobs 1–4 en paralelo #6 #7 #8 #9 → Job 5 integración #5 → Job 6 pilar 2 #10
-  y Job 7 dispositivo #11. Cada issue lleva el prompt para su sesión.
-- Pendiente que requiere al usuario y su móvil (Job 7, issue #11, tras el Job 5):
-  1. Recortar el PNG real del botón de cierre → `assets/templates/close-loot-bag@<WxH>.png`
-     y poner coords de fallback reales en `src/config/targets.js`.
-  2. Smoke test en dispositivo con `dryRun` (valida requires bajo Rhino, permiso
-     de captura y que el juego acepte gestos inyectados) — el paso más arriesgado.
-  3. Tuning de `threshold` con el log de similarity y e2e real.
-- Al verificar (Job 5 → Job 6, issue #10): `/flywheel-compound` (learnings) y crear el contrato pilar 2
-  `add-tap-task` con `/flywheel-process` para que las siguientes ideas sean
-  `/flywheel-run add-tap-task "<idea>"`.
+- Plan: `.claude/flywheel/specs/close-loot-bag.plan.md` — jobs, issues y
+  prompts de sesión en el epic #3. Lo que requiere al usuario y su móvil es el
+  Job 7 (#11); el contrato pilar 2 `add-tap-task` es el Job 6 (#10).
 
-## Siguiente (spec firmado 2026-09-08; work tras el Job 5)
+## Siguiente
 
 ### overlay-config-mode — configurar automatizaciones desde el propio juego
 
-- Spec: `.claude/flywheel/specs/overlay-config-mode.md` — burbuja flotante para
-  grabar disparador (imagen) + acción (pulsación) sin ordenador, store
-  `data/targets.json`, watcher multi-automatización, panel para activar y
-  desactivar automatizaciones (detectar vs actuar). Firmado con D1–D4 y la
-  enmienda A1 (issue #13). El plan se lanza desde el prompt del issue cuando
-  close-loot-bag Job 5 (#5) esté en `main`.
+- Spec: `.claude/flywheel/specs/overlay-config-mode.md` (firmado; issue #13) —
+  siguiente según su línea `**Status:**`.
 
 ## Ideas futuras
 
