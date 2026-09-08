@@ -1,0 +1,147 @@
+'use strict';
+
+// AutoJS6 ejecuta `src/` sobre Rhino, que acepta ES5 + let/const, arrow
+// functions y template strings, pero no el resto de ES2015+. La norma está en
+// `.claude/flywheel/specs/close-loot-bag.plan.md` (§Norma de sintaxis) y aquí
+// se comprueba por grep sobre el fuente.
+//
+// El grep va sobre el código con comentarios y literales de texto ya retirados:
+// un `...` dentro de un comentario o un `?.` dentro de un string no son
+// sintaxis y no deben tumbar la suite. Efecto colateral aceptado: lo que viva
+// dentro de una interpolación `${...}` tampoco se inspecciona.
+//
+// Este fichero corre en Node 22, no en Rhino: la norma aplica a `src/`, no a
+// `test/`.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const RAIZ_SRC = path.join(__dirname, '..', 'src');
+
+// `(?<![.\w$])` evita acusar a una propiedad (`obj.class`) o a un identificador
+// que solo contiene la palabra (`module.exports`, `exports.foo`: tras «export»
+// va una «s», así que `\b` no casa).
+const REGLAS = [
+  { nombre: '??', patron: /\?\?/ },
+  { nombre: '?.', patron: /\?\.(?![0-9])/ },
+  { nombre: 'spread/rest ...', patron: /\.\.\./ },
+  { nombre: 'async', patron: /(?<![.\w$])async\b/ },
+  { nombre: 'await', patron: /(?<![.\w$])await\b/ },
+  { nombre: 'class', patron: /(?<![.\w$])class\b/ },
+  { nombre: 'import', patron: /(?<![.\w$])import\b/ },
+  { nombre: 'export', patron: /(?<![.\w$])export\b/ },
+];
+
+// Sustituye comentarios y literales de texto por vacío conservando los saltos
+// de línea, para que el número de línea del hallazgo siga siendo el del fichero.
+function soloCodigo(fuente) {
+  let salida = '';
+  let estado = 'codigo';
+  let i = 0;
+  while (i < fuente.length) {
+    const c = fuente[i];
+    const siguiente = fuente[i + 1];
+    if (estado === 'codigo') {
+      if (c === '/' && siguiente === '/') { estado = 'linea'; i += 2; continue; }
+      if (c === '/' && siguiente === '*') { estado = 'bloque'; i += 2; continue; }
+      if (c === "'" || c === '"' || c === '`') { estado = c; i += 1; continue; }
+      salida += c;
+      i += 1;
+      continue;
+    }
+    if (estado === 'linea') {
+      if (c === '\n') { estado = 'codigo'; salida += '\n'; }
+      i += 1;
+      continue;
+    }
+    if (estado === 'bloque') {
+      if (c === '*' && siguiente === '/') { estado = 'codigo'; i += 2; continue; }
+      if (c === '\n') salida += '\n';
+      i += 1;
+      continue;
+    }
+    // dentro de un literal de texto: `estado` es la comilla que lo abrió
+    if (c === '\\') { i += 2; continue; }
+    if (c === estado) { estado = 'codigo'; i += 1; continue; }
+    if (c === '\n') salida += '\n';
+    i += 1;
+  }
+  return salida;
+}
+
+function buscarProhibido(fuente) {
+  const lineas = soloCodigo(fuente).split('\n');
+  const hallazgos = [];
+  lineas.forEach((linea, indice) => {
+    REGLAS.forEach((regla) => {
+      if (regla.patron.test(linea)) hallazgos.push({ regla: regla.nombre, linea: indice + 1 });
+    });
+  });
+  return hallazgos;
+}
+
+function ficherosJs(directorio) {
+  if (!fs.existsSync(directorio)) return [];
+  const entradas = fs.readdirSync(directorio, { withFileTypes: true });
+  const encontrados = [];
+  entradas.forEach((entrada) => {
+    const ruta = path.join(directorio, entrada.name);
+    if (entrada.isDirectory()) encontrados.push(...ficherosJs(ruta));
+    else if (entrada.name.endsWith('.js')) encontrados.push(ruta);
+  });
+  return encontrados;
+}
+
+test('el detector caza cada construcción prohibida', () => {
+  const casos = [
+    ['??', 'const a = b ?? c;'],
+    ['?.', 'const a = b?.c;'],
+    ['spread/rest ...', 'const a = [...b];'],
+    ['async', 'const f = async () => 1;'],
+    ['await', 'const a = await f();'],
+    ['class', 'class Tapper {}'],
+    ['import', 'import x from "y";'],
+    ['export', 'export const a = 1;'],
+  ];
+  casos.forEach(([regla, fuente]) => {
+    const reglas = buscarProhibido(fuente).map((h) => h.regla);
+    assert.ok(reglas.includes(regla), `no detectó ${regla} en: ${fuente}`);
+  });
+});
+
+test('el detector no acusa la sintaxis permitida en Rhino', () => {
+  const permitido = [
+    'const scaling = require("./scaling");',
+    'let n = 0;',
+    'const suma = (a, b) => a + b;',
+    'const s = `punto ${x},${y}`;',
+    'module.exports = { toTap: toTap };',
+    'exports.toTap = toTap;',
+    'const d = cond ? 1 : 2;',
+    'const clase = obj.class;',
+  ].join('\n');
+  assert.deepEqual(buscarProhibido(permitido), []);
+});
+
+test('el detector ignora comentarios y literales de texto', () => {
+  const fuente = [
+    '// spread ... y async/await documentados aquí',
+    '/* class Foo {} dentro de un bloque */',
+    'const mensaje = "usa a?.b o [...xs]";',
+    "const otro = 'export default';",
+  ].join('\n');
+  assert.deepEqual(buscarProhibido(fuente), []);
+});
+
+test('src/ cumple la norma de sintaxis de Rhino', () => {
+  const infracciones = [];
+  ficherosJs(RAIZ_SRC).forEach((fichero) => {
+    const relativo = path.relative(path.join(__dirname, '..'), fichero);
+    buscarProhibido(fs.readFileSync(fichero, 'utf8')).forEach((hallazgo) => {
+      infracciones.push(`${relativo}:${hallazgo.linea} usa ${hallazgo.regla}`);
+    });
+  });
+  assert.deepEqual(infracciones, [], `sintaxis no soportada por Rhino:\n${infracciones.join('\n')}`);
+});
