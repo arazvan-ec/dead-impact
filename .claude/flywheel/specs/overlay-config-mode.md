@@ -1,6 +1,6 @@
 # Spec: overlay-config-mode — configurar automatizaciones desde el propio juego
 
-**Slug:** overlay-config-mode · **Created:** 2026-09-08 · **Status:** draft 2026-09-08 — pendiente de sign-off del owner (decisiones D1–D4 al final); bloqueado por close-loot-bag Job 5 (#5) · siguiente tras sign-off: `/flywheel-plan overlay-config-mode` · **Backlog:** docs/BACKLOG.md
+**Slug:** overlay-config-mode · **Created:** 2026-09-08 · **Status:** signed 2026-09-08 (owner; D1–D4 según recomendación) — siguiente: `/flywheel-plan overlay-config-mode`; el work espera a que close-loot-bag Job 5 (#5) esté en `main` (el plan puede escribirse antes contra los contratos de `close-loot-bag.plan.md`) · **Backlog:** docs/BACKLOG.md
 
 Hoy añadir una automatización exige un ordenador: recortar el PNG, escribir el
 target y la task. Este spec añade un **modo de configuración in-game**: una
@@ -9,7 +9,7 @@ automatización de pulsación — señala el **disparador** (la imagen que apare
 p. ej. el panel de un objeto abierto), la **acción** (dónde pulsar) y le pone
 nombre — y la ejecuta con el mismo runner que `close-loot-bag`.
 
-Revisión de la definición de producto (`CLAUDE.md`, aplicar al aprobar): «Las
+Revisión de la definición de producto (`CLAUDE.md`, aplicada al firmar el 2026-09-08): «Las
 automatizaciones se añaden como target + tarea en el repo **o se graban desde
 el móvil con el modo de configuración (overlay), que las persiste en
 `data/targets.json`**».
@@ -181,19 +181,19 @@ sale 0. Reutiliza el comando ya permitido en `.claude/settings.json` (P21):
 no hace falta regla nueva. La aceptación en dispositivo (O.7) no forma parte
 de la métrica: la cierra el owner con el móvil.
 
-## Decisiones para el sign-off
+## Decisiones firmadas (owner, 2026-09-08)
 
 - **D1 Alcance**: grabador + burbuja (run/stop/dryRun/estado) + watcher
-  multi-automatización. Alternativa menor: solo grabador y runner de una
-  automatización elegida al arrancar. *Recomendado: el primero.*
+  multi-automatización. Descartada: solo grabador con una automatización
+  elegida al arrancar.
 - **D2 Persistencia**: `data/targets.json` en el proyecto del móvil, trackeado
-  en git, sync manual y promoción opcional a `targets.js`. Alternativa:
-  generar `targets.js` desde el móvil (código escrito en dispositivo, frágil).
-  *Recomendado: JSON.*
+  en git, sync manual y promoción opcional a `targets.js` con `add-tap-task`.
+  Descartada: generar `targets.js` desde el móvil.
 - **D3 Verify de las grabadas**: pregunta sí/no al grabar → `target-gone` |
-  `none`. Alternativa: diff de píxeles automático. *Recomendado: la pregunta.*
+  `none`. Pospuesta: diff de píxeles automático.
 - **D4 Coordenadas**: `baseResolution` por automatización = la del móvil al
-  grabar. Alternativa: convertir a la base global 1080x2400 (pierde exactitud).
-  *Recomendado: por automatización.*
-- **Dependencia dura**: se planifica cuando `close-loot-bag` Job 5 (#5) esté en
-  `main` (runner, adaptadores y mocks que este spec extiende).
+  grabar. Descartada: convertir a la base global 1080x2400.
+- **Secuencia**: el plan puede escribirse ya contra los contratos de
+  `close-loot-bag.plan.md`; el work arranca cuando close-loot-bag Job 5 (#5)
+  esté en `main`, y su primera tarea reconcilia el plan con cualquier contrato
+  que la integración haya cambiado.
