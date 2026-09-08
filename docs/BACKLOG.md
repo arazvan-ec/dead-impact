@@ -23,11 +23,22 @@ idea (en `.claude/flywheel/specs/<slug>.md`) dice el siguiente comando exacto.
   `add-tap-task` con `/flywheel-process` para que las siguientes ideas sean
   `/flywheel-run add-tap-task "<idea>"`.
 
+## Siguiente (spec en borrador, sign-off pendiente)
+
+### overlay-config-mode — configurar automatizaciones desde el propio juego
+
+- Spec: `.claude/flywheel/specs/overlay-config-mode.md` — burbuja flotante para
+  grabar disparador (imagen) + acción (pulsación) sin ordenador, store
+  `data/targets.json`, watcher multi-automatización. Decisiones D1–D4 para el
+  sign-off en el issue #13; se planifica cuando close-loot-bag Job 5 (#5) esté en
+  `main`. Siguiente comando: el de su línea `**Status:**`.
+
 ## Ideas futuras
 
 (añadir aquí: una línea por idea + `/flywheel-spec "<idea>"` cuando toque)
 
 - Matching invariante a escala con `images.matchFeatures` para no depender de
   plantillas por resolución.
-- Kill-switch por tecla física (`events.observeKey`).
+- Kill-switch por tecla física (`events.observeKey` + `events.setKeyInterceptionEnabled`;
+  la doc de AutoJS6 confirma que funciona sin root, solo con accesibilidad).
 - OCR (`ocr.detect`) como tercera vía de detección.
