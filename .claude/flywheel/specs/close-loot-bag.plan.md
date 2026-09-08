@@ -101,8 +101,12 @@ Reglas de la máquina (sección A del spec), en orden de evaluación dentro de `
 5. COOLDOWN + FRAME = verify de `pendingSource`. Template: ok ⇔ `!hit`
    (`reason` `'gone'` | `'visible'`). Fallback: `baseline = noise.length ≥
    minSamples ? max(noise) : null`; ok ⇔ `diff > noiseFactor * baseline`
-   (`'diff'`); ok:false con `'no-baseline'`, `'no-diff'` o
-   `'noise-saturated'` (`noiseFactor*baseline ≥ 1`). ok → `misses = 0`; !ok →
+   (`'diff'`); ok:false con `'no-baseline'`, `'no-diff'` (no hay medida que
+   comparar), `'noise-saturated'` (`noiseFactor*baseline ≥ 1`) o
+   `'below-noise'` (hay medida y no supera el listón) — **Job 5** separó estos
+   dos últimos, que el contrato original juntaba bajo `'no-diff'`: el tuning
+   del Job 7 arregla el primero con el ritmo de captura y el segundo con
+   `noiseFactor`, y con un solo `reason` el log no permite saber cuál toca. ok → `misses = 0`; !ok →
    `misses++`. `lastVerify = {ok, reason}`, `phase = SCAN`, action
    `SLEEP scanIntervalMs`. El frame de verify no alimenta `noise`.
 

@@ -60,8 +60,8 @@ function baselineDeRuido(noise, minSamples) {
 // baseline`, estricto. Invertir la desigualdad, relajarla a `>=` o dar por
 // bueno un caso sin datos deja el sistema fail-open: daria por cerrada una
 // bolsa que sigue abierta y el bucle seguiria tapeando a ciegas. Por eso los
-// tres casos sin evidencia (`no-baseline`, `no-diff`, `noise-saturated`) son
-// ok:false, nunca un ok por defecto.
+// cuatro casos sin evidencia (`no-baseline`, `no-diff`, `noise-saturated`,
+// `below-noise`) son ok:false, nunca un ok por defecto.
 function verificar(state, event, hit) {
   if (state.pendingSource === 'template') {
     return hit ? { ok: false, reason: 'visible' } : { ok: true, reason: 'gone' };
@@ -76,7 +76,13 @@ function verificar(state, event, hit) {
   const liston = fv.noiseFactor * baseline;
   if (liston >= 1) return { ok: false, reason: 'noise-saturated' };
   if (event.diff > liston) return { ok: true, reason: 'diff' };
-  return { ok: false, reason: 'no-diff' };
+  // Hay medida y no llega al liston: es un caso DISTINTO de no tener medida, y
+  // el log tiene que poder separarlos. 'no-diff' significa «no hubo nada que
+  // comparar» (frame perdido, o el primero de la serie); 'below-noise', «el
+  // cambio observado no se distingue del ruido de fondo». Confundirlos en el
+  // tuning del dispositivo lleva a tocar el parametro equivocado: el primero
+  // se arregla con el ritmo de captura, el segundo con `noiseFactor`.
+  return { ok: false, reason: 'below-noise' };
 }
 
 function init(cfg, now) {
