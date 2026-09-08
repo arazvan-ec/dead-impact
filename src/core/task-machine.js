@@ -25,6 +25,19 @@ function conCambios(state, cambios) {
   return salida;
 }
 
+// Regla 3: hit = hay candidato y su similitud alcanza el umbral del target. El
+// umbral lo aplica la maquina, no el motor de match (que devuelve el mejor
+// candidato con un suelo interno).
+function esHit(match, threshold) {
+  return !!match && match.similarity >= threshold;
+}
+
+// Ventana deslizante acotada: entra `valor`, salen los mas viejos que sobren.
+function ventana(valores, valor, tamano) {
+  const salida = valores.concat([valor]);
+  return salida.length > tamano ? salida.slice(salida.length - tamano) : salida;
+}
+
 function init(cfg, now) {
   return {
     cfg: cfg,
@@ -69,7 +82,48 @@ function step(state, event, now) {
   // `noise` quedan intactos y COOLDOWN sigue esperando su frame de verify.
   if (event.type === 'TICK') return { state: state, actions: [dormir] };
 
-  return { state: state, actions: [dormir] };
+  const cfg = state.cfg;
+  const hit = esHit(event.match, cfg.threshold);
+
+  // Reglas 3-4: el frame de SCAN decide entre tap y miss.
+  const fallbackNow = !hit && cfg.fallback.enabled && state.misses >= cfg.fallbackAfterMisses;
+
+  if (hit || fallbackNow) {
+    const source = hit ? 'template' : 'fallback';
+    // Regla 3: el ancla del template son px NATIVOS (llegan del match y no se
+    // escalan); la del fallback esta en baseResolution y la escala `toTap`.
+    const anchor = hit
+      ? { x: event.match.point.x, y: event.match.point.y }
+      : { x: cfg.fallback.x, y: cfg.fallback.y };
+    const conVerify = cfg.verify !== 'none';
+    return {
+      // Un hit reinicia `misses`; un tap de fallback NO lo toca (si lo
+      // reiniciara, el fallback se autoalimentaria y nunca llegaria a
+      // `maxConsecutiveMisses`).
+      state: conCambios(state, {
+        misses: hit ? 0 : state.misses,
+        taps: state.taps + 1,
+        phase: conVerify ? 'COOLDOWN' : 'SCAN',
+        pendingSource: conVerify ? source : null,
+      }),
+      actions: [
+        { type: 'TAP', source: source, anchor: anchor },
+        { type: 'SLEEP', ms: cfg.cooldownMs },
+      ],
+    };
+  }
+
+  // Regla 4: SCAN sin tap. El diff observado alimenta la ventana de ruido, que
+  // es la que da el baseline del verify de fallback (regla 5).
+  return {
+    state: conCambios(state, {
+      misses: state.misses + 1,
+      noise: event.diff === null || event.diff === undefined
+        ? state.noise
+        : ventana(state.noise, event.diff, cfg.fallbackVerify.window),
+    }),
+    actions: [dormir],
+  };
 }
 
 module.exports = { init: init, step: step };
