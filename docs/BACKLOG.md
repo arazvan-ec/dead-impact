@@ -1,7 +1,8 @@
 # Backlog de automatizaciones
 
-Cada idea se desarrolla con el ciclo flywheel. El `**Status:**` del spec de cada
-idea (en `.claude/flywheel/specs/<slug>.md`) dice el siguiente comando exacto.
+Cada idea se desarrolla con el ciclo flywheel salvo las altas de tap, que van
+por `/flywheel-run` (§Ideas futuras). El `**Status:**` del spec de cada idea (en
+`.claude/flywheel/specs/<slug>.md`) dice el siguiente comando exacto.
 
 ## En curso
 
@@ -13,9 +14,6 @@ idea (en `.claude/flywheel/specs/<slug>.md`) dice el siguiente comando exacto.
   prompts de sesión en el epic #3. Lo que requiere al usuario y su móvil es el
   Job 7 (#11); el contrato pilar 2 `add-tap-task` (Job 6, #10) ya existe en
   `.claude/flywheel/processes/add-tap-task.md`.
-- Jobs 0–5 cerrados: el código está completo y la suite verde en Node. Lo que
-  queda no es programar, es calibrar en el dispositivo (Job 7): plantilla PNG
-  real, `region` y `fallback` (hoy placeholders) y `threshold`.
 
 ## Siguiente
 
@@ -36,17 +34,18 @@ ausente y `main.js` continúa con las demás tareas. Toda alta de
 
 ## Ideas futuras
 
-Añadir aquí una línea por idea. Cuál es el comando siguiente depende de qué
-pide la idea:
+Una línea por idea, etiquetada con su ruta: así la clasificación viaja con la
+idea y ninguna cabecera tiene que seguir cuadrando con la longitud de la lista.
 
-- **Otro elemento que pulsar** («cuando salga X, ciérralo») — no necesita ciclo
-  flywheel: `/flywheel-run add-tap-task "<idea>"` da de alta los cuatro
+- `[add-tap-task]` — otro elemento que pulsar («cuando salga X, ciérralo»). No
+  recorre el ciclo: `/flywheel-run add-tap-task "<idea>"` da de alta los cuatro
   artefactos contra el núcleo que ya existe.
-- **Cambiar cómo se detecta o se pulsa** — toca `src/core/` o `src/autojs/`, así
-  que empieza por `/flywheel-spec "<idea>"`. Las tres de abajo son de este tipo.
+- `[spec]` — cambia cómo se detecta o se pulsa, así que empieza por
+  `/flywheel-spec "<idea>"`. Qué ficheros obligan a esta ruta lo fija
+  §Guardrails de `.claude/flywheel/processes/add-tap-task.md`, y solo ahí.
 
-- Matching invariante a escala con `images.matchFeatures` para no depender de
-  plantillas por resolución.
-- Kill-switch por tecla física (`events.observeKey` + `events.setKeyInterceptionEnabled`;
+- `[spec]` Matching invariante a escala con `images.matchFeatures` para no
+  depender de plantillas por resolución.
+- `[spec]` Kill-switch por tecla física (`events.observeKey` + `events.setKeyInterceptionEnabled`;
   la doc de AutoJS6 confirma que funciona sin root, solo con accesibilidad).
-- OCR (`ocr.detect`) como tercera vía de detección.
+- `[spec]` OCR (`ocr.detect`) como tercera vía de detección.
