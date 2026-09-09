@@ -29,17 +29,25 @@ Job 0 cimientos ──►  Job 4 · Stream D  overlay + picker (floaty)         
  fixtures)
 ```
 
-**Los Jobs 1–3 no esperan al Job 0.** Son `src/core/` puro: no tocan un global y
-sus tests inyectan settings falsos. Lo único que consume los cimientos son los
-dos streams de adaptadores (los mocks de 0.4) y la integración. Que los cinco
-esperasen paraba tres sesiones un ciclo entero, y el Job 0 anterior —la mitad de
-grande que este— necesitó cuatro PRs antes de abrir el abanico.
+**El Job 0 sale en dos PRs, y casi nadie espera al segundo.** Los Jobs 1–3 son
+`src/core/` puro: no tocan un global y sus tests inyectan settings falsos. Lo
+único que necesitan de los cimientos son las **fixtures** (0.5), que son ~40
+líneas. Los mocks de `floaty`/`files`/`dialogs` (0.4) solo los consumen los dos
+streams de adaptadores.
+
+- **PR 0-a** = 0.1 + 0.3 + 0.5 (spec, settings, `data/`, fixtures). Minutos.
+  Desbloquea los Jobs 1, 2 y 3.
+- **PR 0-b** = 0.2 + 0.4a + 0.4b (DATA.md y los mocks). Desbloquea los Jobs 4 y 5.
+
+Hacer esperar a los cinco al Job 0 entero paraba tres sesiones un ciclo, y el
+Job 0 del ciclo anterior —la mitad de grande que este— necesitó cuatro PRs antes
+de abrir el abanico.
 
 Regla de oro por sesión: tocar solo los ficheros de la columna «Ficheros» de su
 job; un contrato que no encaja **no se cambia**, se anota en el PR y se resuelve
 en el Job 6. Commit atómico por tarea con su check en verde; `bash run-tests.sh`
 verde antes de cada push; PR a `main` con `Closes #N`. Los Jobs 1–3 parten de
-`main` tal cual; los Jobs 4 y 5, de `main` con el Job 0 mergeado; el Job 6, con
+`main` con el **PR 0-a** mergeado; los Jobs 4 y 5, con el **0-b**; el Job 6, con
 los cinco streams mergeados.
 
 **Dos ficheros de test no son de nadie y están aguas abajo de dos streams**:
@@ -401,7 +409,7 @@ TF = test-first (`/flywheel-work`). Cada tarea = 1 commit atómico con su check 
 | 0.4a | Mocks I: `files.{read,write,exists,cwd,move,remove}` (FS en memoria), `dialogs.{confirm,rawInput}`, `ui.run` y `threads.start` inline, `images.save` | `test/mocks/autojs-globals.js`, `test/mocks.test.js` | `node --test test/mocks.test.js`: write → exists → read → move → read devuelve lo escrito | TF |
 | 0.4b | Mocks II: `floaty.{window,rawWindow}` con `setSize/setTouchable/setPosition/exitOnClose/close`, disparo de handlers, y el permiso de overlay (denegable) | ídem | ídem: disparar un handler de `rawWindow` y comprobar que llegó | TF |
 | 0.5 | Fixtures compartidas: `entradaGrabada(over)`, `settingsFalsos(over)` y `congelarProfundo` — hoy este último vive **dentro** de `test/task-machine.test.js:467` sin exportar, y la entrada de 8 campos la escribirían a mano cuatro sesiones en paralelo | `test/fixtures.js` (no casa con el glob `*.test.js`, igual que `mocks/`) | `node -e 'require("./test/fixtures")'`; `bash run-tests.sh` exit 0 | — |
-| 0.6 | PR con `Closes #27`; al mergear, comentar en el epic que Jobs 4 y 5 quedan desbloqueados | — | PR mergeado | — |
+| 0.6 | **PR 0-a** (0.1 + 0.3 + 0.5) en cuanto estén: desbloquea Jobs 1–3, y se comenta en el epic. **PR 0-b** (0.2 + 0.4a + 0.4b) con `Closes #27`: desbloquea Jobs 4 y 5 | — | los dos PRs mergeados | — |
 
 `ui.run` y `threads.start` ejecutan **inline** en los mocks a propósito: el test
 comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia real
@@ -571,12 +579,12 @@ plan: **#26**.
 
 | Job | Issue | Rama | Requiere |
 | --- | --- | --- | --- |
-| 0 · cimientos | #27 | `claude/job-0-cimientos` | — |
-| 1 · A store + validación | #28 | `claude/job-1-store` | — (`src/core/` puro) |
-| 2 · B recorder-machine | #29 | `claude/job-2-recorder` | — (`src/core/` puro) |
-| 3 · C watcher + tapAt | #30 | `claude/job-3-watcher` | — (`src/core/` puro) |
-| 4 · D overlay + picker | #31 | `claude/job-4-overlay` | Job 0 |
-| 5 · E panel + store-fs + prompts | #32 | `claude/job-5-panel` | Job 0 |
+| 0 · cimientos (dos PRs: 0-a y 0-b) | #27 | `claude/job-0-cimientos` | — |
+| 1 · A store + validación | #28 | `claude/job-1-store` | PR 0-a |
+| 2 · B recorder-machine | #29 | `claude/job-2-recorder` | PR 0-a |
+| 3 · C watcher + tapAt | #30 | `claude/job-3-watcher` | PR 0-a |
+| 4 · D overlay + picker | #31 | `claude/job-4-overlay` | PR 0-b |
+| 5 · E panel + store-fs + prompts | #32 | `claude/job-5-panel` | PR 0-b |
 | 6 · integración | #33 | `claude/job-6-integracion` | Jobs 1–5 |
 | 7 · dispositivo (owner) | #34 | — | Job 6 |
 
