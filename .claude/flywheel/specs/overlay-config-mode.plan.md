@@ -1,0 +1,419 @@
+# Plan: overlay-config-mode — implementación en streams paralelos
+
+Spec: `overlay-config-mode.md` (signed 2026-09-08, D1–D4 + A1; issue #13).
+**Aprobar el plan = mergear su PR**; el Job 0 lo registra en el `Status:` del
+spec, única fuente del estado vivo. Sin aprobación no se escribe código.
+
+Punto de partida comprobado (2026-09-09, `main` en `95a06cf`): suite en verde
+con **166 tests** vía `bash run-tests.sh` (Node v22.22.2, cero dependencias);
+`src/core/` con `scaling`, `humanize`, `target-resolver`, `task-machine`,
+`config-validate`; `src/autojs/` con `env`, `screen`, `tapper`; `src/runner.js`;
+un target (`close-loot-bag`) sin calibrar y su task; `test/mocks/autojs-globals.js`
+cubre `images.{requestScreenCapture,captureScreen,read,matchTemplate,clip}`,
+`press`, `auto`, `device`, `toast`, `sleep` y `java`.
+
+## Cómo se divide (y por qué)
+
+La misma regla de requires de `CLAUDE.md` §Convenciones que partió
+close-loot-bag: `src/core/*` requiere solo hermanos, `src/autojs/*` solo toca
+globals, y todo lo demás llega inyectado. El reparto sigue las operaciones O.1–O.7
+del spec, con los ficheros disjuntos por job.
+
+```
+Job 0 cimientos ──► Job 1 · Stream A  store por capas + validación         ─┐
+(DATA.md, settings,  Job 2 · Stream B  recorder-machine (grabación pura)    │
+ data/, mocks)       Job 3 · Stream C  watcher + tap grabado (tapAt)        ├─► Job 6 integración ──► Job 7 dispositivo
+                     Job 4 · Stream D  overlay + picker (floaty)            │   main + e2e + docs      (owner + móvil)
+                     Job 5 · Stream E  panel + store-fs + prompts          ─┘
+```
+
+Regla de oro por sesión: tocar solo los ficheros de la columna «Ficheros» de su
+job; un contrato que no encaja **no se cambia**, se anota en el PR y se resuelve
+en el Job 6. Commit atómico por tarea con su check en verde; `bash run-tests.sh`
+verde antes de cada push; PR a `main` con `Closes #N`. Cada job parte de `main`
+con el Job 0 mergeado; el Job 6, con los cinco streams mergeados.
+
+Los streams B, D y E no esperan a que exista el código de los otros: reciben sus
+colaboradores **inyectados** y los doblan en sus tests contra los contratos de
+abajo. Esa es la razón de que los contratos sean fijos.
+
+## Contratos entre streams (fijos — cambiarlos exige editar este plan)
+
+### Store: dos capas de la misma forma
+
+```
+data/targets.json  = { "<id>": <registro> }        # capa device (el móvil)
+src/config/targets.js = { "<id>": <registro> }     # capa repo (git)
+effective[id] = Object.assign({}, repo[id], device[id])   # para TODO id de la unión
+```
+
+Campos que este spec añade al registro (schema canónico: `DATA.md`, tarea 0.2):
+
+```js
+{ // …los de close-loot-bag: template, region, threshold, fallback? …
+  mode: 'off' | 'detect' | 'act',      // ausente ⇒ 'act' (lo resuelve effective)
+  name: 'Bolsa de loot',               // fila «Detectar <name>»
+  actionName: 'Pulsar automáticamente',// default en settings; fila 2
+  tapAt: {x, y} | null,                // null = pulsar el punto del match
+  baseResolution: {width, height},     // la del móvil AL GRABAR (D4)
+  task: { verify: 'target-gone'|'none', stops?: {} } }  // task embebida
+```
+
+Reglas que este plan fija sobre el schema, y que hoy no se cumplen:
+
+- **`fallback` ausente = deshabilitado.** Hoy `validate` lo exige en todo target;
+  una automatización grabada no tiene coordenadas de fallback. Pasa a ser
+  opcional, y `effective` deja `cfg.fallback.enabled = (target.fallback.enabled === true)`
+  — un booleano de verdad, nunca `undefined`. La salvaguarda de close-loot-bag
+  (`enabled` solo puede venir del target) **no se toca**.
+- **`region` se valida contra la `baseResolution` del propio target**, no contra
+  la de `settings`. Con D4 cada automatización trae la suya; validar todas contra
+  1080x2400 rechazaría una grabación legítima en un móvil de otra altura.
+- **`threshold`** sigue siendo obligatorio por target; el grabador escribe
+  `settings.defaultThreshold`.
+
+### `src/core/target-store.js` (puro, requiere solo hermanos)
+
+```js
+merge(repoTargets, deviceTargets) → targets     // Object.assign por id sobre la unión
+sourceOf(id, repoTargets) → 'repo' | 'device'   // derivado, nunca persistido
+slugify(texto) → id                             // minúsculas, [a-z0-9-], colapsa y recorta guiones
+uniqueId(base, tomados) → id                    // base, base-2, base-3…
+resolveId(texto, repoTargets, deviceTargets)
+  → {id, status: 'free' | 'device-exists' | 'repo-conflict'}
+  // 'repo-conflict' ⇒ el flujo lo RECHAZA (§S del spec); 'device-exists' ⇒ pide confirmar
+  //  y, si no se confirma, el flujo reintenta con uniqueId sobre la unión
+toggleMode(actual, fila) → modo                 // fila: 'detector' | 'action'
+  // detector: off→detect ; detect|act→off        (apagar el detector apaga la acción)
+  // action:   act→detect ; off|detect→act        (encender la acción enciende el detector)
+parse(texto) → {ok: true, targets} | {ok: false, error}   // JSON.parse defensivo; no-objeto → error
+serialize(targets) → texto                      // JSON.stringify(…, null, 2) + '\n' (diff legible en git)
+```
+
+`toggleMode` es la única dueña de la transición de modos: el panel la llama y no
+decide nada. Los estados inválidos (acción encendida con detector apagado) no
+existen por construcción, no por validación posterior.
+
+### `src/core/config-validate.js` (extensiones)
+
+```js
+validate(settings, targets)   // añade, por target:
+  //   mode ∈ {'off','detect','act'} si está presente
+  //   name / actionName: strings no vacíos si están presentes
+  //   tapAt: null, o {x, y} numéricos dentro de la baseResolution efectiva del target
+  //   baseResolution: {width, height} > 0 si está presente
+  //   fallback: OPCIONAL (ausente = deshabilitado); si está, se valida como hoy
+  //   region: contra la baseResolution EFECTIVA del target (target ⊕ settings)
+effective(settings, target, task) → cfg   // añade a cfg:
+  //   cfg.mode = target.mode === undefined ? 'act' : target.mode
+  //   cfg.actionName = … ⊕ settings.defaultActionName
+  //   cfg.fallback.enabled = (target.fallback && target.fallback.enabled) === true
+  //   cfg.baseResolution ya se mezcla hoy (clave anidada): la del target gana
+```
+
+### `src/core/recorder-machine.js` (puro; el mismo patrón que `task-machine`)
+
+```js
+init() → state
+  // {phase:'IDLE', rect:null, actionPoint:null, verify:null, name:null, frame:null, error:null}
+  // phase: IDLE → PICK_TRIGGER → CAPTURING → PICK_ACTION → ASK_VERIFY → ASK_NAME → SAVING → DONE | CANCELLED
+step(state, event) → {state, effects}    // NO muta state (los tests lo congelan)
+// events:
+//   {type:'START'}                          IDLE → PICK_TRIGGER
+//   {type:'DOWN'|'MOVE'|'UP', x, y}         PICK_TRIGGER: DOWN fija origen, MOVE arrastra,
+//                                           UP normaliza (arrastre hacia arriba/izquierda incluido)
+//   {type:'CAPTURED', frame:{width,height}} CAPTURING → PICK_ACTION
+//   {type:'TAP_POINT', x, y}                PICK_ACTION → ASK_VERIFY  (tapAt = {x,y})
+//   {type:'TAP_SELF'}                       PICK_ACTION → ASK_VERIFY  (tapAt = null)
+//   {type:'VERIFY', gone:boolean}           ASK_VERIFY → ASK_NAME     (D3: true→'target-gone', false→'none')
+//   {type:'NAME', text, id}                 ASK_NAME → SAVING         (el `id` lo resuelve el adaptador
+//                                           con target-store.resolveId: la máquina no conoce el store)
+//   {type:'SELFTEST', ok, similarity}       SAVING → DONE | PICK_TRIGGER con TOAST (reintento)
+//   {type:'CANCEL'}                         cualquier fase → CANCELLED
+// effects (los ejecuta overlay.js, nunca la máquina):
+//   {type:'HIDE_OVERLAY'} {type:'CAPTURE'} {type:'SHOW_OVERLAY'}
+//   {type:'ASK_VERIFY'} {type:'ASK_NAME'} {type:'SAVE', entry} {type:'SELFTEST', entry} {type:'TOAST', text}
+```
+
+Reglas de la máquina, en orden de evaluación dentro de `step`:
+
+1. `CANCEL` en cualquier fase → `CANCELLED` con `[{type:'SHOW_OVERLAY'}]`. `DONE`
+   y `CANCELLED` absorben eventos sin efectos.
+2. `UP` normaliza el rectángulo a `[x, y, w, h]` con `w, h > 0` sea cual sea el
+   sentido del arrastre. Si `w < minRectPx` o `h < minRectPx` (settings, 24):
+   se queda en `PICK_TRIGGER` con `TOAST` y sin capturar — un toque suelto no
+   arranca una grabación.
+3. Rectángulo válido → `CAPTURING` con efectos **en este orden**:
+   `[{HIDE_OVERLAY}, {CAPTURE}]`. El orden es la salvaguarda «el recorte nunca
+   incluye el overlay» y es lo que comprueba el test de `overlay.js`.
+4. `CAPTURED` guarda `frame` (de ahí sale `baseResolution` = `{frame.width, frame.height}`)
+   y recorta el rectángulo a los límites del frame.
+5. `NAME` construye la entrada y emite `[{SAVE, entry}, {SELFTEST, entry}]`:
+
+   ```js
+   entry = { template: 'assets/templates/<id>@<W>x<H>.png',   // W×H = baseResolution
+             region: clip(expand(rect, regionMarginPx), frame),  // rect + margen, recortado a pantalla
+             threshold: settings.defaultThreshold,
+             mode: 'detect',                                   // A1-D2: nace en detect, SIEMPRE
+             name: text, actionName: settings.defaultActionName,
+             tapAt: state.actionPoint,                         // null = el punto del match
+             baseResolution: {width, height},
+             task: { verify: state.verify, stops: {} } }
+   ```
+   La **plantilla** es el rectángulo exacto; la **region** es el rectángulo con
+   margen. No se confunden: la primera es lo que se busca, la segunda dónde.
+6. `SELFTEST {ok:false}` → vuelve a `PICK_TRIGGER` con `TOAST` conservando nada
+   del intento anterior; `{ok:true}` → `DONE`.
+
+### `src/core/watcher.js` (puro, todo inyectado; sustituye al runner en modo overlay)
+
+```js
+createWatcher({machine, toTap, automations, settings, screen, tapper,
+               clock:{now}, sleep, log, rng, isCancelled, publish})
+  → { run() → {byId: {<id>: {mode, taps, misses, detections, stop}}, stop:{reason}, elapsedMs} }
+// automations: [{id, cfg, regionDev, deviceRes}] — main.js resuelve effective + scaleRect UNA vez por id
+```
+
+Reglas del bucle, en este orden:
+
+1. `isCancelled()` → STOP global `'user'` (■ de la burbuja).
+2. `now - startedAt >= settings.stops.maxRuntimeMs` → STOP global `'maxRuntimeMs'`.
+3. `activas` = las de `cfg.mode !== 'off'` cuya máquina no esté en `DONE`. Si no
+   hay ninguna **y todas están DONE** → STOP `'all-done'`; si no hay ninguna
+   porque están todas en `off` → `sleep(settings.idleIntervalMs)` y siguiente
+   vuelta, **sin llamar a `screen.capture()`** (optimización A1 del spec).
+4. UNA `screen.capture()` por vuelta para todas. Sin frame → `TICK` a cada
+   activa en `act`; las de `detect` no cuentan nada.
+5. Por cada activa, **en el orden del array**: `screen.match(frame, {template: cfg.template}, regionDev)`.
+   - `detect` → si `similarity >= cfg.threshold`: `detections++` y `publish`.
+     Sin `step`, sin TAP, y **no gasta el slot de tap del frame**.
+   - `act` → `step(state, {type:'FRAME', match, diff}, now)` como el runner. `diff`
+     solo se calcula (y `prev[id]` solo se retiene) si `cfg.fallback.enabled`.
+6. **Un TAP por frame.** La primera máquina que emite un `TAP` gana. Para las
+   siguientes, la salida de `step` se **descarta entera** ese frame (no se aplica
+   el `state`): `step` es puro, así que descartar es exacto y no deja contadores
+   a medias ni dobles taps.
+7. `SLEEP`: se duerme **una sola vez por vuelta**, con el **máximo** de los ms
+   emitidos ese frame. Es lo que respeta un `cooldownMs` sin multiplicar la
+   espera por el número de automatizaciones. (Decisión de este plan: el spec no
+   la fija.)
+8. `publish(estado)` en transiciones (TAP, verify, STOP, cambio de fase o de
+   modo) y como máximo cada `settings.statusRefreshMs`. La marca de tiempo sale
+   de `clock.now()`: el throttle es puro y testeable.
+9. `STOP` de una máquina apaga esa automatización, no el bucle.
+
+### Tap grabado: `tapAt` como tercer `source`
+
+```js
+// task-machine.js, regla 3 — único cambio:
+//   hit && cfg.tapAt  → {type:'TAP', source:'tapAt',    anchor: cfg.tapAt}      (en su baseResolution)
+//   hit && !cfg.tapAt → {type:'TAP', source:'template', anchor: match.point}    (px nativos, como hoy)
+// target-resolver.js, toTap:
+//   'tapAt' se escala como 'fallback' (scalePoint(anchor, baseRes, deviceRes)),
+//   con baseRes = cfg.baseResolution de ESA automatización, no la de settings.
+```
+
+`main.js` deja de pasar `settings.baseResolution` como `baseRes`: pasa
+`cfg.baseResolution`. Para los targets del repo el valor es idéntico (lo hereda
+del merge), así que close-loot-bag no cambia de comportamiento.
+
+### Adaptadores AutoJS6 (`src/autojs/`, los únicos con globals)
+
+```js
+// store-fs.js
+createStoreFs({log}) → {
+  loadDevice(ruta) → targets,        // no existe → {}; JSON inválido → {} + log (nunca lanza en el arranque)
+  saveDevice(ruta, targets),         // COMPLETO, a fichero temporal + files.move: nunca un write a medias
+  saveTemplate(frame, rect, ruta) }  // images.clip → images.save(…, 'png', 100) → recycle SOLO del recorte
+// prompts.js  — se llaman desde el worker, nunca desde el hilo UI
+createPrompts() → { confirm(texto) → boolean, ask(texto, porDefecto) → string|null }
+// panel.js
+createPanel({ui, onModeChange}) → { show(filas), hide() }
+  // filas: [{id, name, actionName, mode}] → dos filas por automatización con su conmutador
+  // conmutar llama onModeChange(id, targetStore.toggleMode(mode, fila)); persistir es del llamador
+// overlay.js  — bubble (floaty.window) + picker (floaty.rawWindow a pantalla completa)
+createOverlay({recorder, store, storeFs, prompts, screen, panel, settings, clock, log})
+  → { start() → boolean,     // permiso denegado → toast + false, sin reintento
+      setStatus(texto),      // descarta el texto igual al último; muta vistas SIEMPRE dentro de ui.run
+      onCommand(cb),         // 'record' | 'run' | 'stop' | 'dryRun' | 'panel'
+      isRunning(), isCancelled(), release() }
+```
+
+Normas del overlay que son contrato, no estilo:
+
+- El picker es `setSize(-1, -1)` + `setTouchable(true)`: mientras se graba
+  **consume los toques** y el juego no recibe ninguno. Grabar nunca pulsa.
+- MotionEvent → eventos puros `{type:'DOWN'|'MOVE'|'UP', x, y}` antes de entrar
+  en la máquina. La máquina no ve nunca un objeto de Android.
+- Todo lo bloqueante (`sleep`, `captureScreen`, `images.save`, `files.write`,
+  `dialogs.*`) va a un worker (`threads.start`) alimentado por una cola; toda
+  mutación de vistas va en `ui.run`.
+- Entre ocultar el overlay y capturar, `sleep(≥ 50)`: la doc de AutoJS6 dice que
+  `captureScreen()` puede devolver el mismo frame durante ~16 ms.
+
+### Norma de sintaxis (Rhino)
+
+La de close-loot-bag, sin cambios: ES5 + `let/const`, arrow functions y template
+strings; **prohibido** `??`, `?.`, spread/rest `...`, `async/await`, `class`,
+`import/export`. Lo vigila `test/rhino-compat.test.js` sobre `src/` y `main.js`.
+Los tests corren en Node 22 y no están sujetos a ella.
+
+## Tareas
+
+TF = test-first (`/flywheel-work`). Cada tarea = 1 commit atómico con su check en verde.
+
+### Job 0 — cimientos (1 sesión, secuencial; bloquea Jobs 1–5)
+
+| # | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- |
+| 0.1 | Spec `Status:` → `in work — plan aprobado <fecha>; siguiente: Jobs 1–5` | `overlay-config-mode.md` | `grep -q 'plan aprobado' .claude/flywheel/specs/overlay-config-mode.md` | — |
+| 0.2 | DATA.md: schema de `data/targets.json` (los campos de §Store) + regla de sync móvil → repo (copiar `data/targets.json` + PNGs, commitear; el write aterriza al commitear) + promoción opcional con `add-tap-task` | `.claude/flywheel/DATA.md` | `grep -q 'data/targets.json' .claude/flywheel/DATA.md` | — |
+| 0.3 | `data/targets.json` = `{}` trackeado + settings nuevos: `statusRefreshMs: 1000`, `regionMarginPx: 24`, `idleIntervalMs: 1000`, `minRectPx: 24`, `defaultThreshold: 0.85`, `defaultActionName: 'Pulsar automáticamente'`, `deviceStorePath: 'data/targets.json'`, `templatesDir: 'assets/templates'` | `data/targets.json`, `src/config/settings.js` | `node -e 'JSON.parse(require("fs").readFileSync("data/targets.json","utf8"))'`; `bash run-tests.sh` exit 0 | — |
+| 0.4 | Mocks: `floaty.{window,rawWindow}` (con `setSize/setTouchable/setPosition/exitOnClose/close` y disparo de handlers), `files.{read,write,exists,cwd,move,remove}` (FS en memoria), `dialogs.{confirm,rawInput}`, `ui.run` (ejecuta inline), `threads.start` (ejecuta inline), `images.save`, `context`/`floaty` permiso | `test/mocks/autojs-globals.js` | requerible desde un test; `bash run-tests.sh` exit 0 y el TAP no lista `mocks` | — |
+| 0.5 | PR con `Closes #<job0>`; al mergear, comentar en el epic que Jobs 1–5 quedan desbloqueados | — | PR mergeado | — |
+
+`ui.run` y `threads.start` ejecutan **inline** en los mocks a propósito: el test
+comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia real
+—que no se puede reproducir en Node y se valida en el Job 7.
+
+### Job 1 — Stream A: store por capas + validación
+
+| # | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- |
+| A1 | `merge` / `sourceOf`: unión de ids; un registro device `{mode}` sobre un id del repo conserva `template`, `region`, `threshold` y `fallback`; un id solo-device entra entero; ninguna capa se muta | `src/core/target-store.js`, `test/target-store.test.js` | `node --test test/target-store.test.js` | TF |
+| A2 | `slugify` (acentos, mayúsculas, espacios, símbolos, guiones al borde) + `uniqueId` (`base`, `base-2`, `base-3`) + `resolveId` con sus tres `status` | ídem | ídem | TF |
+| A3 | `toggleMode`: las 6 transiciones de §Store; apagar el detector apaga la acción; encender la acción enciende el detector | ídem | ídem | TF |
+| A4 | `parse` / `serialize`: round-trip; JSON inválido → `{ok:false}` sin lanzar; texto que no es objeto → `{ok:false}`; `serialize` termina en `\n` | ídem | ídem | TF |
+| A5 | `validate`: `mode` inválido, `name`/`actionName` vacíos, `tapAt` fuera de la `baseResolution` del target, `baseResolution` ≤ 0 → un error con su mensaje; **`fallback` ausente → válido**; `region` se valida contra la `baseResolution` del target (caso: región legítima en 1080x2340 que hoy fallaría) | `src/core/config-validate.js`, `test/config-validate.test.js` | `node --test test/config-validate.test.js` | TF |
+| A6 | `effective`: `mode` ausente → `'act'`; `actionName` hereda de settings; `fallback` ausente → `cfg.fallback.enabled === false` (booleano); la salvaguarda «`enabled` solo desde el target» sigue lanzando desde settings y desde task | ídem | ídem | TF |
+| A7 | Suite verde; PR con `Closes #<job1>` | — | `bash run-tests.sh` exit 0 | — |
+
+### Job 2 — Stream B: `recorder-machine.js` (grabación pura)
+
+| # | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- |
+| B1 | `init` + regla 1: `START` abre `PICK_TRIGGER`; `CANCEL` en **cada** fase → `CANCELLED` con `SHOW_OVERLAY`; `DONE`/`CANCELLED` absorben eventos sin efectos | `src/core/recorder-machine.js`, `test/recorder-machine.test.js` | `node --test test/recorder-machine.test.js` | TF |
+| B2 | Reglas 2–3: `DOWN/MOVE/UP` normaliza el rectángulo en los 4 sentidos de arrastre; `w` o `h` < `minRectPx` → sigue en `PICK_TRIGGER` con `TOAST` y **sin** `CAPTURE`; rectángulo válido → efectos exactamente `[HIDE_OVERLAY, CAPTURE]` **en ese orden** | ídem | ídem | TF |
+| B3 | Regla 4: `CAPTURED` fija `baseResolution` desde el frame y recorta el rectángulo a sus límites | ídem | ídem | TF |
+| B4 | `TAP_POINT` → `tapAt {x,y}`; `TAP_SELF` → `tapAt null`; `VERIFY {gone:true|false}` → `'target-gone'|'none'` (D3) | ídem | ídem | TF |
+| B5 | Regla 5: `NAME` produce la `entry` completa del contrato — `template` con `@<W>x<H>`, `region` = rect + `regionMarginPx` recortada, `mode:'detect'`, `task.verify`, `threshold` — y efectos `[SAVE, SELFTEST]` | ídem | ídem | TF |
+| B6 | Regla 6: `SELFTEST {ok:false}` → `PICK_TRIGGER` + `TOAST`; `{ok:true}` → `DONE`. Pureza: `Object.freeze` recursivo del state en un guion completo | ídem | ídem | TF |
+| B7 | Suite verde; PR con `Closes #<job2>` | — | `bash run-tests.sh` exit 0 | — |
+
+### Job 3 — Stream C: watcher + tap grabado
+
+| # | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- |
+| C1 | `task-machine` regla 3 con `tapAt`: `hit && cfg.tapAt` → `TAP{source:'tapAt', anchor: cfg.tapAt}`; sin `tapAt`, el comportamiento de hoy intacto (los tests existentes siguen verdes) | `src/core/task-machine.js`, `test/task-machine.test.js` | `node --test test/task-machine.test.js` | TF |
+| C2 | `toTap` con `source:'tapAt'`: escala desde `baseRes` como `fallback`, jitter acotado, determinista con `makeRng`; `source` desconocido sigue lanzando | `src/core/target-resolver.js`, `test/target-resolver.test.js` | `node --test test/target-resolver.test.js` | TF |
+| C3 | Watcher, esqueleto y stops: máquina falsa; `isCancelled` → stop `'user'`; `maxRuntimeMs` con reloj falso → stop `'maxRuntimeMs'`; todas DONE → `'all-done'` | `src/core/watcher.js`, `test/watcher.test.js` | `node --test test/watcher.test.js` | TF |
+| C4 | **O.4**: tres automatizaciones (`off`, `detect`, `act`) → `screen.match` se llama solo dos veces por frame, `tapper.tap` solo por la de `act`, la de `detect` suma `detections` y no da `step`; contadores independientes por id | ídem | ídem | TF |
+| C5 | Sin detectores encendidos → `screen.capture` **nunca** se llama y se duerme `idleIntervalMs` | ídem | ídem | TF |
+| C6 | Regla 6: dos automatizaciones en `act` que emiten TAP el mismo frame → **un solo** `tapper.tap`, y la segunda **no avanza su state** ese frame (mismos `taps`/`misses` que antes) | ídem | ídem | TF |
+| C7 | Regla 7: un frame con SLEEPs de 400 y 800 → **una** llamada a `sleep(800)`. Regla 8: `publish` se llama en la transición y se calla dentro de `statusRefreshMs`; `diff`/`prev` solo con `fallback.enabled` | ídem | ídem | TF |
+| C8 | Suite verde; PR con `Closes #<job3>` | — | `bash run-tests.sh` exit 0 | — |
+
+### Job 4 — Stream D: overlay + picker (el paso automatizable más arriesgado)
+
+| # | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- |
+| D1 | Permiso de overlay: concedido → `start()` true y burbuja creada; denegado → toast + `false` **sin reintento** y sin crear ventanas | `src/autojs/overlay.js`, `test/autojs-overlay.test.js` | `node --test test/autojs-overlay.test.js` | TF |
+| D2 | Burbuja: los 5 controles emiten sus comandos por `onCommand`; `setStatus` muta la vista **dentro de `ui.run`** y descarta el texto igual al último; con `dryRun` apagado y alguna en `act`, la burbuja pasa a rojo (§S) | ídem | ídem | TF |
+| D3 | Picker: `rawWindow` a pantalla completa, `setTouchable(true)`; MotionEvent → `{DOWN,MOVE,UP,x,y}` puros hacia la máquina (inyectada, doble); cancelar cierra el picker y devuelve la burbuja | ídem | ídem | TF |
+| D4 | Efectos: `HIDE_OVERLAY` **antes** de `CAPTURE` (assert sobre el orden de llamadas registrado en los spies), `sleep(≥50)` entre medias, y todo lo bloqueante encolado al worker, nunca en el handler | ídem | ídem | TF |
+| D5 | Suite verde; PR con `Closes #<job4>` | — | `bash run-tests.sh` exit 0 | — |
+
+Este job dobla `recorder`, `store`, `storeFs`, `prompts` y `panel`: son
+parámetros inyectados y su contrato está arriba. El e2e con los módulos reales
+es del Job 6.
+
+### Job 5 — Stream E: panel + store-fs + prompts
+
+| # | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- |
+| E1 | `store-fs.loadDevice`: fichero ausente → `{}`; JSON inválido → `{}` + log, **sin lanzar**; válido → los targets | `src/autojs/store-fs.js`, `test/autojs-store-fs.test.js` | `node --test test/autojs-store-fs.test.js` | TF |
+| E2 | `store-fs.saveDevice`: escribe **completo** a un temporal y luego `files.move`; el destino nunca queda a medias; una entrada nueva no borra las anteriores | ídem | ídem | TF |
+| E3 | `store-fs.saveTemplate`: `images.clip` con el rectángulo exacto → `images.save(ruta, 'png', 100)` → `recycle` **del recorte y solo del recorte** (el frame jamás) | ídem | ídem | TF |
+| E4 | `panel.show`: dos filas por automatización con su nombre y su conmutador; conmutar la fila llama `onModeChange(id, modo)` con lo que dice `toggleMode`; el panel no persiste nada | `src/autojs/panel.js`, `test/autojs-panel.test.js` | `node --test test/autojs-panel.test.js` | TF |
+| E5 | **Métrica**: conmutar una fila y comprobar que `files.write` deja el `mode` nuevo **sin tocar los demás campos** de esa entrada ni las otras entradas | ídem (+ `store-fs`) | ídem | TF |
+| E6 | `prompts`: `confirm` → `dialogs.confirm`; `ask` → `dialogs.rawInput`; cancelar devuelve `null` y no una cadena vacía | `src/autojs/prompts.js`, `test/autojs-prompts.test.js` | `node --test test/autojs-prompts.test.js` | TF |
+| E7 | Suite verde; PR con `Closes #<job5>` | — | `bash run-tests.sh` exit 0 | — |
+
+### Job 6 — integración (1 sesión; requiere los PRs de Jobs 1–5 mergeados)
+
+| # | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- |
+| F1 | **Métrica**: en `test/autojs-overlay.test.js`, grabación completa con `recorder-machine`, `target-store`, `store-fs` y `config-validate` **reales** — DOWN/MOVE/UP, punto de acción, verify sí, nombre — y assert de: `images.save` una vez con el recorte en `assets/templates/<id>@<W>x<H>.png`; `files.write` deja en `data/targets.json` `{id, region, tapAt, baseResolution, task.verify:'target-gone', mode:'detect'}` que pasa `validate`; el picker oculto **antes** de `captureScreen` | `test/autojs-overlay.test.js` | `node --test test/autojs-overlay.test.js` | TF |
+| F2 | Caso compuesto de watcher: `task-machine`, `toTap` y `effective` reales sobre un target del repo y uno grabado con `tapAt` → el tap del grabado sale escalado desde **su** `baseResolution` | `test/watcher.test.js` | `node --test test/watcher.test.js` | TF |
+| F3 | `main.js`: burbuja por defecto; `merge(targets, storeFs.loadDevice())`; task de `entry.task` para las grabadas y de `src/tasks/` para las del repo; `effective` + `scaleRect(cfg.region, cfg.baseResolution, deviceRes)` una vez por id; `run` = watcher; `■` → `isCancelled`; `try/finally` con `screen.release()` y `overlay.release()` | `main.js` | `node --check main.js` exit 0 | — |
+| F4 | Guardas sobre la config real: `data/targets.json` parsea, `validate(settings, merge(repo, device)).ok`, `dryRun === true`, los nuevos settings presentes y > 0 | `test/config.test.js` | `bash run-tests.sh` exit 0 | TF |
+| F5 | `docs/DEVICE-SETUP.md`: permiso de overlay, flujo de grabación paso a paso, panel y sus dos conmutadores, sync `data/` → repo | `docs/DEVICE-SETUP.md` | `grep -q 'overlay' docs/DEVICE-SETUP.md` | — |
+| F6 | `/flywheel-verify overlay-config-mode` | — | métrica del spec PASS con evidencia | — |
+| F7 | `/flywheel-review` | — | sin Critical/High abiertos | — |
+| F8 | `/flywheel-compound` + `docs/BACKLOG.md` + spec `Status:` → Job 7; PR con `Closes #<job6>`; comentar en el epic | `LEARNINGS.md`, `docs/BACKLOG.md`, spec | push OK | — |
+
+### Job 7 — dispositivo (owner + móvil; tras Job 6; no automatizable)
+
+O.7 del spec, y no cuenta para la métrica:
+
+1. Conceder el permiso de overlay; burbuja visible sobre el juego.
+2. **Grabar una automatización en menos de 60 s** sin salir del juego.
+3. En la siguiente aparición del disparador, el log de `dryRun` muestra el tap
+   resuelto; activar la acción desde el panel; tap real.
+4. Copiar `data/targets.json` + PNGs al repo y commitear (DATA.md).
+5. `/flywheel-compound` con el log real (`evidence=`).
+
+Se solapa con el **Job 7 de close-loot-bag (#11)**, que sigue abierto: son la
+misma sesión de móvil y conviene hacerlos seguidos, pero no dependen uno del otro.
+
+## Ficheros, dependencias y riesgo
+
+Nuevos: `src/core/{target-store,recorder-machine,watcher}.js`,
+`src/autojs/{overlay,panel,store-fs,prompts}.js`, `data/targets.json`, sus
+`test/*.test.js`. Modificados: `src/config/settings.js`, `src/core/{config-validate,task-machine,target-resolver}.js`,
+`main.js`, `test/{mocks/autojs-globals,config,config-validate,task-machine,target-resolver}.js`,
+`DATA.md`, `docs/DEVICE-SETUP.md`, `docs/BACKLOG.md`, spec.
+Dependencias externas: **ninguna** (Node ≥ 22; AutoJS6 en el móvil).
+
+`src/runner.js` **no se toca**: el watcher es su hermano multi-automatización, no
+su sustituto, y los 451 tests de `test/runner.test.js` siguen siendo la red del
+camino de una sola tarea.
+
+Paso más arriesgado automatizable: **Job 4** — el picker de `floaty`, el modelo
+de hilos y capturar con el overlay oculto. Nada en Node prueba que la `rawWindow`
+consuma de verdad los toques del juego. Mitigación: la política vive entera en
+una máquina pura (Job 2), el adaptador es fino, y el orden `HIDE_OVERLAY` →
+`CAPTURE` sí es comprobable (D4 y F1). Lo que no se des-riesga en desktop se
+valida en el Job 7.2, y por eso `dryRun: true` y `mode: 'detect'` siguen siendo
+los defaults.
+
+Segundo riesgo: **A5/A6** — hacer `fallback` opcional toca la salvaguarda mayor
+de close-loot-bag. El test que exige que declarar `fallback.enabled` desde
+settings o desde task siga siendo un **error** es innegociable.
+
+## Salvaguardas del spec → dónde las cubre el plan
+
+| Salvaguarda | Cobertura |
+| --- | --- |
+| Grabar nunca pulsa; toda automatización nace en `detect` | D3 (picker `setTouchable(true)` consume los toques), B5 (`mode:'detect'` en la entry), F1 sobre la entrada real |
+| `dryRun` por defecto también en overlay; burbuja roja con taps posibles | 0.3 (default intacto), D2 (rojo), F4 (guarda sobre la config real) |
+| ■ para todo (`'user'`) + stops por automatización + `maxRuntimeMs` global | C3 (los tres stops globales), C4 (contadores por id), D2 (■ → `isCancelled`) |
+| Permiso de overlay denegado → toast + salida limpia, sin reintento | D1 |
+| Id del repo no se graba; id del device pide confirmar | A2 (`resolveId` con sus 3 `status`), D3/F1 en el flujo |
+| Self-test tras capturar, con reintento si falla | B6, y F1 lo recorre con la plantilla real recortada |
+| Rectángulo mínimo 24×24; región dentro de pantalla; el recorte nunca incluye el overlay | B2 (mínimo), B3/B5 (recorte a los límites), B2+D4+F1 (orden `HIDE_OVERLAY` → `CAPTURE`) |
+| `data/targets.json` completo vía temporal + renombrado; solo geometría y nombres | E2, E5 (conmutar no toca otros campos) |
+| Heredadas: stops siempre activos, memoria, sin red ni secretos, idempotencia por id | C3; E3 (recicla el recorte, jamás el frame); cero dependencias, F7 lo confirma; A1 (merge por id, nunca duplica) |
+
+## Issues
+
+Epic propio del spec: **#13**. Un issue por job (Jobs 0–7), creados al aprobar el
+plan; cada uno lleva sus ficheros propios, su DoD y el **prompt de arranque de su
+sesión** según `CLAUDE.md` §Prompts de job — con el estado de `main` ya
+comprobado, la norma Rhino, qué leer y qué no, y la lista cerrada de ficheros
+propios. Las tareas viven solo aquí: el issue apunta a la sección de este plan,
+nunca la copia.
+
+Ramas: `claude/job-<n>-<stream>`. La sesión coordinadora registra cada hija en
+`.claude/flywheel/runs/overlay-config-mode/sessions.jsonl` y se suscribe a los PRs
+(`CLAUDE.md` §Sesiones en paralelo).
