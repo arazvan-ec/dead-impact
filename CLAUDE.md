@@ -71,14 +71,25 @@ averiguando cómo está el repo. Cada prompt lleva, en este orden:
 1. **Identidad** — repo, issue y rama a crear (`claude/job-<n>-<stream>`).
 2. **Estado de `main` ya comprobado** — lo que la sesión encontrará hecho, para
    que no lo investigue: cómo se ejecuta la suite, qué hay y qué no hay en `src/`,
-   versión de Node, dependencias (ninguna).
+   versión de Node, dependencias (ninguna). Son hechos del repo, comprobables en
+   segundos, y por eso pueden escribirse aquí. Lo que **no** cabe es enumerar el
+   contenido de una tarea del plan disfrazado de estado —«el PR 0-a deja los
+   settings X, Y, Z»—: eso es una copia del contrato y deriva. Se dice dónde
+   mirar: «los settings que lista la tarea 0.3, en `src/config/settings.js`».
 3. **Normas que muerden** — lo que hará fallar la suite si se ignora. Hoy: la
    sintaxis que Rhino no soporta y que vigila `test/rhino-compat.test.js`.
 4. **Qué leer y qué NO** — las secciones exactas del plan y del spec que ese job
    necesita, con la orden explícita de no explorar el resto del repo ni los
    ficheros de otros streams.
-5. **Trabajo** — el comando flywheel, las tareas exactas (solo las suyas),
-   test-first donde el plan lo marque, y los ficheros propios como lista cerrada.
+5. **Trabajo** — el comando flywheel, un puntero a **su** sección de §Tareas del
+   plan, y los ficheros propios como lista cerrada. **Ni las tareas ni su número
+   se copian aquí**: el plan es la única fuente y un recuento se queda atrás en
+   cuanto una fila entra o sale de esa tabla. Lo único que el prompt añade sobre
+   el plan son las **trampas**: cuáles de las reglas son fáciles de implementar
+   mal y **qué se rompe** si se hacen mal. Esa es la parte que no vive en ningún
+   otro sitio y la que no puede derivar, porque habla de consecuencias y no del
+   contenido de la regla. Se nombra la trampa por su tema, no reimprimiendo la
+   regla ni su número.
 6. **Qué hacer si un contrato no encaja** — no cambiarlo: anotarlo en el PR.
 7. **Cierre** — commit atómico por tarea con su check en verde y push tras cada
    uno, `bash run-tests.sh` verde antes de cada push, `/flywheel-verify`, PR con
