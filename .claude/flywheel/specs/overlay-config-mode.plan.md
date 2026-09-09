@@ -86,13 +86,17 @@ resolveId(texto, repoTargets, deviceTargets)
 toggleMode(actual, fila) → modo                 // fila: 'detector' | 'action'
   // detector: off→detect ; detect|act→off        (apagar el detector apaga la acción)
   // action:   act→detect ; off|detect→act        (encender la acción enciende el detector)
-parse(texto) → {ok: true, targets} | {ok: false, error}   // JSON.parse defensivo; no-objeto → error
-serialize(targets) → texto                      // JSON.stringify(…, null, 2) + '\n' (diff legible en git)
 ```
 
-`toggleMode` es la única dueña de la transición de modos: el panel la llama y no
-decide nada. Los estados inválidos (acción encendida con detector apagado) no
+`toggleMode` es la única dueña de la transición de modos, y **la aplica quien
+tiene el store** (`overlay.js`), no el panel: `src/autojs/` no puede requerir
+`src/core/` (`CLAUDE.md` §Convenciones: solo `main.js` requiere entre
+directorios). Los estados inválidos (acción encendida con detector apagado) no
 existen por construcción, no por validación posterior.
+
+Aquí no hay `parse` ni `serialize`: el texto JSON lo toca solo `store-fs.js`,
+que es quien lee y escribe el fichero. Partirlo entre los dos módulos obligaría
+al Job 5 a reimplementarlo, porque no puede requerir este.
 
 ### `src/core/config-validate.js` (extensiones)
 
@@ -220,19 +224,24 @@ del merge), así que close-loot-bag no cambia de comportamiento.
 ### Adaptadores AutoJS6 (`src/autojs/`, los únicos con globals)
 
 ```js
-// store-fs.js
+// store-fs.js  — ÚNICO dueño del texto JSON: parsea, serializa y persiste
 createStoreFs({log}) → {
-  loadDevice(ruta) → targets,        // no existe → {}; JSON inválido → {} + log (nunca lanza en el arranque)
-  saveDevice(ruta, targets),         // COMPLETO, a fichero temporal + files.move: nunca un write a medias
+  loadDevice(ruta) → targets,        // no existe → {}; JSON inválido o no-objeto → {} + log (NUNCA lanza:
+                                     //   un fichero que escribió el propio móvil no puede impedir arrancar)
+  saveDevice(ruta, targets),         // COMPLETO, a fichero temporal + files.move: nunca un write a medias.
+                                     //   Formato: JSON.stringify(…, null, 2) + '\n' — el diff en git es
+                                     //   lo que hace legible el sync móvil → repo (D2)
   saveTemplate(frame, rect, ruta) }  // images.clip → images.save(…, 'png', 100) → recycle SOLO del recorte
-// prompts.js  — se llaman desde el worker, nunca desde el hilo UI
-createPrompts() → { confirm(texto) → boolean, ask(texto, porDefecto) → string|null }
-// panel.js
-createPanel({ui, onModeChange}) → { show(filas), hide() }
+// prompts.js  — objeto plano, sin factory (la norma que ya fija `tapper.js`: no hay nada que recordar).
+//               Se llaman desde el worker, nunca desde el hilo UI
+module.exports = { confirm(texto) → boolean, ask(texto, porDefecto) → string|null }
+// panel.js  — toca `ui` directamente, como screen/env/tapper: inyectarlo no daría testabilidad
+createPanel({onModeChange}) → { show(filas), hide() }
   // filas: [{id, name, actionName, mode}] → dos filas por automatización con su conmutador
-  // conmutar llama onModeChange(id, targetStore.toggleMode(mode, fila)); persistir es del llamador
+  // conmutar emite onModeChange(id, fila) CRUDO — 'detector' | 'action'. El panel no calcula el modo
+  // nuevo ni persiste: aplicar `toggleMode` y guardar es de `overlay.js`, que tiene el store
 // overlay.js  — bubble (floaty.window) + picker (floaty.rawWindow a pantalla completa)
-createOverlay({recorder, store, storeFs, prompts, screen, panel, settings, clock, log})
+createOverlay({recorder, store, storeFs, prompts, screen, panel, settings, log})
   → { start() → boolean,     // permiso denegado → toast + false, sin reintento
       setStatus(texto),      // descarta el texto igual al último; muta vistas SIEMPRE dentro de ui.run
       onCommand(cb),         // 'record' | 'run' | 'stop' | 'dryRun' | 'panel'
