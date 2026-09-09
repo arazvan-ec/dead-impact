@@ -78,10 +78,9 @@ Invocación: `/flywheel-run add-tap-task "<idea>" [id=...] [region=...] [verify=
    `'target-gone'` salvo que diga que el elemento sigue en pantalla tras el
    tap, en cuyo caso `'none'`. `stops: {}` explícito.
 6. **Artefacto 4 — registro en `main.js`.** Añadir `require('./src/tasks/<id>')`
-   al array `TAREAS`, al final (el orden del array es el de ejecución). Lo
-   único que se toca además es el comentario que encabeza `TAREAS` cuando el
-   alta lo deja mintiendo sobre cuántas tareas hay; ninguna otra línea del
-   fichero.
+   al array `TAREAS`, al final (el orden del array es el de ejecución). Esa
+   línea y ninguna otra del fichero: el comentario que encabeza `TAREAS` ya no
+   cuenta cuántas hay, así que ningún alta lo deja mintiendo.
 7. **Suite verde.** Ejecutar `bash run-tests.sh` y exigir exit 0. `config.test.js`
    valida el alta contra la config real: fallback deshabilitado,
    `fallbackAfterMisses` efectivo menor que `maxConsecutiveMisses`, `region`
@@ -206,3 +205,19 @@ orden es el de ejecución.` que ya era falso: había dos. Un contrato que produc
 un comentario mentiroso en cada alta envejece el composition root a cada
 ejecución, y ninguna suite lo detecta. La regla pasa a incluir explícitamente
 ese comentario, y solo ese: el resto de `main.js` sigue intocable.
+
+### 2026-09-09 — el comentario de `TAREAS` deja de contar, y la regla 6 vuelve a ser estrecha
+
+La entrada anterior eligió la rama equivocada: mantuvo el invariante (un
+recuento a mano en un comentario) y nombró a un encargado de recordarlo en cada
+alta. La regla 6 pasó así a conceder permiso para editar una línea del
+composition root con el único fin de dar servicio a un dato que el fichero no
+tiene motivo para llevar, y un run que la siguiera al pie de la letra pero
+juzgara mal «cuántas tareas hay» dejaba la misma mentira con una regla
+apuntándola.
+
+El arreglo durable es borrar el invariante, no vigilarlo: `main.js` dice ahora
+`// Registro de tareas: el orden del array es el de ejecución.`, sin recuento.
+Nada envejece, ninguna regla hace falta, y la regla 6 recupera su forma
+estrecha —solo el array— que además es revisable en un diff. Un test no era la
+vía: comprobar que un comentario dice la verdad exige parsear prosa.
