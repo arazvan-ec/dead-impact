@@ -273,25 +273,32 @@ Reglas del bucle, en este orden:
    - **3b** — si `activas` está vacía → `sleep(settings.idleIntervalMs)` y
      siguiente vuelta, **sin llamar a `screen.capture()`** (optimización A1 del
      spec).
-4. UNA `screen.capture()` por vuelta para todas. Sin frame → `TICK` a cada activa
-   en `act`.
-5. Por cada activa, **en el orden del array**: `screen.match(frame, {template: cfg.template}, regionDev)`.
-   - `detect` → si el match alcanza el umbral: `detections++` y `publish`. Sin
-     `step` y sin TAP. El predicado de hit lo exporta `task-machine` y se llama
-     desde aquí: duplicar `similarity >= cfg.threshold` en el bucle pondría una
-     segunda copia de una política que `task-machine.js:28-30` declara suya.
-   - `act` → `step(state, {type:'FRAME', match, diff}, now)` como el runner. `diff`
-     solo se calcula (y `prev[id]` solo se retiene) si `cfg.fallback.enabled`.
-6. **Un TAP por frame**, y solo lo emiten las de `act` (una en `detect` no llama
-   a `step`, así que no puede competir por el slot). La primera máquina que emite
-   un `TAP` gana; para las siguientes, la salida de `step` se **descarta entera**
-   ese frame (no se aplica el `state`): `step` es puro, así que descartar es
+4. UNA `screen.capture()` por vuelta para todas. Sin frame → `TICK` a cada
+   activa, en los dos modos (A2-D1: `detect` corre la misma máquina).
+5. Por cada activa, **en el orden del array** y **sin ramificar por modo**
+   (A2-D1): `screen.match(frame, descriptor, regionDev)` y luego
+   `step(state, {type:'FRAME', match, diff}, now)`, como el runner. `diff` solo
+   se calcula (y `prev[id]` solo se retiene) si `cfg.fallback.enabled`. Si el
+   match alcanza el umbral: `detections++` y `publish`, en los dos modos. El
+   predicado de hit lo exporta `task-machine` y se llama desde aquí: duplicar
+   `similarity >= cfg.threshold` en el bucle pondría una segunda copia de una
+   política que `task-machine.js:28-30` declara suya.
+6. **Un TAP por frame.** El slot lo consumen **solo las de `act`**, y lo consumen
+   esté o no puesto el `dryRun` global: así el `dryRun` sigue siendo una
+   simulación fiel de lo que pasaría sin él. Una en `detect` emite su TAP, lo
+   registra, **avanza su state** y **no consume el slot** (A2-D2): observar no
+   puede dejar sin pulsar a otra que sí está trabajando. Para la segunda de
+   `act` que emita `TAP` en el mismo frame, la salida de `step` se **descarta
+   entera** (no se aplica el `state`): `step` es puro, así que descartar es
    exacto y no deja contadores a medias ni dobles taps.
-7. **La puerta del gesto es `settings.dryRun`**, igual que en `runner.js:107-113`:
-   `dryRun` → se registra el tap resuelto y **no** se llama a `tapper.tap`;
-   si no, se ejecuta y se registra. Es una salvaguarda del spec y el watcher es
-   ahora el único sitio que la aplica en producción — tenerla escrita aquí es lo
-   que impide que se pierda al pasar de un bucle a N.
+7. **La puerta del gesto tiene dos llaves**: `tapper.tap` se llama solo si
+   `cfg.mode === 'act'` **y** `settings.dryRun` está apagado. Cualquiera de las
+   dos suprime el gesto y registra igualmente el tap resuelto, con el motivo de
+   la supresión: la primera llave es el `dryRun` por automatización (A2-D1), la
+   segunda el interruptor maestro, igual que en `runner.js:107-113`. Es una
+   salvaguarda del spec y el watcher es ahora el único sitio que la aplica en
+   producción — tenerla escrita aquí es lo que impide que se pierda al pasar de
+   un bucle a N.
 8. `SLEEP`: se duerme **una sola vez por vuelta**, con el **máximo** de los ms
    emitidos ese frame. Es lo que respeta un `cooldownMs` sin multiplicar la
    espera por el número de automatizaciones. (Decisión de este plan: el spec no
@@ -463,10 +470,10 @@ comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia r
 | C1 | `task-machine`: el ancla lleva `space` y el state lleva `pendingVerify`; `verificar` conmuta sobre `pendingVerify` y **lanza** con uno desconocido. Caso que hoy fallaría: automatización con `tapAt`, `verify:'target-gone'` y **sin** `fallback` → el verify da `{ok:true, reason:'gone'}`, no `'no-baseline'`. Sin `tapAt`, comportamiento intacto | `src/core/task-machine.js`, `test/task-machine.test.js` | `node --test test/task-machine.test.js` | TF |
 | C2 | `toTap` escala por `anchor.space`: `'device'` passthrough, `'base'` con `scalePoint`; jitter acotado y determinista con `makeRng`; `space` desconocido lanza. Los casos de hoy siguen verdes con el `space` que les corresponde | `src/core/target-resolver.js`, `test/target-resolver.test.js` | `node --test test/target-resolver.test.js` | TF |
 | C3 | Watcher, esqueleto y stops: máquina falsa; `isCancelled` → stop `'user'`; `maxRuntimeMs` con reloj falso → stop `'maxRuntimeMs'`; regla 3a (todas las no-`off` en DONE) → `'all-done'`, **incluido el caso mixto** unas `off` y el resto DONE | `src/core/watcher.js`, `test/watcher.test.js` | `node --test test/watcher.test.js` | TF |
-| C4 | **O.4**: tres automatizaciones (`off`, `detect`, `act`) → `screen.match` se llama solo dos veces por frame, `tapper.tap` solo por la de `act`, la de `detect` suma `detections` y no da `step`; contadores independientes por id; `diff`/`prev` solo se calculan con `fallback.enabled` | ídem | ídem | TF |
+| C4 | **O.4**: tres automatizaciones (`off`, `detect`, `act`) → `screen.match` se llama solo dos veces por frame, `tapper.tap` **solo por la de `act`**, y la de `detect` **sí da `step`** y suma `detections` (A2-D1); contadores independientes por id; `diff`/`prev` solo se calculan con `fallback.enabled` | ídem | ídem | TF |
 | C5 | Sin detectores encendidos → `screen.capture` **nunca** se llama y se duerme `idleIntervalMs` | ídem | ídem | TF |
-| C6 | Regla 6: dos automatizaciones en `act` que emiten TAP el mismo frame → **un solo** `tapper.tap`, y la segunda **no avanza su state** ese frame (mismos `taps`/`misses` que antes) | ídem | ídem | TF |
-| C7 | Regla 7, **la puerta de `dryRun`**: con `dryRun` el tap se registra y `tapper.tap` **nunca** se llama; sin él se ejecuta. Es la salvaguarda que el watcher hereda del runner | ídem | ídem | TF |
+| C6 | Regla 6: dos en `act` que emiten TAP el mismo frame → **un solo** `tapper.tap`, y la segunda **no avanza su state** (mismos `taps`/`misses` que antes). **A2-D2**: una en `detect` que emite TAP el mismo frame que una en `act` → la de `act` pulsa igual (el slot no se lo comió la de `detect`) y la de `detect` **sí** avanza su state. Y con el `dryRun` global puesto, dos en `act`: el slot lo consume la primera igual, así que el log enseña **un** tap resuelto, no dos | ídem | ídem | TF |
+| C7 | Regla 7, **las dos llaves de la puerta del gesto**: `act` + `dryRun` apagado → `tapper.tap` se llama; `act` + `dryRun` puesto → no se llama y el tap resuelto se registra; **`detect` + `dryRun` apagado → tampoco se llama** y el tap resuelto se registra (A2-D1, es el caso que da sentido a la calibración por automatización). Es la salvaguarda que el watcher hereda del runner, ahora con dos llaves | ídem | ídem | TF |
 | C8 | Regla 8: un frame con SLEEPs de 400 y 800 → **una** llamada a `sleep(800)`. Regla 9: una transición publica aunque caiga dentro de `statusRefreshMs`; el refresco no-transición sí se limita | ídem | ídem | TF |
 
 ### Job 4 — Stream D: overlay + picker (el paso automatizable más arriesgado)
@@ -520,26 +527,12 @@ O.7 del spec, y no cuenta para la métrica:
 4. Copiar `data/targets.json` + PNGs al repo y commitear (DATA.md).
 5. `/flywheel-compound` con el log real (`evidence=`).
 
-**Pendiente de una decisión del owner, no del plan.** El paso 3 dice: «en la
-siguiente aparición del disparador, el log de `dryRun` muestra el tap resuelto;
-*activar la acción desde el panel*; tap real». Pero §A del spec fija que `detect`
-funciona **sin `step`** — así que en `detect` no hay ningún tap resuelto que
-enseñar, y para verlo hay que estar ya en `act`, que es lo que el paso siguiente
-dice que aún no has hecho. La contradicción es del spec consigo mismo: §R vende
-`detect` como «un `dryRun` por automatización para calibrar antes de activar el
-tap», y §A lo implementa como observación pura. Las dos salidas son legítimas:
-
-- **(a)** `detect` corre la máquina completa y solo suprime el gesto —igual que
-  hace hoy `dryRun` en `runner.js:107-113`—, con lo que el log sí enseña el tap
-  resuelto y O.7.3 se cumple tal cual. Cuesta el `step` por frame que §A quería
-  ahorrar, y hay que decidir si un tap suprimido consume el slot del frame.
-- **(b)** `detect` se queda como está y se reescribe O.7.3 con el orden real:
-  en `detect` se calibra mirando `detections` y la similarity, y el tap resuelto
-  no aparece hasta activar la acción.
-
-El plan implementa (b), que es lo que dice §A —la parte firmada como A1-D2—, y
-**no** toca el spec por su cuenta. Si el owner prefiere (a), cambia §A y la
-regla 5 del watcher; nada más.
+El paso 3 se cumple tal y como está escrito gracias a la **enmienda A2** (owner,
+2026-09-09): `detect` corre la máquina completa y solo suprime el gesto, así que
+el log sí enseña el tap resuelto **antes** de armar la acción. Antes de A2 el
+criterio era irrealizable —§A implementaba `detect` sin `step`, luego no había
+tap resuelto que enseñar— y este plan lo dejaba anotado como decisión del owner.
+Ya está firmada: A2-D1 a A2-D3 en el spec, y reglas 4–7 del watcher arriba.
 
 Se solapa con el **Job 7 de close-loot-bag (#11)**: son la misma sesión de móvil
 y conviene hacerlos seguidos, pero no dependen uno del otro. Su estado vivo lo
@@ -578,13 +571,13 @@ settings o desde task siga siendo un **error** es innegociable.
 
 | Salvaguarda | Cobertura |
 | --- | --- |
-| Grabar nunca pulsa; toda automatización nace en `detect` | D3 (picker `setTouchable(true)` consume los toques), B5 (`mode:'detect'` en la entry), F1 sobre la entrada real |
-| `dryRun` por defecto también en overlay; burbuja roja con taps posibles | 0.3 (default intacto), **C7 (la puerta del gesto en el watcher)**, D2 (rojo), F4 (guarda sobre la config real) |
+| Grabar nunca pulsa; toda automatización nace en `detect` | D3 (picker `setTouchable(true)` consume los toques), B4 (`mode:'detect'` en la entry), F1 sobre la entrada real |
+| `dryRun` por defecto también en overlay; burbuja roja con taps posibles; `dryRun` por automatización en `detect` (A2-D1) | 0.3 (default intacto), **C7 (las dos llaves de la puerta del gesto)**, C6 (una en `detect` no le come el slot a una en `act`, A2-D2), D2 (rojo), F4 (guarda sobre la config real) |
 | ■ para todo (`'user'`) + stops por automatización + `maxRuntimeMs` global | C3 (los tres stops globales), C4 (contadores por id), D2 (■ → `isCancelled`) |
 | Permiso de overlay denegado → toast + salida limpia, sin reintento | D1 |
 | Id del repo no se graba; id del device pide confirmar | A2 (`resolveId` con sus 3 `status`) + **D5** (el flujo: rechaza, confirma o reintenta, con cero `files.write` y cero `images.save` en el rechazo) |
 | Self-test tras capturar, con reintento si falla | B5 (y que un fallo no escriba nada), y F1 lo recorre con la plantilla real recortada |
-| Rectángulo mínimo 24×24; región dentro de pantalla; el recorte nunca incluye el overlay | B2 (mínimo), B3/B5 (recorte a los límites), B2+D4+F1 (orden `HIDE_OVERLAY` → `CAPTURE`) |
+| Rectángulo mínimo 24×24; región dentro de pantalla; el recorte nunca incluye el overlay | B2 (mínimo), B3/B4 (recorte a los límites), B2+D4+F1 (orden `HIDE_OVERLAY` → `CAPTURE`) |
 | `data/targets.json` completo vía temporal + renombrado; solo geometría y nombres | E2, E5 (conmutar no toca otros campos) |
 | El fallback a ciegas no se puede encender desde el móvil | A4 (`fallback` prohibido en la capa device) + A5 (`enabled` solo desde el target) |
 | Heredadas: stops siempre activos, memoria, sin red ni secretos, idempotencia por id | C3; E3 (recicla el recorte, jamás el frame); cero dependencias, F7 lo confirma; A1 (merge por id, nunca duplica) |
