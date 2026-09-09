@@ -86,12 +86,33 @@ averiguando cómo está el repo. Cada prompt lleva, en este orden:
 
 Dos reglas que sostienen esto:
 
-- **No duplicar contratos.** El prompt *apunta* a las secciones del plan; nunca
-  las copia. El plan es la única fuente: una copia en el issue deriva en silencio.
+- **No duplicar contratos, en los dos saltos.** El prompt *apunta* a las
+  secciones del plan y nunca las copia; y el plan apunta a sus propias fuentes
+  —`CLAUDE.md`, `DATA.md`, `test/rhino-compat.test.js` §`REGLAS`,
+  `add-tap-task.md` §Rules, las notas de contrato del plan anterior— en vez de
+  reimprimirlas. La regla nació mirando solo el salto issue→plan, y el otro
+  salto es el caro: una copia en el plan la heredan los N prompts de job, así
+  que un contrato copiado en el plan son N+1 copias antes de que corra un test.
 - **Estado visible en el issue.** Un issue abierto no distingue «sin empezar» de
   «en curso», y con jobs en paralelo eso provoca trabajo duplicado o arrancado
   antes de tiempo. Cada sesión comenta en su issue sus transiciones de estado
   (arranque y PR abierto); el detalle técnico vive en el PR, no en el issue.
+
+### Gate: `/simplify` al PR del plan, antes de aprobarlo
+
+Aprobar un plan es mergear su PR, y es el último punto barato: a partir de ahí
+el plan se reparte en sesiones que tienen prohibido cambiar un contrato que no
+encaja («se anota en el PR y se resuelve en el job de integración»). Un defecto
+de duplicación que sobreviva a la aprobación no lo arregla ninguna de ellas —lo
+codifican en tests, en paralelo, y llega entero al job de integración.
+
+Por eso el PR de un plan pasa `/simplify` **antes** de mergearse, y el paso mira
+tres cosas que la revisión de código no mira: contratos copiados de una fuente
+que ya los posee, estado vivo escrito fuera del `Status:` del spec, y cifras
+derivadas del repo (recuentos de tests, versiones) que el §Prompts de job
+promete como «estado ya comprobado». Lo que salga de altitud —el reparto en
+jobs, las dependencias, dónde vive una salvaguarda— no se aplica: se lleva a la
+review del PR, porque es decisión del owner y aprobar el plan es firmarla.
 
 ## Sesiones en paralelo: registro y suscripción (norma de la coordinadora)
 

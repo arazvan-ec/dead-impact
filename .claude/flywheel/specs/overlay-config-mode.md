@@ -1,6 +1,6 @@
 # Spec: overlay-config-mode — configurar automatizaciones desde el propio juego
 
-**Slug:** overlay-config-mode · **Created:** 2026-09-08 · **Status:** signed 2026-09-08 (owner; D1–D4 y A1) — siguiente: `/flywheel-plan overlay-config-mode` cuando close-loot-bag Job 5 (#5) esté en `main` (prompt en el issue #13) · **Backlog:** docs/BACKLOG.md
+**Slug:** overlay-config-mode · **Created:** 2026-09-08 · **Status:** plan propuesto 2026-09-09 en `overlay-config-mode.plan.md` (firmado 2026-09-08 por el owner con D1–D4 y A1, enmendado 2026-09-09 con A2; el gate «Job 5 en `main`» se cumplió al mergear #23) — siguiente: **aprobar el plan** mergeando su PR; el Job 0 es quien pasa este `Status:` a `in work` · **Backlog:** docs/BACKLOG.md
 
 Hoy añadir una automatización exige un ordenador: recortar el PNG, escribir el
 target y la task. Este spec añade un **modo de configuración in-game**: una
@@ -106,19 +106,34 @@ escala, sync remoto, empaquetado APK, cualquier función que requiera root.
   identidad en ese móvil y el estándar en otro. `region` = rectángulo + margen
   `regionMarginPx` (settings, default 24) recortado a pantalla; plantilla =
   rectángulo exacto. `tapAt` entra en `toTap` como un anchor más.
-- **Modos** (A1): `off` → ni match ni máquina; `detect` → match + `hit` (el
-  mismo umbral que la máquina) → contador de detecciones y estado en la
-  burbuja, sin `step` y sin ocupar el slot de tap del frame; `act` → la máquina
-  completa. Default al grabar `detect` (A1-D2); default de las codificadas en
-  el repo `act`. El `dryRun` global sigue siendo el interruptor maestro por
-  encima de `act`. Optimización: coste por frame proporcional a los detectores
-  encendidos; sin ninguno, sin captura y `SLEEP idleIntervalMs`.
-- **Watcher**: una captura por frame; por cada automatización con detector
-  encendido, en orden: match en su región → step de su máquina (solo `act`);
-  se ejecuta como máximo **un TAP por frame** (la primera máquina que lo emite
-  gana; las siguientes no se avanzan ese frame: sin doble tap ni deriva de
-  contadores). Stop global cuando todas están DONE, por ■ (`'user'`) o por
-  `maxRuntimeMs`.
+- **Modos** (A1, enmendado por A2): `off` → ni match ni máquina. `detect` y
+  `act` corren **la misma máquina completa**; la única diferencia es si el
+  gesto se ejecuta. En `detect` el tap se calcula con `toTap` y se **loguea sin
+  ejecutarlo** — es el `dryRun` por automatización que promete §R (A2-D1)—; en
+  `act` se ejecuta, salvo que el `dryRun` global esté encendido. Contadores,
+  `cooldownMs` y stops son idénticos en los dos modos: no hay excepción para
+  `detect` (A2-D3), así que una plantilla que no matchea se para sola por
+  `maxConsecutiveMisses` y lo dice en la burbuja, que durante la calibración es
+  justo lo que quieres ver. Default al grabar `detect` (A1-D2); default de las
+  codificadas en el repo `act`. El `dryRun` global sigue siendo el interruptor
+  maestro por encima de `act`. Optimización: el coste por frame lo domina
+  `screen.match`, y se paga **solo por los detectores vencidos** (A2-D4), no
+  por todos los encendidos; el `step` que `detect` añade es un reducer puro
+  sobre un estado pequeño. Sin ningún detector encendido —o con todos en
+  espera— no hay captura.
+- **Watcher**: **el ritmo es por automatización, no global** (A2-D4): cada una
+  tiene su propio vencimiento, y una vuelta solo atiende a las vencidas. Si no
+  hay ninguna vencida no se captura: el `cooldownMs` de una nunca retrasa el
+  `scanIntervalMs` de otra. Una captura por vuelta; por cada automatización
+  vencida, en orden: match en su región → step de su máquina. Se ejecuta como
+  máximo **un TAP por frame**: el slot lo consumen las de `act` —lo gaste o no
+  el `dryRun` global, para que `dryRun` siga siendo una simulación fiel—, la
+  primera que lo emite gana y las siguientes no se avanzan ese frame (sin doble
+  tap ni deriva de contadores). Una automatización en `detect` **nunca consume
+  el slot** (A2-D2): observar no puede cambiar lo que hacen las demás.
+  Limitación conocida y aceptada: `detect` te dice **dónde** pulsaría, no si
+  ganaría el frame frente a otra en `act`. Stop global cuando todas están DONE,
+  por ■ (`'user'`) o por `maxRuntimeMs`.
 - **Verify `none`** (D3): la máquina ya lo contempla (plan de close-loot-bag,
   regla 3): tras el tap duerme `cooldownMs` y sigue en SCAN sin frame de
   verify; `misses` intacto; acotado por `maxTaps` + `cooldownMs`.
@@ -129,7 +144,13 @@ escala, sync remoto, empaquetado APK, cualquier función que requiera root.
   móvil (código escrito en dispositivo, frágil); verify por diff de píxeles
   para taps `tapAt` (sensible al ruido, pospuesto); convertir coordenadas a la
   base global 1080x2400 (pierde exactitud); un solo conmutador por
-  automatización (pierde el dryRun por automatización); nacer en `act`.
+  automatización (pierde el dryRun por automatización); nacer en `act`;
+**`detect` como observación pura** (sin `step`, solo similarity y contador):
+ahorra un reducer puro cuyo coste es despreciable frente al `match` que igual
+se paga, y a cambio deja sin verificar el `tapAt` —el campo más fácil de
+grabar mal— hasta que la acción ya está armada; con varias automatizaciones
+en marcha, comprobarlo obligaría a poner el `dryRun` **global** y parar las
+que funcionan (A2).
 
 ## S — Structure
 
@@ -239,6 +260,35 @@ cierra el owner con el móvil.
 - **A1-D2 Modo al grabar**: `detect`; el tap se activa desde el panel al ver
   que detecta bien.
 
+- **A2-D1 `detect` es un `dryRun` por automatización**: corre la máquina
+  completa y solo suprime el gesto, igual que hace hoy el `dryRun` global en
+  `runner.js`. Resuelve la contradicción entre §R («un `dryRun` por
+  automatización para calibrar antes de activar el tap»), §A (que lo
+  implementaba sin `step`, con lo que no había ningún tap resuelto que enseñar)
+  y O.7.3 (que pide verlo antes de activar la acción).
+- **A2-D2 Un tap suprimido no consume el slot de tap del frame**: el slot
+  existe para que no colisionen dos gestos reales, y uno logueado no es un
+  gesto. Si `detect` lo consumiera, observar una automatización podría dejar
+  sin pulsar a otra que sí está trabajando.
+- **A2-D4 El ritmo es por automatización, no global**: cada una lleva su
+  vencimiento (`ahora + ms` del `SLEEP` que emita su máquina) y la vuelta solo
+  atiende a las vencidas; el bucle duerme hasta el vencimiento **más próximo**,
+  acotado por `idleIntervalMs` para que ■ y `maxRuntimeMs` sigan respondiendo.
+  Dormir el **máximo** de lo emitido —la alternativa— deja que la que acaba de
+  pulsar (`cooldownMs`) frene a las que solo escanean (`scanIntervalMs`), y con
+  A2-D1 eso incluye a una en `detect`: la misma fuga que A2-D2 cierra para el
+  slot, por otro canal. Además hace verdad la optimización de §A: el coste por
+  frame es proporcional a los detectores **vencidos**, no a los encendidos.
+- **A2-D3 Los stops no se exceptúan en `detect`**: mismos contadores, mismos
+  `cooldownMs`, mismos stops. La única diferencia entre `detect` y `act` es si
+  se ejecuta el gesto; cualquier otra excepción sería un caso especial sobre la
+  máquina compartida.
+
 Enmienda A1 (owner, 2026-09-08): panel de automatizaciones y modos —
 incorporada al cuerpo; decisiones A1-D1 y A1-D2 arriba. Las alternativas
 descartadas están en A.
+
+Enmienda A2 (owner, 2026-09-09): `detect` corre la máquina completa —
+incorporada al cuerpo (§A «Modos» y «Watcher»); decisiones A2-D1 a A2-D4
+arriba. O.7.3 se cumple ya tal y como está escrito, sin reescribirlo. La
+alternativa descartada («`detect` como observación pura») está en A.
