@@ -1,5 +1,41 @@
 # flywheel learnings
 
+## decision: un modo «solo observa» que no corre la máquina no puede enseñar lo que hay que verificar
+
+<!-- fw: type=decision; date=2026-09-09; files=.claude/flywheel/specs/overlay-config-mode.md,.claude/flywheel/specs/overlay-config-mode.plan.md; spec=overlay-config-mode; pr=26; branch=claude/simplify-pr-review-workflow-he9vpq; evidence=§R prometía «un dryRun por automatización», §A lo implementaba sin `step` y O.7.3 pedía el tap resuelto antes de armar la acción: sin `step` no se emite TAP, no se llama a `toTap` y no existe tap resuelto — criterio de aceptación irrealizable en el orden escrito -->
+
+`detect` nació como observación pura (match, contador, sin `step`) por una
+optimización: ahorrar el `step` por frame. Pero el frame ya paga `screen.match`,
+que es lo caro; lo que se ahorraba era un reducer puro sobre un estado pequeño.
+A cambio, el modo dejaba sin verificar precisamente el campo que más fácil se
+graba mal —`tapAt`, que además se escala por `baseResolution`— hasta que la
+acción ya estaba armada. Y como el `dryRun` es **global**, comprobarlo con
+varias automatizaciones en marcha obligaba a parar las que funcionan.
+
+La enmienda A2 lo resuelve por el lado del producto: `detect` y `act` son la
+misma máquina y difieren en **una sola cosa**, si se ejecuta el gesto. Dos
+corolarios que valen para cualquier modo «simulado»:
+
+- **Lo suprimido no debe consumir recursos compartidos.** Un tap logueado no
+  gasta el slot de tap del frame: si lo gastara, observar una automatización
+  dejaría sin pulsar a otra que sí trabaja. Pero el slot **sí** lo consumen las
+  de `act` aunque el dryRun global esté puesto, porque ahí la simulación tiene
+  que ser fiel a lo que pasaría sin él.
+- **No exceptuar los stops.** Se consideró que en `detect` no corrieran los
+  contadores ni los stops; se descartó porque era un caso especial sobre la
+  máquina compartida, y porque una plantilla que no matchea parándose sola por
+  `maxConsecutiveMisses` es justo lo que quieres ver al calibrar.
+
+Queda una limitación aceptada y escrita: `detect` dice **dónde** pulsaría, no si
+ganaría el frame frente a otra en `act`. Un modo simulado que no comparte los
+recursos en disputa no puede simular la disputa; conviene decirlo en el spec en
+vez de que lo descubra el owner en el móvil.
+
+La señal que lo destapó: un criterio de aceptación (O.7.3) que ninguna de las
+dos secciones que lo implementan podía satisfacer. Cuando §R y §A del mismo spec
+describen la misma cosa con verbos distintos («calibrar» vs «observar»), el
+criterio de aceptación es lo que revela cuál de los dos es el que manda.
+
 ## pattern: un contrato copiado en un plan son N+1 copias, así que deduplicar es un gate de aprobación
 
 <!-- fw: type=pattern; date=2026-09-09; files=.claude/flywheel/specs/overlay-config-mode.plan.md,CLAUDE.md; spec=overlay-config-mode; pr=26; branch=claude/simplify-pr-review-workflow-he9vpq; evidence=/simplify (4 agentes) sobre el diff de #26: 6 contratos copiados de fuentes que ya los poseen, 3 escrituras de estado vivo y 1 cifra derivada falsa, en un plan que se reparte en 8 prompts de job -->
