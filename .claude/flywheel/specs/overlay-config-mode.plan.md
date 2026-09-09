@@ -45,8 +45,10 @@ de abrir el abanico.
 
 Regla de oro por sesión: tocar solo los ficheros de la columna «Ficheros» de su
 job; un contrato que no encaja **no se cambia**, se anota en el PR y se resuelve
-en el Job 6. Commit atómico por tarea con su check en verde; `bash run-tests.sh`
-verde antes de cada push; PR a `main` con `Closes #N`. Los Jobs 1–3 parten de
+en el Job 6. Lo demás —commit atómico por tarea con su check en verde, push tras
+cada uno, suite verde antes de cada push, PR con `Closes #N` y comentarios de
+estado en el issue— lo fija `CLAUDE.md` §Prompts de job y no se repite aquí: la
+copia anterior ya se dejaba dos de los cinco. Los Jobs 1–3 parten de
 `main` con el **PR 0-a** mergeado; los Jobs 4 y 5, con el **0-b**; el Job 6, con
 los cinco streams mergeados.
 
@@ -118,7 +120,9 @@ Reglas que este plan fija sobre el schema, y que hoy no se cumplen:
 ```js
 merge(repoTargets, deviceTargets) → targets     // Object.assign por id sobre la unión
 sourceOf(id, repoTargets) → 'repo' | 'device'   // derivado, nunca persistido
-slugify(texto) → id                             // minúsculas, [a-z0-9-], colapsa y recorta guiones
+slugify(texto) → id      // la forma del id la fija `add-tap-task.md` §Rules regla 1
+                         // (kebab-case, 3–32, ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$):
+                         // mismo espacio de ids y misma vía de promoción device→repo
 uniqueId(base, tomados) → id                    // base, base-2, base-3…
 resolveId(texto, repoTargets, deviceTargets)
   → {id, status: 'free' | 'device-exists' | 'repo-conflict'}
@@ -294,6 +298,12 @@ Reglas del bucle, en este orden:
    tragaría un TAP que cayera dentro de la ventana. La marca de tiempo sale de
    `clock.now()`: el throttle es puro y testeable.
 
+El descriptor `{template: cfg.template}` se construye **una vez por id**, no por
+frame, y con error inmediato si falta la plantilla: es la nota 4 de
+`close-loot-bag.plan.md` §Notas de contrato resueltas, que se pagó con «el único
+acoplamiento que solo habría fallado en el móvil». La regla 5 lo escribe en línea
+por brevedad; el bucle no debe hacerlo ahí.
+
 Las entradas de log del watcher son los mismos objetos con `kind`
 (`'match'|'tap'|'verify'|'stop'|'heartbeat'`) que despacha `formatear()` en
 `main.js:32-52` — contrato fijado en la nota 5 de `close-loot-bag.plan.md`.
@@ -390,10 +400,13 @@ Normas del overlay que son contrato, no estilo:
 
 ### Norma de sintaxis (Rhino)
 
-La de close-loot-bag, sin cambios: ES5 + `let/const`, arrow functions y template
-strings; **prohibido** `??`, `?.`, spread/rest `...`, `async/await`, `class`,
-`import/export`. Lo vigila `test/rhino-compat.test.js` sobre `src/` y `main.js`.
-Los tests corren en Node 22 y no están sujetos a ella.
+Sin cambios respecto a close-loot-bag. La norma —lo prohibido y lo permitido— la
+fija y la vigila `test/rhino-compat.test.js` §`REGLAS` sobre `src/` y `main.js`;
+los tests corren en Node 22 y no están sujetos a ella. La lista no se copia aquí,
+por lo mismo que `add-tap-task.md` §Guardrails dejó de copiarla (`ecc4f26`): una
+copia se queda atrás cuando el guardián cambia, y omitir la mitad permitida
+auto-limita al que la lee. Con ocho prompts de job citando esta sección, una
+copia son nueve.
 
 ## Tareas
 
@@ -590,9 +603,9 @@ aprobación; el estado vivo lo lleva el `Status:` del spec.
 | 7 · dispositivo (owner) | #34 | — | Job 6 |
 
 Cada issue lleva sus ficheros propios, su DoD y el **prompt de arranque de su
-sesión** según `CLAUDE.md` §Prompts de job — estado de `main` ya comprobado,
-norma Rhino, qué leer y qué no, y la lista cerrada de ficheros propios. Las
-tareas viven solo aquí: el issue apunta a la sección de este plan, nunca la
+sesión** con los siete bloques de `CLAUDE.md` §Prompts de job (no se enumeran
+aquí: enumerar cuatro de siete se lee como si fueran los siete). Las tareas
+viven solo aquí: el issue apunta a la sección de este plan, nunca la
 copia. La §2 del prompt del Job 6 está deliberadamente vacía: la escribe la
 coordinadora cuando los cinco streams estén mergeados, que es cuando el estado
 real de `main` se puede escribir con honestidad.
