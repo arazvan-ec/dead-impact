@@ -75,8 +75,10 @@ src/config/targets.js = { "<id>": <registro> }     # capa repo (git)
 effective[id] = Object.assign({}, repo[id], device[id])   # para TODO id de la unión
 ```
 
-Campos que este spec añade al registro (este bloque es la fuente; la tarea 0.2
-los copia a `DATA.md`, que queda canónico del schema persistido):
+Campos que este spec añade al registro. El canónico del schema persistido es
+`DATA.md`: la tarea 0.2 **mueve** este bloque allí y deja aquí el puntero más las
+tres reglas de abajo. Hasta que 0.2 aterrice, ésta es la única copia escrita, y
+por eso está aquí y no en dos sitios:
 
 ```js
 { // …los de close-loot-bag: template, region, threshold, fallback? …
