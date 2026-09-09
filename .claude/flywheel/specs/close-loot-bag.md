@@ -1,6 +1,6 @@
 # Spec: close-loot-bag — cerrar la bolsa de loot automáticamente
 
-**Slug:** close-loot-bag · **Created:** 2026-09-07 · **Status:** código completo — Jobs 0–5 cerrados 2026-09-08 (integración en #23, 162 tests verdes, verify PASS y review sin Critical/High); siguiente: `/flywheel-process add-tap-task` (Job 6, #10). En paralelo y sin bloquear: Job 7 en el dispositivo (#11) — plantilla PNG real, calibrar `region` y `fallback`, fijar `threshold` · **Backlog:** docs/BACKLOG.md
+**Slug:** close-loot-bag · **Created:** 2026-09-07 · **Status:** código completo y pilar 2 cerrado — Jobs 0–6 cerrados (0–5 el 2026-09-08 en #23; Job 6 el 2026-09-09: contrato `add-tap-task` v2 ensayado con `/flywheel-run`, 162 tests verdes). **No queda nada automatizable en desktop**: el siguiente paso es el Job 7 en el dispositivo (#11, owner) — plantilla PNG real, calibrar `region` y `fallback`, fijar `threshold` — y solo después `/flywheel-compound` con el log real · **Backlog:** docs/BACKLOG.md
 
 Al lootear un animal en el juego, la bolsa de loot queda abierta y exige un tap
 manual innecesario. Script AutoJS6 que detecta el botón de cierre y lo pulsa
