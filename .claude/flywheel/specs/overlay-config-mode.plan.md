@@ -525,8 +525,9 @@ El plan implementa (b), que es lo que dice §A —la parte firmada como A1-D2—
 **no** toca el spec por su cuenta. Si el owner prefiere (a), cambia §A y la
 regla 5 del watcher; nada más.
 
-Se solapa con el **Job 7 de close-loot-bag (#11)**, que sigue abierto: son la
-misma sesión de móvil y conviene hacerlos seguidos, pero no dependen uno del otro.
+Se solapa con el **Job 7 de close-loot-bag (#11)**: son la misma sesión de móvil
+y conviene hacerlos seguidos, pero no dependen uno del otro. Su estado vivo lo
+dice el `Status:` de `close-loot-bag.md`.
 
 ## Ficheros, dependencias y riesgo
 
@@ -574,8 +575,8 @@ settings o desde task siga siendo un **error** es innegociable.
 
 ## Issues
 
-Epic propio del spec: **#13**. Plan aprobado por el owner el 2026-09-09; PR del
-plan: **#26**.
+Epic propio del spec: **#13**. PR del plan: **#26** — mergearlo es la
+aprobación; el estado vivo lo lleva el `Status:` del spec.
 
 | Job | Issue | Rama | Requiere |
 | --- | --- | --- | --- |
