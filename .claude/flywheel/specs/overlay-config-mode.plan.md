@@ -496,6 +496,27 @@ O.7 del spec, y no cuenta para la métrica:
 4. Copiar `data/targets.json` + PNGs al repo y commitear (DATA.md).
 5. `/flywheel-compound` con el log real (`evidence=`).
 
+**Pendiente de una decisión del owner, no del plan.** El paso 3 dice: «en la
+siguiente aparición del disparador, el log de `dryRun` muestra el tap resuelto;
+*activar la acción desde el panel*; tap real». Pero §A del spec fija que `detect`
+funciona **sin `step`** — así que en `detect` no hay ningún tap resuelto que
+enseñar, y para verlo hay que estar ya en `act`, que es lo que el paso siguiente
+dice que aún no has hecho. La contradicción es del spec consigo mismo: §R vende
+`detect` como «un `dryRun` por automatización para calibrar antes de activar el
+tap», y §A lo implementa como observación pura. Las dos salidas son legítimas:
+
+- **(a)** `detect` corre la máquina completa y solo suprime el gesto —igual que
+  hace hoy `dryRun` en `runner.js:107-113`—, con lo que el log sí enseña el tap
+  resuelto y O.7.3 se cumple tal cual. Cuesta el `step` por frame que §A quería
+  ahorrar, y hay que decidir si un tap suprimido consume el slot del frame.
+- **(b)** `detect` se queda como está y se reescribe O.7.3 con el orden real:
+  en `detect` se calibra mirando `detections` y la similarity, y el tap resuelto
+  no aparece hasta activar la acción.
+
+El plan implementa (b), que es lo que dice §A —la parte firmada como A1-D2—, y
+**no** toca el spec por su cuenta. Si el owner prefiere (a), cambia §A y la
+regla 5 del watcher; nada más.
+
 Se solapa con el **Job 7 de close-loot-bag (#11)**, que sigue abierto: son la
 misma sesión de móvil y conviene hacerlos seguidos, pero no dependen uno del otro.
 
