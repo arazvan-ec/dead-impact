@@ -1,7 +1,7 @@
 ---
 name: add-tap-task
 kind: process
-version: 1
+version: 2
 created: 2026-09-09
 persistence: git-nativo — `src/config/targets.js`, `assets/templates/<id>@<WxH>.png`, `src/tasks/<id>.js`, `main.js` (acceso y convenciones en `.claude/flywheel/DATA.md`)
 metric: "`bash run-tests.sh` sale 0 y `node -e \"...\"` confirma que el target nuevo está en `targets.js` y su task registrada en `main.js`"
@@ -70,8 +70,10 @@ Invocación: `/flywheel-run add-tap-task "<idea>" [id=...] [region=...] [verify=
    que la idea diga que el elemento sigue en pantalla tras el tap, en cuyo caso
    `'none'`. `stops: {}` explícito.
 6. **Artefacto 4 — registro en `main.js`.** Añadir `require('./src/tasks/<id>')`
-   al array `TAREAS`, al final (el orden del array es el de ejecución). No se
-   toca ninguna otra línea de `main.js`.
+   al array `TAREAS`, al final (el orden del array es el de ejecución). Lo
+   único que se toca además es el comentario que encabeza `TAREAS` cuando el
+   alta lo deja mintiendo sobre cuántas tareas hay; ninguna otra línea del
+   fichero.
 7. **Suite verde.** Ejecutar `bash run-tests.sh` y exigir exit 0. `config.test.js`
    valida el alta contra la config real: fallback deshabilitado,
    `fallbackAfterMisses` efectivo menor que `maxConsecutiveMisses`, `region`
@@ -187,3 +189,12 @@ no están disponibles, el run sigue y lo dice en el informe final.
 
 <!-- Append-only. /flywheel-run añade una entrada fechada cuando un run revela
      un refinamiento durable. Vacío al crearse. -->
+
+### 2026-09-09 — la regla 6 permite actualizar el comentario que encabeza `TAREAS`
+
+El ensayo (`dismiss-ad-banner`, commit `4398575`) cumplió la regla 6 al pie de
+la letra —solo el array— y dejó encima un `// Registro de tareas. Hoy una; el
+orden es el de ejecución.` que ya era falso: había dos. Un contrato que produce
+un comentario mentiroso en cada alta envejece el composition root a cada
+ejecución, y ninguna suite lo detecta. La regla pasa a incluir explícitamente
+ese comentario, y solo ese: el resto de `main.js` sigue intocable.
