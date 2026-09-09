@@ -117,11 +117,15 @@ escala, sync remoto, empaquetado APK, cualquier función que requiera root.
   justo lo que quieres ver. Default al grabar `detect` (A1-D2); default de las
   codificadas en el repo `act`. El `dryRun` global sigue siendo el interruptor
   maestro por encima de `act`. Optimización: el coste por frame lo domina
-  `screen.match`, que ambos modos pagan igual; el `step` que `detect` añade es
-  un reducer puro sobre un estado pequeño. Lo que sí ahorra: sin ningún
-  detector encendido, sin captura y `SLEEP idleIntervalMs`.
-- **Watcher**: una captura por frame; por cada automatización con detector
-  encendido, en orden: match en su región → step de su máquina. Se ejecuta como
+  `screen.match`, y se paga **solo por los detectores vencidos** (A2-D4), no
+  por todos los encendidos; el `step` que `detect` añade es un reducer puro
+  sobre un estado pequeño. Sin ningún detector encendido —o con todos en
+  espera— no hay captura.
+- **Watcher**: **el ritmo es por automatización, no global** (A2-D4): cada una
+  tiene su propio vencimiento, y una vuelta solo atiende a las vencidas. Si no
+  hay ninguna vencida no se captura: el `cooldownMs` de una nunca retrasa el
+  `scanIntervalMs` de otra. Una captura por vuelta; por cada automatización
+  vencida, en orden: match en su región → step de su máquina. Se ejecuta como
   máximo **un TAP por frame**: el slot lo consumen las de `act` —lo gaste o no
   el `dryRun` global, para que `dryRun` siga siendo una simulación fiel—, la
   primera que lo emite gana y las siguientes no se avanzan ese frame (sin doble
@@ -266,6 +270,15 @@ cierra el owner con el móvil.
   existe para que no colisionen dos gestos reales, y uno logueado no es un
   gesto. Si `detect` lo consumiera, observar una automatización podría dejar
   sin pulsar a otra que sí está trabajando.
+- **A2-D4 El ritmo es por automatización, no global**: cada una lleva su
+  vencimiento (`ahora + ms` del `SLEEP` que emita su máquina) y la vuelta solo
+  atiende a las vencidas; el bucle duerme hasta el vencimiento **más próximo**,
+  acotado por `idleIntervalMs` para que ■ y `maxRuntimeMs` sigan respondiendo.
+  Dormir el **máximo** de lo emitido —la alternativa— deja que la que acaba de
+  pulsar (`cooldownMs`) frene a las que solo escanean (`scanIntervalMs`), y con
+  A2-D1 eso incluye a una en `detect`: la misma fuga que A2-D2 cierra para el
+  slot, por otro canal. Además hace verdad la optimización de §A: el coste por
+  frame es proporcional a los detectores **vencidos**, no a los encendidos.
 - **A2-D3 Los stops no se exceptúan en `detect`**: mismos contadores, mismos
   `cooldownMs`, mismos stops. La única diferencia entre `detect` y `act` es si
   se ejecuta el gesto; cualquier otra excepción sería un caso especial sobre la
@@ -276,6 +289,6 @@ incorporada al cuerpo; decisiones A1-D1 y A1-D2 arriba. Las alternativas
 descartadas están en A.
 
 Enmienda A2 (owner, 2026-09-09): `detect` corre la máquina completa —
-incorporada al cuerpo (§A «Modos» y «Watcher»); decisiones A2-D1 a A2-D3
+incorporada al cuerpo (§A «Modos» y «Watcher»); decisiones A2-D1 a A2-D4
 arriba. O.7.3 se cumple ya tal y como está escrito, sin reescribirlo. La
 alternativa descartada («`detect` como observación pura») está en A.
