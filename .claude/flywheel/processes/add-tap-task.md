@@ -72,15 +72,18 @@ Invocación: `/flywheel-run add-tap-task "<idea>" [id=...] [region=...] [verify=
 5. **Artefacto 3 — `src/tasks/<target-id>.js`.** Módulo declarativo, sin
    lógica: `'use strict';` + comentario de una o dos líneas explicando qué
    automatiza + `module.exports = { targetId: '<id>', verify: '<regla>',
-   stops: {} }`. `targetId` debe coincidir con la clave de la regla 3
-   (invariante que comprueba `effective()`). `verify` sale del input `verify=`
+   stops: {} }`. `targetId` debe coincidir con el nombre del fichero y con la
+   clave de la regla 3; `test/config.test.js` recorre `src/tasks/` y lo exige
+   para toda task, llamando a `effective()`. `verify` sale del input `verify=`
    cuando la invocación lo aporta; si se omite, se infiere de la idea:
    `'target-gone'` salvo que diga que el elemento sigue en pantalla tras el
    tap, en cuyo caso `'none'`. `stops: {}` explícito.
 6. **Artefacto 4 — registro en `main.js`.** Añadir `require('./src/tasks/<id>')`
    al array `TAREAS`, al final (el orden del array es el de ejecución). Esa
    línea y ninguna otra del fichero: el comentario que encabeza `TAREAS` ya no
-   cuenta cuántas hay, así que ningún alta lo deja mintiendo.
+   cuenta cuántas hay, así que ningún alta lo deja mintiendo. `config.test.js`
+   comprueba las dos direcciones —toda task de `src/tasks/` registrada, todo
+   registro con su fichero—, así que olvidar esta línea pone la suite roja.
 7. **Suite verde.** Ejecutar `bash run-tests.sh` y exigir exit 0. `config.test.js`
    valida el alta contra la config real: fallback deshabilitado,
    `fallbackAfterMisses` efectivo menor que `maxConsecutiveMisses`, `region`
@@ -133,11 +136,12 @@ Clave de idempotencia: **`targetId`**. Re-ejecutar sobre el mismo id actualiza
 su entrada y no duplica ni la entrada, ni el fichero de task, ni la línea de
 `TAREAS`.
 
-Prueba de que el write aterrizó (las tres, en la salida del run):
+Prueba de que el write aterrizó (las dos, en la salida del run). Que el alta sea
+*correcta* ya lo cubre la suite de la regla 7 sobre el árbol de trabajo; esto
+prueba lo que la suite no puede ver, que además está **commiteada**:
 
 ```bash
-node -e "const t=require('./src/config/targets.js');const k='<id>';if(!t[k])throw new Error('ausente');console.log(JSON.stringify(t[k]))"
-node -e "const s=require('fs').readFileSync('main.js','utf8');if(s.indexOf(\"src/tasks/<id>\")<0)throw new Error('no registrada en TAREAS');console.log('TAREAS ok')"
+node -e "const t=require('./src/config/targets.js');const s=require('fs').readFileSync('main.js','utf8');const k='<id>';if(!t[k])throw new Error('target ausente');if(s.indexOf('src/tasks/'+k)<0)throw new Error('no registrada en TAREAS');console.log(JSON.stringify(t[k]))"
 git show --stat --oneline HEAD
 ```
 
@@ -221,3 +225,22 @@ El arreglo durable es borrar el invariante, no vigilarlo: `main.js` dice ahora
 Nada envejece, ninguna regla hace falta, y la regla 6 recupera su forma
 estrecha —solo el array— que además es revisable en un diff. Un test no era la
 vía: comprobar que un comentario dice la verdad exige parsear prosa.
+
+### 2026-09-09 — el emparejamiento task↔target↔`TAREAS` pasa de regla a suite
+
+Las reglas 5 y 6 pedían a cada run *recordar* dos invariantes que ninguna suite
+comprobaba para un target nuevo: que `task.targetId` case con la clave de
+`targets.js` y que la task quede registrada en `TAREAS`. `config.test.js`
+recorría `Object.keys(targets)`, así que cubría el lado del target de toda alta
+futura; el lado de la task y el del registro estaban cubiertos solo para
+`close-loot-bag`, y por nombre (`runner.test.js` E2). Un alta con un `targetId`
+mal escrito, o que creara el fichero y olvidara la línea de `TAREAS`, salía con
+la suite verde y exit 0.
+
+Es el hueco de la lección «un guardián que escanea un directorio no cubre el
+código que nace fuera de él», un nivel más arriba: el guardián estaba atado a
+un nombre en vez de al directorio donde el proceso va a escribir.
+`config.test.js` recorre ahora `src/tasks/` y `main.js` y comprueba las dos
+direcciones, más la forma del target-id de la regla 1. Comprobado en rojo: con
+el `targetId` alterado falla el emparejamiento; con `TAREAS` vacío fallan las
+dos direcciones del registro.
