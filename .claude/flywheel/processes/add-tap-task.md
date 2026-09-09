@@ -18,10 +18,10 @@ flywheel completo. Implementa la regla «Añadir automatización» de `CLAUDE.md
 de alta de target contra la base de datos, y que aquí ejecuta Claude contra el
 store git-nativo de `DATA.md`.
 
-El núcleo (`src/core/`, `src/runner.js`, `src/autojs/`) ya sabe automatizar
-cualquier target: este proceso **solo da de alta datos y su registro**, nunca
-toca lógica. Si una idea exige tocar el núcleo, no es un `add-tap-task`: es un
-`/flywheel-spec` nuevo.
+El núcleo ya sabe automatizar cualquier target: este proceso **solo da de alta
+datos y su registro**, nunca toca lógica. La frontera exacta —qué ficheros
+convierten una idea en `/flywheel-spec` en vez de en un alta— la fija
+§Guardrails, y solo ahí.
 
 ## Inputs
 
@@ -48,8 +48,11 @@ Invocación: `/flywheel-run add-tap-task "<idea>" [id=...] [region=...] [verify=
    run se detiene — no se añade un target sobre una base en rojo.
 3. **Artefacto 1 — entrada en `src/config/targets.js`.** Un objeto bajo la
    clave `<target-id>` con exactamente estos campos, en este orden:
-   `template: 'assets/templates/<id>@<W>x<H>.png'` (con la `baseResolution` de
-   `settings.js` mientras no haya captura real), `region: [x, y, w, h]`,
+   `template: 'assets/templates/<id>@<W>x<H>.png'` — la convención del sufijo
+   es la de `assets/templates/README.md`, donde `<WxH>` es la resolución del
+   dispositivo **con el que se recortó**; mientras no haya recorte se declara
+   con la `baseResolution` de `settings.js` y queda como PLACEHOLDER, a
+   renombrar cuando el owner recorte (regla 8) —, `region: [x, y, w, h]`,
    `threshold: 0.85`, `fallback: { x, y, enabled: false }`. `cooldownMs` y
    `fallbackAfterMisses` **solo** se escriben si la idea pide un valor distinto
    del default de `settings.js`. Toda coordenada sin medir en el dispositivo se
@@ -58,10 +61,9 @@ Invocación: `/flywheel-run add-tap-task "<idea>" [id=...] [region=...] [verify=
    esos valores son **solo los del alta inicial**: el run conserva lo que la
    entrada ya tenga y reescribe únicamente los campos que la invocación aporta
    de forma explícita (`region=`, un `cooldownMs`/`fallbackAfterMisses` pedido
-   en la idea). Jamás devuelve a su default una `region`, un `threshold`, un
-   `fallback` o un timing ya calibrados en dispositivo: esa medida cuesta una
-   sesión con el móvil (Job 7) y borrarla en silencio desactivaría o desviaría
-   una automatización que ya funciona.
+   en la idea); nunca devuelve a su default un campo ya calibrado, porque esa
+   medida cuesta una sesión con el móvil y borrarla en silencio desviaría una
+   automatización que ya funciona.
 4. **Artefacto 2 — plantilla PNG.** El run **no fabrica el PNG**: recortarlo
    exige el dispositivo. Declara su ruta en el target (regla 3) y deja el
    recorte como entrega pendiente del owner (regla 8), con la receta de
@@ -84,13 +86,13 @@ Invocación: `/flywheel-run add-tap-task "<idea>" [id=...] [region=...] [verify=
    cuenta cuántas hay, así que ningún alta lo deja mintiendo. `config.test.js`
    comprueba las dos direcciones —toda task de `src/tasks/` registrada, todo
    registro con su fichero—, así que olvidar esta línea pone la suite roja.
-7. **Suite verde.** Ejecutar `bash run-tests.sh` y exigir exit 0. `config.test.js`
-   valida el alta contra la config real: fallback deshabilitado,
-   `fallbackAfterMisses` efectivo menor que `maxConsecutiveMisses`, `region`
-   dentro de `baseResolution`, nombre de plantilla `@<W>x<H>.png`. Si la suite
-   se pone roja, se **corrigen los artefactos**; si no se puede, se revierten y
-   el run acaba en fallo. Jamás se relaja ni se salta un test para que pase un
-   alta (Guardrails).
+7. **Suite verde.** Ejecutar `bash run-tests.sh` y exigir exit 0.
+   `test/config.test.js` valida el alta contra la config real (las salvaguardas
+   del spec, el emparejamiento de las reglas 5 y 6 y la forma del id) y
+   `src/core/config-validate.js` sus invariantes: esos dos ficheros son la lista
+   de lo que se pondrá rojo, no esta regla. Si la suite se pone roja, se
+   **corrigen los artefactos**; si no se puede, se revierten y el run acaba en
+   fallo.
 8. **Registrar lo pendiente de dispositivo.** Añadir el target a la sección
    «Pendiente de calibrar en dispositivo» de `docs/BACKLOG.md` con su id y lo
    que falta (PNG real, `region`, `fallback`, `threshold`). Es lo que hace
@@ -118,8 +120,6 @@ Invocación: `/flywheel-run add-tap-task "<idea>" [id=...] [region=...] [verify=
 }
 ```
 
-`fallback.enabled` es `false` por contrato: no es un campo que el run decida.
-
 ## Persistence
 
 Store git-nativo (`DATA.md` §Store/§Access). Mapeo:
@@ -132,9 +132,8 @@ Store git-nativo (`DATA.md` §Store/§Access). Mapeo:
 | `placeholders` | `docs/BACKLOG.md` §Pendiente de calibrar en dispositivo |
 | telemetría del run | `.claude/flywheel/runs/add-tap-task/<fecha>.jsonl` |
 
-Clave de idempotencia: **`targetId`**. Re-ejecutar sobre el mismo id actualiza
-su entrada y no duplica ni la entrada, ni el fichero de task, ni la línea de
-`TAREAS`.
+Clave de idempotencia: **`targetId`** (`DATA.md` §Conventions; el
+comportamiento, en la regla 2).
 
 Prueba de que el write aterrizó (las dos, en la salida del run). Que el alta sea
 *correcta* ya lo cubre la suite de la regla 7 sobre el árbol de trabajo; esto
@@ -159,8 +158,8 @@ Donde el run razona, siempre dentro de las Rules:
 - **Redactar los comentarios** de los dos ficheros nuevos: por qué existe esa
   automatización, no qué hace la línea.
 
-Nunca: habilitar el fallback, subir o bajar el `threshold` sin dato medido,
-inventar coordenadas presentándolas como calibradas.
+Nunca: subir o bajar el `threshold` sin dato medido, ni inventar coordenadas
+presentándolas como calibradas.
 
 ## Guardrails
 
@@ -170,8 +169,10 @@ inventar coordenadas presentándolas como calibradas.
   alta (regla 7).
 - **`fallback.enabled: false` siempre**, sin excepción por input. Habilitarlo
   es una decisión del owner con el dispositivo delante.
-- **Sintaxis Rhino** en `src/` y `main.js`: nada de `?.`, `??`, spread/rest,
-  `async`/`await`, `class`, `import`/`export`. Lo vigila `test/rhino-compat.test.js`.
+- **Sintaxis Rhino** en `src/` y `main.js`: la norma (lo prohibido y lo
+  permitido) la fija `test/rhino-compat.test.js` §`REGLAS`, que es quien la
+  vigila. Copiar aquí la lista sale mal en las dos direcciones: se queda atrás
+  cuando cambia, y omitir la mitad permitida hace que el run se auto-limite.
 - **Prohibido borrar** plantillas PNG o entradas existentes de `targets.js` sin
   confirmación humana explícita (`DATA.md` §Conventions). Un `mode: "update"`
   solo modifica campos de su propia entrada.
