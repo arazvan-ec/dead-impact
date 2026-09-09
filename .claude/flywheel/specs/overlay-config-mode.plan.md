@@ -20,18 +20,36 @@ globals, y todo lo demás llega inyectado. El reparto sigue las operaciones O.1�
 del spec, con los ficheros disjuntos por job.
 
 ```
-Job 0 cimientos ──► Job 1 · Stream A  store por capas + validación         ─┐
-(DATA.md, settings,  Job 2 · Stream B  recorder-machine (grabación pura)    │
- data/, mocks)       Job 3 · Stream C  watcher + tap grabado (tapAt)        ├─► Job 6 integración ──► Job 7 dispositivo
-                     Job 4 · Stream D  overlay + picker (floaty)            │   main + e2e + docs      (owner + móvil)
-                     Job 5 · Stream E  panel + store-fs + prompts          ─┘
+                     Job 1 · Stream A  store por capas + validación        ─┐
+                     Job 2 · Stream B  recorder-machine (grabación pura)    │
+                     Job 3 · Stream C  watcher + tap grabado                ├─► Job 6 integración ──► Job 7 dispositivo
+Job 0 cimientos ──►  Job 4 · Stream D  overlay + picker (floaty)            │   main + e2e + docs      (owner + móvil)
+(DATA.md, settings,  Job 5 · Stream E  panel + store-fs + prompts          ─┘
+ data/, mocks,
+ fixtures)
 ```
+
+**Los Jobs 1–3 no esperan al Job 0.** Son `src/core/` puro: no tocan un global y
+sus tests inyectan settings falsos. Lo único que consume los cimientos son los
+dos streams de adaptadores (los mocks de 0.4) y la integración. Que los cinco
+esperasen paraba tres sesiones un ciclo entero, y el Job 0 anterior —la mitad de
+grande que este— necesitó cuatro PRs antes de abrir el abanico.
 
 Regla de oro por sesión: tocar solo los ficheros de la columna «Ficheros» de su
 job; un contrato que no encaja **no se cambia**, se anota en el PR y se resuelve
 en el Job 6. Commit atómico por tarea con su check en verde; `bash run-tests.sh`
-verde antes de cada push; PR a `main` con `Closes #N`. Cada job parte de `main`
-con el Job 0 mergeado; el Job 6, con los cinco streams mergeados.
+verde antes de cada push; PR a `main` con `Closes #N`. Los Jobs 1–3 parten de
+`main` tal cual; los Jobs 4 y 5, de `main` con el Job 0 mergeado; el Job 6, con
+los cinco streams mergeados.
+
+**Dos ficheros de test no son de nadie y están aguas abajo de dos streams**:
+`test/runner.test.js` usa desde su línea 329 los módulos reales (`effective`,
+`scaleRect`, `toTap`, `task-machine`, la config y la task reales) y
+`test/config.test.js` llama a `effective` sobre la config del repo. El Job 1
+cambia `effective` y `validate`; el Job 3, `task-machine` y `toTap`. Si uno de
+los dos los pone en rojo, la adaptación **mínima** para volver al verde está
+permitida —el gate de cada job es la suite entera— y es **nota de contrato
+obligatoria en el PR**; cambiar su intención, no.
 
 Los streams B, D y E no esperan a que exista el código de los otros: reciben sus
 colaboradores **inyectados** y los doblan en sus tests contra los contratos de
@@ -378,10 +396,12 @@ TF = test-first (`/flywheel-work`). Cada tarea = 1 commit atómico con su check 
 | # | Tarea | Ficheros | Check local | TF |
 | --- | --- | --- | --- | --- |
 | 0.1 | Spec `Status:` → `in work — plan aprobado <fecha>; siguiente: Jobs 1–5` | `overlay-config-mode.md` | `grep -q 'plan aprobado' .claude/flywheel/specs/overlay-config-mode.md` | — |
-| 0.2 | DATA.md: schema de `data/targets.json` (los campos de §Store) + regla de sync móvil → repo (copiar `data/targets.json` + PNGs, commitear; el write aterriza al commitear) + promoción opcional con `add-tap-task` | `.claude/flywheel/DATA.md` | `grep -q 'data/targets.json' .claude/flywheel/DATA.md` | — |
-| 0.3 | `data/targets.json` = `{}` trackeado + settings nuevos: `statusRefreshMs: 1000`, `regionMarginPx: 24`, `idleIntervalMs: 1000`, `minRectPx: 24`, `defaultThreshold: 0.85`, `defaultActionName: 'Pulsar automáticamente'`, `deviceStorePath: 'data/targets.json'`, `templatesDir: 'assets/templates'` | `data/targets.json`, `src/config/settings.js` | `node -e 'JSON.parse(require("fs").readFileSync("data/targets.json","utf8"))'`; `bash run-tests.sh` exit 0 | — |
-| 0.4 | Mocks: `floaty.{window,rawWindow}` (con `setSize/setTouchable/setPosition/exitOnClose/close` y disparo de handlers), `files.{read,write,exists,cwd,move,remove}` (FS en memoria), `dialogs.{confirm,rawInput}`, `ui.run` (ejecuta inline), `threads.start` (ejecuta inline), `images.save`, `context`/`floaty` permiso | `test/mocks/autojs-globals.js` | requerible desde un test; `bash run-tests.sh` exit 0 y el TAP no lista `mocks` | — |
-| 0.5 | PR con `Closes #27`; al mergear, comentar en el epic que Jobs 1–5 quedan desbloqueados | — | PR mergeado | — |
+| 0.2 | DATA.md: **mover** ahí el bloque de campos de §Store (DATA.md es el canónico y lo dice en su cabecera; §Store queda como puntero + sus tres reglas nuevas) + regla de sync móvil → repo + promoción opcional con `add-tap-task` | `.claude/flywheel/DATA.md` | `for k in tapAt baseResolution mode sync; do grep -q "$k" .claude/flywheel/DATA.md || exit 1; done` | — |
+| 0.3 | `data/targets.json` = `{}` trackeado + settings nuevos: `statusRefreshMs: 1000`, `regionMarginPx: 24`, `idleIntervalMs: 1000`, `minRectPx: 24`, `defaultThreshold: 0.85`, `defaultActionName: 'Pulsar automáticamente'`, `deviceStorePath: 'data/targets.json'` (sin `templatesDir`: la ruta la construye la regla 5 y la convención vive en `assets/templates/README.md` — un ajuste que nadie lee nace ya divergido) | `data/targets.json`, `src/config/settings.js` | `node -e 'JSON.parse(require("fs").readFileSync("data/targets.json","utf8"))'`; `bash run-tests.sh` exit 0 | — |
+| 0.4a | Mocks I: `files.{read,write,exists,cwd,move,remove}` (FS en memoria), `dialogs.{confirm,rawInput}`, `ui.run` y `threads.start` inline, `images.save` | `test/mocks/autojs-globals.js`, `test/mocks.test.js` | `node --test test/mocks.test.js`: write → exists → read → move → read devuelve lo escrito | TF |
+| 0.4b | Mocks II: `floaty.{window,rawWindow}` con `setSize/setTouchable/setPosition/exitOnClose/close`, disparo de handlers, y el permiso de overlay (denegable) | ídem | ídem: disparar un handler de `rawWindow` y comprobar que llegó | TF |
+| 0.5 | Fixtures compartidas: `entradaGrabada(over)`, `settingsFalsos(over)` y `congelarProfundo` — hoy este último vive **dentro** de `test/task-machine.test.js:467` sin exportar, y la entrada de 8 campos la escribirían a mano cuatro sesiones en paralelo | `test/fixtures.js` (no casa con el glob `*.test.js`, igual que `mocks/`) | `node -e 'require("./test/fixtures")'`; `bash run-tests.sh` exit 0 | — |
+| 0.6 | PR con `Closes #27`; al mergear, comentar en el epic que Jobs 4 y 5 quedan desbloqueados | — | PR mergeado | — |
 
 `ui.run` y `threads.start` ejecutan **inline** en los mocks a propósito: el test
 comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia real
@@ -431,7 +451,9 @@ comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia r
 | D2 | Burbuja: los 5 controles emiten sus comandos por `onCommand`; `setStatus` muta la vista **dentro de `ui.run`** y descarta el texto igual al último; con `dryRun` apagado y alguna en `act`, la burbuja pasa a rojo (§S) | ídem | ídem | TF |
 | D3 | Picker: `rawWindow` a pantalla completa, `setTouchable(true)`; MotionEvent → `{DOWN,MOVE,UP,x,y}` puros hacia la máquina (inyectada, doble); cancelar cierra el picker y devuelve la burbuja | ídem | ídem | TF |
 | D4 | Efectos: `HIDE_OVERLAY` **antes** de `CAPTURE` (assert sobre el orden de llamadas registrado en los spies), `sleep(≥50)` entre medias, y todo lo bloqueante encolado al worker, nunca en el handler | ídem | ídem | TF |
-| D5 | Suite verde; PR con `Closes #31` | — | `bash run-tests.sh` exit 0 | — |
+| D5 | **Flujo del id** (hoy no es tarea de nadie): `resolveId` → `'repo-conflict'` rechaza con `NAME_REJECTED`; `'device-exists'` pide `prompts.confirm` y, si no se confirma, reintenta con `uniqueId`; `'free'` sigue. En el rechazo: **cero** `files.write` y **cero** `images.save` | ídem | ídem | TF |
+| D6 | **Ejecución del efecto `SELFTEST`** (hoy tampoco): recortar y guardar el PNG a ruta temporal, `screen.match` de esa plantilla contra el frame capturado y devolver `{SELFTEST, ok, similarity}` a la máquina; el efecto `SAVE` mueve el PNG a `assets/templates/` y escribe el JSON | ídem | ídem | TF |
+| D7 | Suite verde; PR con `Closes #31` | — | `bash run-tests.sh` exit 0 | — |
 
 Este job dobla `recorder`, `store`, `storeFs`, `prompts` y `panel`: son
 parámetros inyectados y su contrato está arriba. El e2e con los módulos reales
@@ -453,11 +475,12 @@ es del Job 6.
 
 | # | Tarea | Ficheros | Check local | TF |
 | --- | --- | --- | --- | --- |
-| F1 | **Métrica**: en `test/autojs-overlay.test.js`, grabación completa con `recorder-machine`, `target-store`, `store-fs` y `config-validate` **reales** — DOWN/MOVE/UP, punto de acción, verify sí, nombre — y assert de: `images.save` una vez con el recorte en `assets/templates/<id>@<W>x<H>.png`; `files.write` deja en `data/targets.json` `{id, region, tapAt, baseResolution, task.verify:'target-gone', mode:'detect'}` que pasa `validate`; el picker oculto **antes** de `captureScreen` | `test/autojs-overlay.test.js` | `node --test test/autojs-overlay.test.js` | TF |
+| F1 | **La métrica del spec** (`overlay-config-mode.md` §Success metric — no se copia aquí: F6 evalúa contra el spec, y una copia que se ajustara al integrar dejaría a `/flywheel-verify` midiendo otra cosa). Deltas de este plan: los módulos reales sustituyen a los dobles de D1–D6, así que **F1 reescribe el guion de grabación de D3/D4, no lo amplía**; y dos asserts que vuelven comprobables dos salvaguardas que hoy son prosa — `press`/`tapper.tap` con **0 llamadas** en todo el recorrido («grabar nunca pulsa»), y las claves de la entrada serializada ⊆ el schema de DATA.md («solo geometría y nombres») | `test/autojs-overlay.test.js`, `src/autojs/overlay.js` | `node --test test/autojs-overlay.test.js` | TF |
 | F2 | Caso compuesto de watcher: `task-machine`, `toTap` y `effective` reales sobre un target del repo y uno grabado con `tapAt` → el tap del grabado sale escalado desde **su** `baseResolution` | `test/watcher.test.js` | `node --test test/watcher.test.js` | TF |
-| F3 | `main.js`: burbuja por defecto; `merge(targets, storeFs.loadDevice())`; task de `entry.task` para las grabadas y de `src/tasks/` para las del repo; `effective` + `scaleRect(cfg.region, cfg.baseResolution, deviceRes)` una vez por id; `run` = watcher; `■` → `isCancelled`; `try/finally` con `screen.release()` y `overlay.release()` | `main.js` | `node --check main.js` exit 0 | — |
+| F3 | `main.js`: burbuja por defecto; `merge(targets, storeFs.loadDevice())`; `validate(settings, merged, targets)` y **cuarentena por id** (una entrada inválida se pone en `off` con toast y log y el resto arranca: impedir el arranque dejaría al owner sin la interfaz desde la que desactivarla); task de `entry.task` para las grabadas y de `src/tasks/` para las del repo; `effective` + `scaleRect(cfg.region, cfg.baseResolution, deviceRes)` una vez por id; `run` = watcher; `■` → `isCancelled`; `try/finally` con `screen.release()` y `overlay.release()` | `main.js` | `node --check main.js` exit 0 | — |
 | F4 | Guardas sobre la config real: `data/targets.json` parsea, `validate(settings, merge(repo, device)).ok`, `dryRun === true`, los nuevos settings presentes y > 0 | `test/config.test.js` | `bash run-tests.sh` exit 0 | TF |
-| F5 | `docs/DEVICE-SETUP.md`: permiso de overlay, flujo de grabación paso a paso, panel y sus dos conmutadores, sync `data/` → repo | `docs/DEVICE-SETUP.md` | `grep -q 'overlay' docs/DEVICE-SETUP.md` | — |
+| F5 | `docs/DEVICE-SETUP.md`: permiso de overlay, flujo de grabación paso a paso, panel y sus dos conmutadores, sync `data/` → repo | `docs/DEVICE-SETUP.md` | los cuatro epígrafes: `for k in overlay grabaci panel sync; do grep -qi "$k" docs/DEVICE-SETUP.md || exit 1; done` | — |
+| F5b | `src/runner.js` deja de ser código muerto: `createRunner` pasa a envolver `createWatcher` con una automatización en `act`, `publish` no-op e `idleIntervalMs` inalcanzable. Tras F3 nada en producción lo requiere, y dejarlo con sus 20 tests vigilando un módulo que nadie llama es peor que borrarlo: parece mantenido. Así esos tests pasan a ser lo que este plan dice que son — la red del camino N=1 **sobre el bucle real** | `src/runner.js` | `node --test test/runner.test.js` sin tocar el fichero de test | — |
 | F6 | `/flywheel-verify overlay-config-mode` | — | métrica del spec PASS con evidencia | — |
 | F7 | `/flywheel-review` | — | sin Critical/High abiertos | — |
 | F8 | `/flywheel-compound` + `docs/BACKLOG.md` + spec `Status:` → Job 7; PR con `Closes #33`; comentar en el epic | `LEARNINGS.md`, `docs/BACKLOG.md`, spec | push OK | — |
@@ -486,8 +509,10 @@ Nuevos: `src/core/{target-store,recorder-machine,watcher}.js`,
 Dependencias externas: **ninguna** (Node ≥ 22; AutoJS6 en el móvil).
 
 `src/runner.js` **no se toca**: el watcher es su hermano multi-automatización, no
-su sustituto, y los 451 tests de `test/runner.test.js` siguen siendo la red del
-camino de una sola tarea.
+su sustituto. Sus **20 tests** (451 son las *líneas* del fichero; la suite
+entera son 166) siguen siendo la red del camino de una sola tarea, y F5b los
+reconecta al bucle real para que no acaben vigilando un módulo que ya no llama
+nadie.
 
 Paso más arriesgado automatizable: **Job 4** — el picker de `floaty`, el modelo
 de hilos y capturar con el overlay oculto. Nada en Node prueba que la `rawWindow`
@@ -526,9 +551,9 @@ plan: **#26**.
 | Job | Issue | Rama | Requiere |
 | --- | --- | --- | --- |
 | 0 · cimientos | #27 | `claude/job-0-cimientos` | — |
-| 1 · A store + validación | #28 | `claude/job-1-store` | Job 0 |
-| 2 · B recorder-machine | #29 | `claude/job-2-recorder` | Job 0 |
-| 3 · C watcher + tapAt | #30 | `claude/job-3-watcher` | Job 0 |
+| 1 · A store + validación | #28 | `claude/job-1-store` | — (`src/core/` puro) |
+| 2 · B recorder-machine | #29 | `claude/job-2-recorder` | — (`src/core/` puro) |
+| 3 · C watcher + tapAt | #30 | `claude/job-3-watcher` | — (`src/core/` puro) |
 | 4 · D overlay + picker | #31 | `claude/job-4-overlay` | Job 0 |
 | 5 · E panel + store-fs + prompts | #32 | `claude/job-5-panel` | Job 0 |
 | 6 · integración | #33 | `claude/job-6-integracion` | Jobs 1–5 |
