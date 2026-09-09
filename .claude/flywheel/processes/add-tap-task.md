@@ -73,9 +73,10 @@ Invocación: `/flywheel-run add-tap-task "<idea>" [id=...] [region=...] [verify=
    lógica: `'use strict';` + comentario de una o dos líneas explicando qué
    automatiza + `module.exports = { targetId: '<id>', verify: '<regla>',
    stops: {} }`. `targetId` debe coincidir con la clave de la regla 3
-   (invariante que comprueba `effective()`). `verify` es `'target-gone'` salvo
-   que la idea diga que el elemento sigue en pantalla tras el tap, en cuyo caso
-   `'none'`. `stops: {}` explícito.
+   (invariante que comprueba `effective()`). `verify` sale del input `verify=`
+   cuando la invocación lo aporta; si se omite, se infiere de la idea:
+   `'target-gone'` salvo que diga que el elemento sigue en pantalla tras el
+   tap, en cuyo caso `'none'`. `stops: {}` explícito.
 6. **Artefacto 4 — registro en `main.js`.** Añadir `require('./src/tasks/<id>')`
    al array `TAREAS`, al final (el orden del array es el de ejecución). Lo
    único que se toca además es el comentario que encabeza `TAREAS` cuando el
