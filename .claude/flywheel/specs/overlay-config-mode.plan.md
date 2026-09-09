@@ -270,7 +270,7 @@ TF = test-first (`/flywheel-work`). Cada tarea = 1 commit atómico con su check 
 | 0.2 | DATA.md: schema de `data/targets.json` (los campos de §Store) + regla de sync móvil → repo (copiar `data/targets.json` + PNGs, commitear; el write aterriza al commitear) + promoción opcional con `add-tap-task` | `.claude/flywheel/DATA.md` | `grep -q 'data/targets.json' .claude/flywheel/DATA.md` | — |
 | 0.3 | `data/targets.json` = `{}` trackeado + settings nuevos: `statusRefreshMs: 1000`, `regionMarginPx: 24`, `idleIntervalMs: 1000`, `minRectPx: 24`, `defaultThreshold: 0.85`, `defaultActionName: 'Pulsar automáticamente'`, `deviceStorePath: 'data/targets.json'`, `templatesDir: 'assets/templates'` | `data/targets.json`, `src/config/settings.js` | `node -e 'JSON.parse(require("fs").readFileSync("data/targets.json","utf8"))'`; `bash run-tests.sh` exit 0 | — |
 | 0.4 | Mocks: `floaty.{window,rawWindow}` (con `setSize/setTouchable/setPosition/exitOnClose/close` y disparo de handlers), `files.{read,write,exists,cwd,move,remove}` (FS en memoria), `dialogs.{confirm,rawInput}`, `ui.run` (ejecuta inline), `threads.start` (ejecuta inline), `images.save`, `context`/`floaty` permiso | `test/mocks/autojs-globals.js` | requerible desde un test; `bash run-tests.sh` exit 0 y el TAP no lista `mocks` | — |
-| 0.5 | PR con `Closes #<job0>`; al mergear, comentar en el epic que Jobs 1–5 quedan desbloqueados | — | PR mergeado | — |
+| 0.5 | PR con `Closes #27`; al mergear, comentar en el epic que Jobs 1–5 quedan desbloqueados | — | PR mergeado | — |
 
 `ui.run` y `threads.start` ejecutan **inline** en los mocks a propósito: el test
 comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia real
@@ -286,7 +286,7 @@ comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia r
 | A4 | `parse` / `serialize`: round-trip; JSON inválido → `{ok:false}` sin lanzar; texto que no es objeto → `{ok:false}`; `serialize` termina en `\n` | ídem | ídem | TF |
 | A5 | `validate`: `mode` inválido, `name`/`actionName` vacíos, `tapAt` fuera de la `baseResolution` del target, `baseResolution` ≤ 0 → un error con su mensaje; **`fallback` ausente → válido**; `region` se valida contra la `baseResolution` del target (caso: región legítima en 1080x2340 que hoy fallaría) | `src/core/config-validate.js`, `test/config-validate.test.js` | `node --test test/config-validate.test.js` | TF |
 | A6 | `effective`: `mode` ausente → `'act'`; `actionName` hereda de settings; `fallback` ausente → `cfg.fallback.enabled === false` (booleano); la salvaguarda «`enabled` solo desde el target» sigue lanzando desde settings y desde task | ídem | ídem | TF |
-| A7 | Suite verde; PR con `Closes #<job1>` | — | `bash run-tests.sh` exit 0 | — |
+| A7 | Suite verde; PR con `Closes #28` | — | `bash run-tests.sh` exit 0 | — |
 
 ### Job 2 — Stream B: `recorder-machine.js` (grabación pura)
 
@@ -298,7 +298,7 @@ comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia r
 | B4 | `TAP_POINT` → `tapAt {x,y}`; `TAP_SELF` → `tapAt null`; `VERIFY {gone:true|false}` → `'target-gone'|'none'` (D3) | ídem | ídem | TF |
 | B5 | Regla 5: `NAME` produce la `entry` completa del contrato — `template` con `@<W>x<H>`, `region` = rect + `regionMarginPx` recortada, `mode:'detect'`, `task.verify`, `threshold` — y efectos `[SAVE, SELFTEST]` | ídem | ídem | TF |
 | B6 | Regla 6: `SELFTEST {ok:false}` → `PICK_TRIGGER` + `TOAST`; `{ok:true}` → `DONE`. Pureza: `Object.freeze` recursivo del state en un guion completo | ídem | ídem | TF |
-| B7 | Suite verde; PR con `Closes #<job2>` | — | `bash run-tests.sh` exit 0 | — |
+| B7 | Suite verde; PR con `Closes #29` | — | `bash run-tests.sh` exit 0 | — |
 
 ### Job 3 — Stream C: watcher + tap grabado
 
@@ -311,7 +311,7 @@ comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia r
 | C5 | Sin detectores encendidos → `screen.capture` **nunca** se llama y se duerme `idleIntervalMs` | ídem | ídem | TF |
 | C6 | Regla 6: dos automatizaciones en `act` que emiten TAP el mismo frame → **un solo** `tapper.tap`, y la segunda **no avanza su state** ese frame (mismos `taps`/`misses` que antes) | ídem | ídem | TF |
 | C7 | Regla 7: un frame con SLEEPs de 400 y 800 → **una** llamada a `sleep(800)`. Regla 8: `publish` se llama en la transición y se calla dentro de `statusRefreshMs`; `diff`/`prev` solo con `fallback.enabled` | ídem | ídem | TF |
-| C8 | Suite verde; PR con `Closes #<job3>` | — | `bash run-tests.sh` exit 0 | — |
+| C8 | Suite verde; PR con `Closes #30` | — | `bash run-tests.sh` exit 0 | — |
 
 ### Job 4 — Stream D: overlay + picker (el paso automatizable más arriesgado)
 
@@ -321,7 +321,7 @@ comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia r
 | D2 | Burbuja: los 5 controles emiten sus comandos por `onCommand`; `setStatus` muta la vista **dentro de `ui.run`** y descarta el texto igual al último; con `dryRun` apagado y alguna en `act`, la burbuja pasa a rojo (§S) | ídem | ídem | TF |
 | D3 | Picker: `rawWindow` a pantalla completa, `setTouchable(true)`; MotionEvent → `{DOWN,MOVE,UP,x,y}` puros hacia la máquina (inyectada, doble); cancelar cierra el picker y devuelve la burbuja | ídem | ídem | TF |
 | D4 | Efectos: `HIDE_OVERLAY` **antes** de `CAPTURE` (assert sobre el orden de llamadas registrado en los spies), `sleep(≥50)` entre medias, y todo lo bloqueante encolado al worker, nunca en el handler | ídem | ídem | TF |
-| D5 | Suite verde; PR con `Closes #<job4>` | — | `bash run-tests.sh` exit 0 | — |
+| D5 | Suite verde; PR con `Closes #31` | — | `bash run-tests.sh` exit 0 | — |
 
 Este job dobla `recorder`, `store`, `storeFs`, `prompts` y `panel`: son
 parámetros inyectados y su contrato está arriba. El e2e con los módulos reales
@@ -337,7 +337,7 @@ es del Job 6.
 | E4 | `panel.show`: dos filas por automatización con su nombre y su conmutador; conmutar la fila llama `onModeChange(id, modo)` con lo que dice `toggleMode`; el panel no persiste nada | `src/autojs/panel.js`, `test/autojs-panel.test.js` | `node --test test/autojs-panel.test.js` | TF |
 | E5 | **Métrica**: conmutar una fila y comprobar que `files.write` deja el `mode` nuevo **sin tocar los demás campos** de esa entrada ni las otras entradas | ídem (+ `store-fs`) | ídem | TF |
 | E6 | `prompts`: `confirm` → `dialogs.confirm`; `ask` → `dialogs.rawInput`; cancelar devuelve `null` y no una cadena vacía | `src/autojs/prompts.js`, `test/autojs-prompts.test.js` | `node --test test/autojs-prompts.test.js` | TF |
-| E7 | Suite verde; PR con `Closes #<job5>` | — | `bash run-tests.sh` exit 0 | — |
+| E7 | Suite verde; PR con `Closes #32` | — | `bash run-tests.sh` exit 0 | — |
 
 ### Job 6 — integración (1 sesión; requiere los PRs de Jobs 1–5 mergeados)
 
@@ -350,7 +350,7 @@ es del Job 6.
 | F5 | `docs/DEVICE-SETUP.md`: permiso de overlay, flujo de grabación paso a paso, panel y sus dos conmutadores, sync `data/` → repo | `docs/DEVICE-SETUP.md` | `grep -q 'overlay' docs/DEVICE-SETUP.md` | — |
 | F6 | `/flywheel-verify overlay-config-mode` | — | métrica del spec PASS con evidencia | — |
 | F7 | `/flywheel-review` | — | sin Critical/High abiertos | — |
-| F8 | `/flywheel-compound` + `docs/BACKLOG.md` + spec `Status:` → Job 7; PR con `Closes #<job6>`; comentar en el epic | `LEARNINGS.md`, `docs/BACKLOG.md`, spec | push OK | — |
+| F8 | `/flywheel-compound` + `docs/BACKLOG.md` + spec `Status:` → Job 7; PR con `Closes #33`; comentar en el epic | `LEARNINGS.md`, `docs/BACKLOG.md`, spec | push OK | — |
 
 ### Job 7 — dispositivo (owner + móvil; tras Job 6; no automatizable)
 
@@ -407,13 +407,28 @@ settings o desde task siga siendo un **error** es innegociable.
 
 ## Issues
 
-Epic propio del spec: **#13**. Un issue por job (Jobs 0–7), creados al aprobar el
-plan; cada uno lleva sus ficheros propios, su DoD y el **prompt de arranque de su
-sesión** según `CLAUDE.md` §Prompts de job — con el estado de `main` ya
-comprobado, la norma Rhino, qué leer y qué no, y la lista cerrada de ficheros
-propios. Las tareas viven solo aquí: el issue apunta a la sección de este plan,
-nunca la copia.
+Epic propio del spec: **#13**. Plan aprobado por el owner el 2026-09-09; PR del
+plan: **#26**.
 
-Ramas: `claude/job-<n>-<stream>`. La sesión coordinadora registra cada hija en
+| Job | Issue | Rama | Requiere |
+| --- | --- | --- | --- |
+| 0 · cimientos | #27 | `claude/job-0-cimientos` | — |
+| 1 · A store + validación | #28 | `claude/job-1-store` | Job 0 |
+| 2 · B recorder-machine | #29 | `claude/job-2-recorder` | Job 0 |
+| 3 · C watcher + tapAt | #30 | `claude/job-3-watcher` | Job 0 |
+| 4 · D overlay + picker | #31 | `claude/job-4-overlay` | Job 0 |
+| 5 · E panel + store-fs + prompts | #32 | `claude/job-5-panel` | Job 0 |
+| 6 · integración | #33 | `claude/job-6-integracion` | Jobs 1–5 |
+| 7 · dispositivo (owner) | #34 | — | Job 6 |
+
+Cada issue lleva sus ficheros propios, su DoD y el **prompt de arranque de su
+sesión** según `CLAUDE.md` §Prompts de job — estado de `main` ya comprobado,
+norma Rhino, qué leer y qué no, y la lista cerrada de ficheros propios. Las
+tareas viven solo aquí: el issue apunta a la sección de este plan, nunca la
+copia. La §2 del prompt del Job 6 está deliberadamente vacía: la escribe la
+coordinadora cuando los cinco streams estén mergeados, que es cuando el estado
+real de `main` se puede escribir con honestidad.
+
+La sesión coordinadora registra cada hija en
 `.claude/flywheel/runs/overlay-config-mode/sessions.jsonl` y se suscribe a los PRs
 (`CLAUDE.md` §Sesiones en paralelo).
