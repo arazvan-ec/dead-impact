@@ -410,7 +410,11 @@ copia son nueve.
 
 ## Tareas
 
-TF = test-first (`/flywheel-work`). Cada tarea = 1 commit atómico con su check en verde.
+TF = test-first (`/flywheel-work`).
+
+Los cinco streams cierran igual, y por eso se dice una vez y no en cada tabla:
+suite verde (`bash run-tests.sh` exit 0) y PR a `main` con `Closes` el issue que
+le da §Issues. No es una tarea: no tiene fichero propio ni commit que hacer.
 
 ### Job 0 — cimientos (1 sesión, secuencial; bloquea Jobs 1–5)
 
@@ -437,7 +441,6 @@ comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia r
 | A3 | `toggleMode`: las 6 transiciones de §Store; apagar el detector apaga la acción; encender la acción enciende el detector | ídem | ídem | TF |
 | A4 | `validate`: `mode` inválido, `tapAt` fuera de la `baseResolution` del target, `baseResolution` ≤ 0 → un error con su mensaje; **`fallback` en un id que no está en `repoTargets` → error**, y ausente en uno que sí está → error (como hoy); `repoTargets` ausente ⇒ comportamiento de hoy; `region` contra la `baseResolution` del target vía `baseResolutionDe` (caso: región legítima en 1080x2340 que hoy fallaría); `byId` agrupa por id | `src/core/config-validate.js`, `test/config-validate.test.js` | `node --test test/config-validate.test.js` | TF |
 | A5 | `effective`: `mode` ausente → `'act'`; `actionName` hereda de settings; `fallback` ausente → `cfg.fallback.enabled === false` (booleano, no `undefined`); la salvaguarda «`enabled` solo desde el target» sigue lanzando desde settings y desde task; `baseResolutionDe` da lo mismo aquí que en `validate` | ídem | ídem | TF |
-| A6 | Suite verde; PR con `Closes #28` | — | `bash run-tests.sh` exit 0 | — |
 
 ### Job 2 — Stream B: `recorder-machine.js` (grabación pura)
 
@@ -448,7 +451,6 @@ comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia r
 | B3 | Fases `CAPTURED` → `PICK_ACTION` → `ASK_VERIFY` → `ASK_NAME`: `CAPTURED` fija `baseResolution`, recorta el rect y emite `SHOW_OVERLAY`; `ACTION {point}` fija `tapAt` (y `null` lo deja nulo); `VERIFY {gone}` → `'target-gone'|'none'` (D3) | ídem | ídem | TF |
 | B4 | Regla 5: `NAME` produce la `entry` del contrato — `template` con `@<W>x<H>`, `region` = rect + `regionMarginPx` recortada, `mode:'detect'`, `task:{targetId, verify}`, `threshold` — y emite **solo** `[{SELFTEST, entry, rect}]`. `NAME_REJECTED` se queda en `ASK_NAME` con `TOAST` | ídem | ídem | TF |
 | B5 | Regla 6: `SELFTEST {ok:true}` → `[{SAVE, entry, rect}]` + `DONE`; `{ok:false}` → `PICK_TRIGGER` + `TOAST` y **cero** efectos `SAVE` en todo el guion del intento fallido. Pureza: `congelarProfundo` (fixture 0.5) sobre el state en un guion completo | ídem | ídem | TF |
-| B6 | Suite verde; PR con `Closes #29` | — | `bash run-tests.sh` exit 0 | — |
 
 ### Job 3 — Stream C: watcher + tap grabado
 
@@ -462,7 +464,6 @@ comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia r
 | C6 | Regla 6: dos automatizaciones en `act` que emiten TAP el mismo frame → **un solo** `tapper.tap`, y la segunda **no avanza su state** ese frame (mismos `taps`/`misses` que antes) | ídem | ídem | TF |
 | C7 | Regla 7, **la puerta de `dryRun`**: con `dryRun` el tap se registra y `tapper.tap` **nunca** se llama; sin él se ejecuta. Es la salvaguarda que el watcher hereda del runner | ídem | ídem | TF |
 | C8 | Regla 8: un frame con SLEEPs de 400 y 800 → **una** llamada a `sleep(800)`. Regla 9: una transición publica aunque caiga dentro de `statusRefreshMs`; el refresco no-transición sí se limita | ídem | ídem | TF |
-| C9 | Suite verde; PR con `Closes #30` | — | `bash run-tests.sh` exit 0 | — |
 
 ### Job 4 — Stream D: overlay + picker (el paso automatizable más arriesgado)
 
@@ -474,7 +475,6 @@ comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia r
 | D4 | Efectos: `HIDE_OVERLAY` **antes** de `CAPTURE` (assert sobre el orden de llamadas registrado en los spies), `sleep(≥50)` entre medias, y todo lo bloqueante encolado al worker, nunca en el handler | ídem | ídem | TF |
 | D5 | **Flujo del id** (hoy no es tarea de nadie): `resolveId` → `'repo-conflict'` rechaza con `NAME_REJECTED`; `'device-exists'` pide `prompts.confirm` y, si no se confirma, reintenta con `uniqueId`; `'free'` sigue. En el rechazo: **cero** `files.write` y **cero** `images.save` | ídem | ídem | TF |
 | D6 | **Ejecución del efecto `SELFTEST`** (hoy tampoco): recortar y guardar el PNG a ruta temporal, `screen.match` de esa plantilla contra el frame capturado y devolver `{SELFTEST, ok, similarity}` a la máquina; el efecto `SAVE` mueve el PNG a `assets/templates/` y escribe el JSON | ídem | ídem | TF |
-| D7 | Suite verde; PR con `Closes #31` | — | `bash run-tests.sh` exit 0 | — |
 
 Este job dobla `recorder`, `store`, `storeFs`, `prompts` y `panel`: son
 parámetros inyectados y su contrato está arriba. El e2e con los módulos reales
@@ -490,7 +490,6 @@ es del Job 6.
 | E4 | `panel.show`: dos filas por automatización con su nombre y su conmutador; conmutar emite `onModeChange(id, fila)` con la fila **cruda** (`'detector'`/`'action'`); el panel no calcula el modo nuevo ni persiste | `src/autojs/panel.js`, `test/autojs-panel.test.js` | `node --test test/autojs-panel.test.js` | TF |
 | E5 | **Métrica**: aplicar `toggleMode` (doble) sobre el `onModeChange` de E4 y comprobar que `files.write` deja el `mode` nuevo **sin tocar los demás campos** de esa entrada ni las otras entradas | ídem (+ `store-fs`) | ídem | TF |
 | E6 | `prompts` como objeto plano, sin factory: `confirm` → `dialogs.confirm`; `ask` → `dialogs.rawInput`; cancelar devuelve `null` y no una cadena vacía | `src/autojs/prompts.js`, `test/autojs-prompts.test.js` | `node --test test/autojs-prompts.test.js` | TF |
-| E7 | Suite verde; PR con `Closes #32` | — | `bash run-tests.sh` exit 0 | — |
 
 ### Job 6 — integración (1 sesión; requiere los PRs de Jobs 1–5 mergeados)
 
