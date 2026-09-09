@@ -22,10 +22,7 @@ const screenModule = require('./src/autojs/screen');
 const tapper = require('./src/autojs/tapper');
 
 // Registro de tareas. Hoy una; el orden es el de ejecución.
-const TAREAS = [
-  require('./src/tasks/close-loot-bag'),
-  require('./src/tasks/dismiss-ad-banner'),
-];
+const TAREAS = [require('./src/tasks/close-loot-bag')];
 
 // El runner emite entradas de log como OBJETOS con `kind` ('match', 'tap',
 // 'verify', 'stop', 'heartbeat'); los adaptadores de `src/autojs/` emiten

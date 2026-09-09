@@ -23,15 +23,6 @@ idea (en `.claude/flywheel/specs/<slug>.md`) dice el siguiente comando exacto.
 - Spec: `.claude/flywheel/specs/overlay-config-mode.md` (firmado; issue #13) —
   siguiente según su línea `**Status:**`.
 
-## Pendiente de calibrar en dispositivo
-
-Automatizaciones dadas de alta en código cuyo PNG y coordenadas siguen sin
-medir en el móvil. Hasta que se calibren, `screen.js` avisa de la plantilla
-ausente y `main.js` sigue con las demás tareas.
-
-- `dismiss-ad-banner` — falta el PNG real, `region`, `fallback` y `threshold`
-  (alta de ensayo de `/flywheel-run add-tap-task`).
-
 ## Ideas futuras
 
 (añadir aquí: una línea por idea + `/flywheel-spec "<idea>"` cuando toque)
