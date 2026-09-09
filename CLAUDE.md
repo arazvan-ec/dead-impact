@@ -26,7 +26,9 @@ sigue el ciclo:
   `/flywheel-run add-tap-task "<idea>"` contra el contrato
   `.claude/flywheel/processes/add-tap-task.md` (pilar 2, agent-native), que da
   de alta los cuatro artefactos y deja el PNG pendiente del dispositivo. Las que
-  cambian cómo se detecta o se pulsa sí empiezan por `/flywheel-spec`.
+  cambian cómo se detecta o se pulsa sí empiezan por `/flywheel-spec`. Dónde
+  cae exactamente la frontera lo fija §Guardrails de ese contrato, que es quien
+  aborta el run: aquí solo se orienta, no se redefine.
 
 ## Trabajo pendiente / cómo continuar
 
