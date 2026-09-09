@@ -61,11 +61,26 @@ Campos que este spec añade al registro (schema canónico: `DATA.md`, tarea 0.2)
 
 Reglas que este plan fija sobre el schema, y que hoy no se cumplen:
 
-- **`fallback` ausente = deshabilitado.** Hoy `validate` lo exige en todo target;
-  una automatización grabada no tiene coordenadas de fallback. Pasa a ser
-  opcional, y `effective` deja `cfg.fallback.enabled = (target.fallback.enabled === true)`
-  — un booleano de verdad, nunca `undefined`. La salvaguarda de close-loot-bag
-  (`enabled` solo puede venir del target) **no se toca**.
+- **`fallback` es un campo de la capa repo.** Obligatorio en
+  `src/config/targets.js`, como hoy, y **prohibido** en `data/targets.json`;
+  ausente = deshabilitado, y `effective` deja
+  `cfg.fallback.enabled = (target.fallback && target.fallback.enabled) === true`
+  — un booleano de verdad, nunca `undefined`.
+
+  Esto es más fuerte que «hacerlo opcional», y hace falta. La salvaguarda de
+  close-loot-bag dice que `enabled` solo puede venir del target
+  (`config-validate.js:170-189`), y su propio comentario nombra este spec:
+  *«…o grabada en el movil (`overlay-config-mode`) podria encender el fallback
+  sin tocar `targets.js` ni pasar por la calibracion»*. Pero `merge` funde
+  `data/targets.json` **dentro** de la capa target antes de que `effective`
+  exista: para el bucle de comprobación, un registro device ya *es* el target, y
+  la salvaguarda quedaría sostenida por convención. Prohibirlo en la capa device
+  la devuelve a «por construcción», y de paso evita el aflojamiento contrario —
+  que un `falback:` mal escrito en `targets.js` pase en silencio como
+  «deshabilitado» y deje sin fallback a una automatización ya calibrada.
+
+  Lo comprueba `validate` con el registro repo como tercer argumento (abajo), y
+  le da por fin un consumidor a `sourceOf`.
 - **`region` se valida contra la `baseResolution` del propio target**, no contra
   la de `settings`. Con D4 cada automatización trae la suya; validar todas contra
   1080x2400 rechazaría una grabación legítima en un móvil de otra altura.
@@ -101,19 +116,29 @@ al Job 5 a reimplementarlo, porque no puede requerir este.
 ### `src/core/config-validate.js` (extensiones)
 
 ```js
-validate(settings, targets)   // añade, por target:
+validate(settings, targets, repoTargets?) → {ok, errors, byId}   // añade, por target:
   //   mode ∈ {'off','detect','act'} si está presente
-  //   name / actionName: strings no vacíos si están presentes
   //   tapAt: null, o {x, y} numéricos dentro de la baseResolution efectiva del target
   //   baseResolution: {width, height} > 0 si está presente
-  //   fallback: OPCIONAL (ausente = deshabilitado); si está, se valida como hoy
-  //   region: contra la baseResolution EFECTIVA del target (target ⊕ settings)
+  //   region: contra la baseResolution EFECTIVA del target — baseResolutionDe(settings, target)
+  //   fallback: si el id está en repoTargets → obligatorio, validado como hoy;
+  //             si no → PROHIBIDO (error). `repoTargets` ausente ⇒ todo es repo (comportamiento de hoy).
+  //   `byId` agrupa los errores por id: `errors` sigue siendo la lista plana que main.js ya imprime,
+  //   y `byId` es lo que permite poner en cuarentena una entrada en vez de no arrancar (F3).
 effective(settings, target, task) → cfg   // añade a cfg:
   //   cfg.mode = target.mode === undefined ? 'act' : target.mode
   //   cfg.actionName = … ⊕ settings.defaultActionName
   //   cfg.fallback.enabled = (target.fallback && target.fallback.enabled) === true
   //   cfg.baseResolution ya se mezcla hoy (clave anidada): la del target gana
+baseResolutionDe(settings, target) → {width, height}   // helper compartido, no exportado fuera del módulo
+  //   `validate` y `effective` tienen que resolverla IGUAL. Dos copias de «cómo se combinan las capas»
+  //   es la misma clase de defecto que la review de integración de close-loot-bag ya pagó una vez.
 ```
+
+No se validan `name` ni `actionName`: un nombre vacío se ve feo, no rompe
+ninguna invariante de ejecución, y el resto de `validate` solo comprueba lo que
+hace fallar el run (rango del threshold, sufijo de la plantilla, límites de la
+region).
 
 ### `src/core/recorder-machine.js` (puro; el mismo patrón que `task-machine`)
 
@@ -369,8 +394,8 @@ comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia r
 | A1 | `merge` / `sourceOf`: unión de ids; un registro device `{mode}` sobre un id del repo conserva `template`, `region`, `threshold` y `fallback`; un id solo-device entra entero; ninguna capa se muta | `src/core/target-store.js`, `test/target-store.test.js` | `node --test test/target-store.test.js` | TF |
 | A2 | `slugify` (acentos, mayúsculas, espacios, símbolos, guiones al borde) + `uniqueId` (`base`, `base-2`, `base-3`) + `resolveId` con sus tres `status` | ídem | ídem | TF |
 | A3 | `toggleMode`: las 6 transiciones de §Store; apagar el detector apaga la acción; encender la acción enciende el detector | ídem | ídem | TF |
-| A4 | `validate`: `mode` inválido, `name`/`actionName` vacíos, `tapAt` fuera de la `baseResolution` del target, `baseResolution` ≤ 0 → un error con su mensaje; **`fallback` ausente → válido**; `region` se valida contra la `baseResolution` del target (caso: región legítima en 1080x2340 que hoy fallaría) | `src/core/config-validate.js`, `test/config-validate.test.js` | `node --test test/config-validate.test.js` | TF |
-| A5 | `effective`: `mode` ausente → `'act'`; `actionName` hereda de settings; `fallback` ausente → `cfg.fallback.enabled === false` (booleano); la salvaguarda «`enabled` solo desde el target» sigue lanzando desde settings y desde task | ídem | ídem | TF |
+| A4 | `validate`: `mode` inválido, `tapAt` fuera de la `baseResolution` del target, `baseResolution` ≤ 0 → un error con su mensaje; **`fallback` en un id que no está en `repoTargets` → error**, y ausente en uno que sí está → error (como hoy); `repoTargets` ausente ⇒ comportamiento de hoy; `region` contra la `baseResolution` del target vía `baseResolutionDe` (caso: región legítima en 1080x2340 que hoy fallaría); `byId` agrupa por id | `src/core/config-validate.js`, `test/config-validate.test.js` | `node --test test/config-validate.test.js` | TF |
+| A5 | `effective`: `mode` ausente → `'act'`; `actionName` hereda de settings; `fallback` ausente → `cfg.fallback.enabled === false` (booleano, no `undefined`); la salvaguarda «`enabled` solo desde el target» sigue lanzando desde settings y desde task; `baseResolutionDe` da lo mismo aquí que en `validate` | ídem | ídem | TF |
 | A6 | Suite verde; PR con `Closes #28` | — | `bash run-tests.sh` exit 0 | — |
 
 ### Job 2 — Stream B: `recorder-machine.js` (grabación pura)
@@ -486,10 +511,11 @@ settings o desde task siga siendo un **error** es innegociable.
 | `dryRun` por defecto también en overlay; burbuja roja con taps posibles | 0.3 (default intacto), **C7 (la puerta del gesto en el watcher)**, D2 (rojo), F4 (guarda sobre la config real) |
 | ■ para todo (`'user'`) + stops por automatización + `maxRuntimeMs` global | C3 (los tres stops globales), C4 (contadores por id), D2 (■ → `isCancelled`) |
 | Permiso de overlay denegado → toast + salida limpia, sin reintento | D1 |
-| Id del repo no se graba; id del device pide confirmar | A2 (`resolveId` con sus 3 `status`), D3/F1 en el flujo |
+| Id del repo no se graba; id del device pide confirmar | A2 (`resolveId` con sus 3 `status`) + **D5** (el flujo: rechaza, confirma o reintenta, con cero `files.write` y cero `images.save` en el rechazo) |
 | Self-test tras capturar, con reintento si falla | B5 (y que un fallo no escriba nada), y F1 lo recorre con la plantilla real recortada |
 | Rectángulo mínimo 24×24; región dentro de pantalla; el recorte nunca incluye el overlay | B2 (mínimo), B3/B5 (recorte a los límites), B2+D4+F1 (orden `HIDE_OVERLAY` → `CAPTURE`) |
 | `data/targets.json` completo vía temporal + renombrado; solo geometría y nombres | E2, E5 (conmutar no toca otros campos) |
+| El fallback a ciegas no se puede encender desde el móvil | A4 (`fallback` prohibido en la capa device) + A5 (`enabled` solo desde el target) |
 | Heredadas: stops siempre activos, memoria, sin red ni secretos, idempotencia por id | C3; E3 (recicla el recorte, jamás el frame); cero dependencias, F7 lo confirma; A1 (merge por id, nunca duplica) |
 
 ## Issues
