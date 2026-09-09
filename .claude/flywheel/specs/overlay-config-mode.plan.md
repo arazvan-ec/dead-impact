@@ -206,20 +206,54 @@ Reglas del bucle, en este orden:
    de `clock.now()`: el throttle es puro y testeable.
 9. `STOP` de una máquina apaga esa automatización, no el bucle.
 
-### Tap grabado: `tapAt` como tercer `source`
+### Tap grabado: separar los dos ejes que hoy codifica `source`
+
+Un `tapAt` **no** puede ser un tercer valor de `source`, y esto es el hallazgo
+que más código habría costado descubrir tarde. Hoy `source` decide dos cosas a
+la vez, y con dos valores correlacionan perfectamente:
+
+| `source` | espacio del ancla | evidencia para el verify |
+| --- | --- | --- |
+| `'template'` | px nativos del match | vimos el objetivo → «¿desapareció?» |
+| `'fallback'` | `baseResolution` | tap a ciegas → diff contra el suelo de ruido |
+
+`tapAt` rompe la correlación: su ancla está en `baseResolution` **como el
+fallback**, pero es un tap con evidencia **como el template**. Con un tercer
+literal, `verificar()` (`task-machine.js:65-67`) cae a la rama de fallback,
+que pide `state.noise`; el watcher solo alimenta `diff` cuando
+`cfg.fallback.enabled`, y una automatización grabada no tiene `fallback`. El
+resultado, comprobado leyendo el código: `baseline === null` en **todos** los
+verify, `{ok:false, reason:'no-baseline'}`, `misses++` por cada tap y parada
+por `maxConsecutiveMisses`. Toda automatización grabada con verify
+`target-gone` habría muerto así, y ningún test existente lo vería porque
+ninguno tiene `tapAt`.
+
+El arreglo no añade un caso especial: separa los dos ejes.
 
 ```js
-// task-machine.js, regla 3 — único cambio:
-//   hit && cfg.tapAt  → {type:'TAP', source:'tapAt',    anchor: cfg.tapAt}      (en su baseResolution)
-//   hit && !cfg.tapAt → {type:'TAP', source:'template', anchor: match.point}    (px nativos, como hoy)
-// target-resolver.js, toTap:
-//   'tapAt' se escala como 'fallback' (scalePoint(anchor, baseRes, deviceRes)),
-//   con baseRes = cfg.baseResolution de ESA automatización, no la de settings.
+// task-machine.js, regla 3 — el ancla lleva SU espacio y el tap lleva SU criterio de verify:
+//   hit  → {type:'TAP', source:'template', anchor: cfg.tapAt
+//             ? {x: cfg.tapAt.x, y: cfg.tapAt.y, space: 'base'}      // punto grabado
+//             : {x: match.point.x, y: match.point.y, space: 'device'}}  // punto del match
+//          …y pendingVerify = 'gone'   (hubo hit: el criterio es que el objetivo desaparezca)
+//   fallbackNow → {type:'TAP', source:'fallback', anchor: {x: cfg.fallback.x, y: cfg.fallback.y, space:'base'}}
+//          …y pendingVerify = 'diff'   (tap a ciegas: el criterio es el diff contra el ruido)
+// verificar(): conmuta sobre state.pendingVerify ('gone' | 'diff'), no sobre pendingSource.
+//   Un pendingVerify desconocido LANZA, igual que hoy hace anclaEnPantalla con un source desconocido:
+//   el default en 'gone' sería fail-open para el tap a ciegas (comentario de task-machine.js:56-64).
+// target-resolver.js, toTap: escala por anchor.space, no por source.
+//   'device' → passthrough ; 'base' → scalePoint(anchor, baseRes, deviceRes)
+// `source` sobrevive SOLO para el log (main.js:41 lo imprime): deja de decidir nada.
 ```
+
+Con esto `tapAt` no es un caso especial de nada: es un ancla `space:'base'` en
+un tap con `pendingVerify:'gone'`. Y un cuarto origen futuro no toca ni
+`anclaEnPantalla` ni `verificar`.
 
 `main.js` deja de pasar `settings.baseResolution` como `baseRes`: pasa
 `cfg.baseResolution`. Para los targets del repo el valor es idéntico (lo hereda
-del merge), así que close-loot-bag no cambia de comportamiento.
+del merge de claves anidadas), así que close-loot-bag no cambia de
+comportamiento.
 
 ### Adaptadores AutoJS6 (`src/autojs/`, los únicos con globals)
 
@@ -312,8 +346,8 @@ comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia r
 
 | # | Tarea | Ficheros | Check local | TF |
 | --- | --- | --- | --- | --- |
-| C1 | `task-machine` regla 3 con `tapAt`: `hit && cfg.tapAt` → `TAP{source:'tapAt', anchor: cfg.tapAt}`; sin `tapAt`, el comportamiento de hoy intacto (los tests existentes siguen verdes) | `src/core/task-machine.js`, `test/task-machine.test.js` | `node --test test/task-machine.test.js` | TF |
-| C2 | `toTap` con `source:'tapAt'`: escala desde `baseRes` como `fallback`, jitter acotado, determinista con `makeRng`; `source` desconocido sigue lanzando | `src/core/target-resolver.js`, `test/target-resolver.test.js` | `node --test test/target-resolver.test.js` | TF |
+| C1 | `task-machine`: el ancla lleva `space` y el state lleva `pendingVerify`; `verificar` conmuta sobre `pendingVerify` y **lanza** con uno desconocido. Caso que hoy fallaría: automatización con `tapAt`, `verify:'target-gone'` y **sin** `fallback` → el verify da `{ok:true, reason:'gone'}`, no `'no-baseline'`. Sin `tapAt`, comportamiento intacto | `src/core/task-machine.js`, `test/task-machine.test.js` | `node --test test/task-machine.test.js` | TF |
+| C2 | `toTap` escala por `anchor.space`: `'device'` passthrough, `'base'` con `scalePoint`; jitter acotado y determinista con `makeRng`; `space` desconocido lanza. Los casos de hoy siguen verdes con el `space` que les corresponde | `src/core/target-resolver.js`, `test/target-resolver.test.js` | `node --test test/target-resolver.test.js` | TF |
 | C3 | Watcher, esqueleto y stops: máquina falsa; `isCancelled` → stop `'user'`; `maxRuntimeMs` con reloj falso → stop `'maxRuntimeMs'`; todas DONE → `'all-done'` | `src/core/watcher.js`, `test/watcher.test.js` | `node --test test/watcher.test.js` | TF |
 | C4 | **O.4**: tres automatizaciones (`off`, `detect`, `act`) → `screen.match` se llama solo dos veces por frame, `tapper.tap` solo por la de `act`, la de `detect` suma `detections` y no da `step`; contadores independientes por id | ídem | ídem | TF |
 | C5 | Sin detectores encendidos → `screen.capture` **nunca** se llama y se duerme `idleIntervalMs` | ídem | ídem | TF |
@@ -395,8 +429,10 @@ una máquina pura (Job 2), el adaptador es fino, y el orden `HIDE_OVERLAY` →
 valida en el Job 7.2, y por eso `dryRun: true` y `mode: 'detect'` siguen siendo
 los defaults.
 
-Segundo riesgo: **A5/A6** — hacer `fallback` opcional toca la salvaguarda mayor
-de close-loot-bag. El test que exige que declarar `fallback.enabled` desde
+Segundo riesgo: **C1** — tocar `verificar()`. La rama de fallback es
+fail-closed a propósito (cuatro `reason` distintos y ningún `ok` por defecto);
+conmutar sobre `pendingVerify` no puede relajar eso. Tercero: **A4/A5** —
+hacer `fallback` opcional toca la salvaguarda mayor de close-loot-bag. El test que exige que declarar `fallback.enabled` desde
 settings o desde task siga siendo un **error** es innegociable.
 
 ## Salvaguardas del spec → dónde las cubre el plan
