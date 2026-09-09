@@ -54,7 +54,14 @@ Invocación: `/flywheel-run add-tap-task "<idea>" [id=...] [region=...] [verify=
    `fallbackAfterMisses` **solo** se escriben si la idea pide un valor distinto
    del default de `settings.js`. Toda coordenada sin medir en el dispositivo se
    marca con un comentario `// PLACEHOLDER — sin calibrar en dispositivo`, y el
-   punto de `fallback` se sitúa en el centro de la `region`.
+   punto de `fallback` se sitúa en el centro de la `region`. En `mode: "update"` (regla 2)
+   esos valores son **solo los del alta inicial**: el run conserva lo que la
+   entrada ya tenga y reescribe únicamente los campos que la invocación aporta
+   de forma explícita (`region=`, un `cooldownMs`/`fallbackAfterMisses` pedido
+   en la idea). Jamás devuelve a su default una `region`, un `threshold`, un
+   `fallback` o un timing ya calibrados en dispositivo: esa medida cuesta una
+   sesión con el móvil (Job 7) y borrarla en silencio desactivaría o desviaría
+   una automatización que ya funciona.
 4. **Artefacto 2 — plantilla PNG.** El run **no fabrica el PNG**: recortarlo
    exige el dispositivo. Declara su ruta en el target (regla 3) y deja el
    recorte como entrega pendiente del owner (regla 8), con la receta de
