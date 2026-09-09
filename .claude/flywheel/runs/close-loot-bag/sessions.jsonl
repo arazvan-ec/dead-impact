@@ -1,5 +1,7 @@
-{"ts":"2026-09-08T21:24:12Z","job":"1","stream":"A","issue":6,"branch":"claude/job-1-stream-a","session_id":"session_01GXN9LLSqowC11naLPorJWe","title":"Issue #6 dead-impact","origin":"web_claude_ai"}
-{"ts":"2026-09-08T21:24:33Z","job":"2","stream":"B","issue":7,"branch":"claude/job-2-stream-b","session_id":"session_01R1hbA4hDeUucBeh5fhi5JK","title":"Issue #7 dead-impact","origin":"web_claude_ai"}
-{"ts":"2026-09-08T21:24:50Z","job":"3","stream":"C","issue":8,"branch":"claude/job-3-stream-c","session_id":"session_01UhTyRfHzgYLVCEq84R6iVa","title":"Issue #8 dead-impact","origin":"web_claude_ai"}
-{"ts":"2026-09-08T21:25:04Z","job":"4","stream":"D","issue":9,"branch":"claude/job-4-stream-d","session_id":"session_015CAM3eHXWdKboKb3KYC32J","title":"Issue #9 dead-impact","origin":"web_claude_ai"}
-{"ts":"2026-09-08T20:45:35Z","job":"0+coordinadora","issue":4,"branch":"claude/job-0-inicio-t7k8xo","session_id":"session_01ShApYX1mA93HtfMyACv5Tn","title":"Job 0 inicio","origin":"web_claude_ai"}
+{"ts":"2026-09-08T19:15:10Z","job":"coordinadora","issue":3,"branch":"claude/flywheel-implementation-plan-bp74x4","session_id":"session_01CUGW7DoLZCSQXCmi7P9QLB","title":"Plan de implementación Flywheel","pr":12,"state":"merged"}
+{"ts":"2026-09-08T20:45:35Z","job":0,"issue":4,"branch":"claude/job-0-inicio-t7k8xo","session_id":"session_01ShApYX1mA93HtfMyACv5Tn","title":"Job 0 inicio","pr":14,"state":"merged"}
+{"ts":"2026-09-08T21:24:12Z","job":1,"issue":6,"branch":"claude/job-1-stream-a","session_id":"session_01GXN9LLSqowC11naLPorJWe","title":"Issue #6 dead-impact","pr":18,"state":"merged"}
+{"ts":"2026-09-08T21:24:33Z","job":2,"issue":7,"branch":"claude/job-2-stream-b","session_id":"session_01R1hbA4hDeUucBeh5fhi5JK","title":"Issue #7 dead-impact","pr":20,"state":"merged"}
+{"ts":"2026-09-08T21:24:50Z","job":3,"issue":8,"branch":"claude/job-3-stream-c","session_id":"session_01UhTyRfHzgYLVCEq84R6iVa","title":"Issue #8 dead-impact","pr":19,"state":"merged"}
+{"ts":"2026-09-08T21:25:04Z","job":4,"issue":9,"branch":"claude/job-4-stream-d","session_id":"session_015CAM3eHXWdKboKb3KYC32J","title":"Issue #9 dead-impact","pr":21,"state":"merged"}
+{"ts":"2026-09-08T21:52:32Z","job":5,"issue":5,"branch":"claude/job-5-close-loot-bag-m69xs4","session_id":"session_01Q9bTaeyCYnz5DKCgHkNYP1","title":"Job 5: close-loot-bag integration","pr":23,"state":"open"}
