@@ -119,7 +119,8 @@ effective(settings, target, task) → cfg   // añade a cfg:
 
 ```js
 init() → state
-  // {phase:'IDLE', rect:null, actionPoint:null, verify:null, name:null, frame:null, error:null}
+  // {phase:'IDLE', rect:null, actionPoint:null, verify:null, frame:null}
+  //   `name` no vive en el state: se fija y se consume en el mismo step (regla 5), nunca cruza un evento.
   // phase: IDLE → PICK_TRIGGER → CAPTURING → PICK_ACTION → ASK_VERIFY → ASK_NAME → SAVING → DONE | CANCELLED
 step(state, event) → {state, effects}    // NO muta state (los tests lo congelan)
 // events:
@@ -127,16 +128,18 @@ step(state, event) → {state, effects}    // NO muta state (los tests lo congel
 //   {type:'DOWN'|'MOVE'|'UP', x, y}         PICK_TRIGGER: DOWN fija origen, MOVE arrastra,
 //                                           UP normaliza (arrastre hacia arriba/izquierda incluido)
 //   {type:'CAPTURED', frame:{width,height}} CAPTURING → PICK_ACTION
-//   {type:'TAP_POINT', x, y}                PICK_ACTION → ASK_VERIFY  (tapAt = {x,y})
-//   {type:'TAP_SELF'}                       PICK_ACTION → ASK_VERIFY  (tapAt = null)
+//   {type:'ACTION', point:{x,y}|null}       PICK_ACTION → ASK_VERIFY  (null = pulsar el propio disparador)
 //   {type:'VERIFY', gone:boolean}           ASK_VERIFY → ASK_NAME     (D3: true→'target-gone', false→'none')
 //   {type:'NAME', text, id}                 ASK_NAME → SAVING         (el `id` lo resuelve el adaptador
 //                                           con target-store.resolveId: la máquina no conoce el store)
+//   {type:'NAME_REJECTED', reason}          ASK_NAME → ASK_NAME con TOAST (id del repo, o device sin confirmar)
 //   {type:'SELFTEST', ok, similarity}       SAVING → DONE | PICK_TRIGGER con TOAST (reintento)
 //   {type:'CANCEL'}                         cualquier fase → CANCELLED
 // effects (los ejecuta overlay.js, nunca la máquina):
-//   {type:'HIDE_OVERLAY'} {type:'CAPTURE'} {type:'SHOW_OVERLAY'}
-//   {type:'ASK_VERIFY'} {type:'ASK_NAME'} {type:'SAVE', entry} {type:'SELFTEST', entry} {type:'TOAST', text}
+//   {type:'HIDE_OVERLAY'} {type:'CAPTURE'} {type:'SHOW_OVERLAY'}   // mostrar/ocultar son IDEMPOTENTES
+//   {type:'ASK_VERIFY'} {type:'ASK_NAME'} {type:'TOAST', text}
+//   {type:'SELFTEST', entry, rect}    // rect = el rectángulo EXACTO: la entry solo lleva la region con margen
+//   {type:'SAVE', entry, rect}        // solo tras un self-test en verde
 ```
 
 Reglas de la máquina, en orden de evaluación dentro de `step`:
@@ -150,24 +153,43 @@ Reglas de la máquina, en orden de evaluación dentro de `step`:
 3. Rectángulo válido → `CAPTURING` con efectos **en este orden**:
    `[{HIDE_OVERLAY}, {CAPTURE}]`. El orden es la salvaguarda «el recorte nunca
    incluye el overlay» y es lo que comprueba el test de `overlay.js`.
-4. `CAPTURED` guarda `frame` (de ahí sale `baseResolution` = `{frame.width, frame.height}`)
-   y recorta el rectángulo a los límites del frame.
-5. `NAME` construye la entrada y emite `[{SAVE, entry}, {SELFTEST, entry}]`:
+4. `CAPTURED` guarda `frame` (de ahí sale `baseResolution` = `{frame.width, frame.height}`),
+   recorta el rectángulo a los límites del frame y emite `[{SHOW_OVERLAY}]` —
+   `PICK_ACTION` necesita el picker visible para consumir el toque, y así cada
+   `HIDE_OVERLAY` tiene su `SHOW_OVERLAY`.
+5. `NAME` construye la entrada y emite `[{SELFTEST, entry, rect}]` — **nada se
+   persiste todavía**:
 
    ```js
    entry = { template: 'assets/templates/<id>@<W>x<H>.png',   // W×H = baseResolution
              region: clip(expand(rect, regionMarginPx), frame),  // rect + margen, recortado a pantalla
              threshold: settings.defaultThreshold,
              mode: 'detect',                                   // A1-D2: nace en detect, SIEMPRE
-             name: text, actionName: settings.defaultActionName,
+             name: text,
              tapAt: state.actionPoint,                         // null = el punto del match
              baseResolution: {width, height},
-             task: { verify: state.verify, stops: {} } }
+             task: { targetId: id, verify: state.verify } }
    ```
    La **plantilla** es el rectángulo exacto; la **region** es el rectángulo con
-   margen. No se confunden: la primera es lo que se busca, la segunda dónde.
-6. `SELFTEST {ok:false}` → vuelve a `PICK_TRIGGER` con `TOAST` conservando nada
-   del intento anterior; `{ok:true}` → `DONE`.
+   margen. No se confunden: la primera es lo que se busca, la segunda dónde —
+   por eso el efecto lleva las dos cosas (`entry` y `rect`).
+
+   Dos campos que **no** se persisten: `actionName`, porque ningún flujo de este
+   corte permite editarlo y `effective` ya le pone `settings.defaultActionName`
+   (sigue siendo un override válido si algún día se edita); y `stops: {}`, que
+   `effective` trata igual si falta. En cambio `task.targetId` **sí** va, porque
+   `effective` lanza si no coincide con el id del target
+   (`config-validate.js:190-194`) y sin él la task embebida no sería la misma
+   forma que un `src/tasks/<id>.js`.
+6. `SELFTEST {ok:true}` → emite `[{SAVE, entry, rect}]` y pasa a `DONE`.
+   `{ok:false}` → vuelve a `PICK_TRIGGER` con `TOAST`, y ahora la frase «no
+   conserva nada del intento» **es cierta**: no se ha escrito nada. Guardar
+   antes del self-test dejaba en disco una grabación que la puerta acababa de
+   rechazar, con un PNG y una entrada que «nada se borra sin confirmación»
+   convertía en basura permanente — y el reintento con el mismo nombre chocaba
+   consigo mismo. Si el self-test necesita el PNG en disco para `images.read`,
+   `SELFTEST` lo escribe en ruta temporal y `SAVE` lo mueve, la misma disciplina
+   de temporal + move que E2 exige para el JSON.
 
 ### `src/core/watcher.js` (puro, todo inyectado; sustituye al runner en modo overlay)
 
@@ -336,11 +358,10 @@ comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia r
 | --- | --- | --- | --- | --- |
 | B1 | `init` + regla 1: `START` abre `PICK_TRIGGER`; `CANCEL` en **cada** fase → `CANCELLED` con `SHOW_OVERLAY`; `DONE`/`CANCELLED` absorben eventos sin efectos | `src/core/recorder-machine.js`, `test/recorder-machine.test.js` | `node --test test/recorder-machine.test.js` | TF |
 | B2 | Reglas 2–3: `DOWN/MOVE/UP` normaliza el rectángulo en los 4 sentidos de arrastre; `w` o `h` < `minRectPx` → sigue en `PICK_TRIGGER` con `TOAST` y **sin** `CAPTURE`; rectángulo válido → efectos exactamente `[HIDE_OVERLAY, CAPTURE]` **en ese orden** | ídem | ídem | TF |
-| B3 | Regla 4: `CAPTURED` fija `baseResolution` desde el frame y recorta el rectángulo a sus límites | ídem | ídem | TF |
-| B4 | `TAP_POINT` → `tapAt {x,y}`; `TAP_SELF` → `tapAt null`; `VERIFY {gone:true|false}` → `'target-gone'|'none'` (D3) | ídem | ídem | TF |
-| B5 | Regla 5: `NAME` produce la `entry` completa del contrato — `template` con `@<W>x<H>`, `region` = rect + `regionMarginPx` recortada, `mode:'detect'`, `task.verify`, `threshold` — y efectos `[SAVE, SELFTEST]` | ídem | ídem | TF |
-| B6 | Regla 6: `SELFTEST {ok:false}` → `PICK_TRIGGER` + `TOAST`; `{ok:true}` → `DONE`. Pureza: `Object.freeze` recursivo del state en un guion completo | ídem | ídem | TF |
-| B7 | Suite verde; PR con `Closes #29` | — | `bash run-tests.sh` exit 0 | — |
+| B3 | Fases `CAPTURED` → `PICK_ACTION` → `ASK_VERIFY` → `ASK_NAME`: `CAPTURED` fija `baseResolution`, recorta el rect y emite `SHOW_OVERLAY`; `ACTION {point}` fija `tapAt` (y `null` lo deja nulo); `VERIFY {gone}` → `'target-gone'|'none'` (D3) | ídem | ídem | TF |
+| B4 | Regla 5: `NAME` produce la `entry` del contrato — `template` con `@<W>x<H>`, `region` = rect + `regionMarginPx` recortada, `mode:'detect'`, `task:{targetId, verify}`, `threshold` — y emite **solo** `[{SELFTEST, entry, rect}]`. `NAME_REJECTED` se queda en `ASK_NAME` con `TOAST` | ídem | ídem | TF |
+| B5 | Regla 6: `SELFTEST {ok:true}` → `[{SAVE, entry, rect}]` + `DONE`; `{ok:false}` → `PICK_TRIGGER` + `TOAST` y **cero** efectos `SAVE` en todo el guion del intento fallido. Pureza: `congelarProfundo` (fixture 0.5) sobre el state en un guion completo | ídem | ídem | TF |
+| B6 | Suite verde; PR con `Closes #29` | — | `bash run-tests.sh` exit 0 | — |
 
 ### Job 3 — Stream C: watcher + tap grabado
 
@@ -444,7 +465,7 @@ settings o desde task siga siendo un **error** es innegociable.
 | ■ para todo (`'user'`) + stops por automatización + `maxRuntimeMs` global | C3 (los tres stops globales), C4 (contadores por id), D2 (■ → `isCancelled`) |
 | Permiso de overlay denegado → toast + salida limpia, sin reintento | D1 |
 | Id del repo no se graba; id del device pide confirmar | A2 (`resolveId` con sus 3 `status`), D3/F1 en el flujo |
-| Self-test tras capturar, con reintento si falla | B6, y F1 lo recorre con la plantilla real recortada |
+| Self-test tras capturar, con reintento si falla | B5 (y que un fallo no escriba nada), y F1 lo recorre con la plantilla real recortada |
 | Rectángulo mínimo 24×24; región dentro de pantalla; el recorte nunca incluye el overlay | B2 (mínimo), B3/B5 (recorte a los límites), B2+D4+F1 (orden `HIDE_OVERLAY` → `CAPTURE`) |
 | `data/targets.json` completo vía temporal + renombrado; solo geometría y nombres | E2, E5 (conmutar no toca otros campos) |
 | Heredadas: stops siempre activos, memoria, sin red ni secretos, idempotencia por id | C3; E3 (recicla el recorte, jamás el frame); cero dependencias, F7 lo confirma; A1 (merge por id, nunca duplica) |
