@@ -1,0 +1,189 @@
+---
+name: add-tap-task
+kind: process
+version: 1
+created: 2026-09-09
+persistence: git-nativo — `src/config/targets.js`, `assets/templates/<id>@<WxH>.png`, `src/tasks/<id>.js`, `main.js` (acceso y convenciones en `.claude/flywheel/DATA.md`)
+metric: "`bash run-tests.sh` sale 0 y `node -e \"...\"` confirma que el target nuevo está en `targets.js` y su task registrada en `main.js`"
+---
+
+# Process: add-tap-task — añadir una automatización de tap
+
+## Purpose
+
+Convierte una idea de automatización («cuando salga X, púlsalo») en los cuatro
+artefactos que el runtime del repo necesita, sin volver a recorrer el ciclo
+flywheel completo. Implementa la regla «Añadir automatización» de `CLAUDE.md`
+§Convenciones: es la operación que en una app tradicional sería un formulario
+de alta de target contra la base de datos, y que aquí ejecuta Claude contra el
+store git-nativo de `DATA.md`.
+
+El núcleo (`src/core/`, `src/runner.js`, `src/autojs/`) ya sabe automatizar
+cualquier target: este proceso **solo da de alta datos y su registro**, nunca
+toca lógica. Si una idea exige tocar el núcleo, no es un `add-tap-task`: es un
+`/flywheel-spec` nuevo.
+
+## Inputs
+
+| Input | Tipo | Req. | Ejemplo |
+| --- | --- | --- | --- |
+| `idea` | texto libre: qué elemento se pulsa y cuándo | sí | `"cerrar el diálogo de recompensa diaria"` |
+| `id=<target-id>` | kebab-case `[a-z0-9-]{3,32}` | no (se deriva de `idea`) | `id=close-daily-reward` |
+| `region=<x,y,w,h>` | 4 enteros en `baseResolution` | no (se estima; queda PLACEHOLDER) | `region=648,1320,432,480` |
+| `verify=<target-gone\|none>` | regla de verificación | no (default `target-gone`) | `verify=none` |
+
+Invocación: `/flywheel-run add-tap-task "<idea>" [id=...] [region=...] [verify=...]`.
+
+## Rules (fixed contract)
+
+1. **Resolver el `target-id`.** Si viene `id=`, se usa tal cual; si no, se
+   deriva de la idea en kebab-case, en inglés, con la forma `<verbo>-<objeto>`
+   (`close-loot-bag`, `dismiss-ad-banner`), 3–32 caracteres `[a-z0-9-]`. Un id
+   que no case con `^[a-z0-9]([a-z0-9-]*[a-z0-9])?$` aborta el run.
+2. **Comprobar idempotencia y línea base.** Leer `src/config/targets.js`: si el
+   id ya existe, el run **actualiza esa entrada, jamás añade una segunda** (la
+   clave de idempotencia de `DATA.md` es el target-id) y lo declara en la
+   salida (`mode: "update"`); si no, `mode: "create"`. Ejecutar
+   `bash run-tests.sh` **antes de tocar nada**: si la suite ya está roja, el
+   run se detiene — no se añade un target sobre una base en rojo.
+3. **Artefacto 1 — entrada en `src/config/targets.js`.** Un objeto bajo la
+   clave `<target-id>` con exactamente estos campos, en este orden:
+   `template: 'assets/templates/<id>@<W>x<H>.png'` (con la `baseResolution` de
+   `settings.js` mientras no haya captura real), `region: [x, y, w, h]`,
+   `threshold: 0.85`, `fallback: { x, y, enabled: false }`. `cooldownMs` y
+   `fallbackAfterMisses` **solo** se escriben si la idea pide un valor distinto
+   del default de `settings.js`. Toda coordenada sin medir en el dispositivo se
+   marca con un comentario `// PLACEHOLDER — sin calibrar en dispositivo`, y el
+   punto de `fallback` se sitúa en el centro de la `region`.
+4. **Artefacto 2 — plantilla PNG.** El run **no fabrica el PNG**: recortarlo
+   exige el dispositivo. Declara su ruta en el target (regla 3) y deja el
+   recorte como entrega pendiente del owner (regla 8), con la receta de
+   `assets/templates/README.md`. Nunca se crea un PNG vacío, generado o
+   reescalado para «rellenar el hueco»: `screen.js` lanza `plantilla ausente:
+   <ruta>` y `main.js` lo captura por tarea, así que la automatización sin
+   calibrar degrada a un aviso y no tumba a las demás.
+5. **Artefacto 3 — `src/tasks/<target-id>.js`.** Módulo declarativo, sin
+   lógica: `'use strict';` + comentario de una o dos líneas explicando qué
+   automatiza + `module.exports = { targetId: '<id>', verify: '<regla>',
+   stops: {} }`. `targetId` debe coincidir con la clave de la regla 3
+   (invariante que comprueba `effective()`). `verify` es `'target-gone'` salvo
+   que la idea diga que el elemento sigue en pantalla tras el tap, en cuyo caso
+   `'none'`. `stops: {}` explícito.
+6. **Artefacto 4 — registro en `main.js`.** Añadir `require('./src/tasks/<id>')`
+   al array `TAREAS`, al final (el orden del array es el de ejecución). No se
+   toca ninguna otra línea de `main.js`.
+7. **Suite verde.** Ejecutar `bash run-tests.sh` y exigir exit 0. `config.test.js`
+   valida el alta contra la config real: fallback deshabilitado,
+   `fallbackAfterMisses` efectivo menor que `maxConsecutiveMisses`, `region`
+   dentro de `baseResolution`, nombre de plantilla `@<W>x<H>.png`. Si la suite
+   se pone roja, se **corrigen los artefactos**; si no se puede, se revierten y
+   el run acaba en fallo. Jamás se relaja ni se salta un test para que pase un
+   alta (Guardrails).
+8. **Registrar lo pendiente de dispositivo.** Añadir el target a la sección
+   «Pendiente de calibrar en dispositivo» de `docs/BACKLOG.md` con su id y lo
+   que falta (PNG real, `region`, `fallback`, `threshold`). Es lo que hace
+   visible que la automatización existe en código pero todavía no funciona.
+9. **Commitear.** Un commit atómico con los cuatro artefactos y la entrada del
+   backlog (`feat(target): alta de <id> …`), y el read-back de la regla
+   siguiente. Un write solo ha aterrizado cuando está commiteado (`DATA.md`).
+
+## Output schema
+
+```
+{
+  targetId:    string,               // kebab-case, clave en targets.js
+  mode:        'create' | 'update',  // regla 2
+  idea:        string,               // el input tal cual
+  template:    string,               // ruta declarada
+  region:      [number, number, number, number],
+  threshold:   number,               // 0 < t <= 1
+  fallback:    { x: number, y: number, enabled: false },
+  verify:      'target-gone' | 'none',
+  files:       string[],             // rutas tocadas, incluido main.js
+  placeholders: string[],            // campos sin calibrar ('region','fallback','threshold','template')
+  testsExitCode: number,             // 0 exigido
+  commit:      string                // sha del commit del alta
+}
+```
+
+`fallback.enabled` es `false` por contrato: no es un campo que el run decida.
+
+## Persistence
+
+Store git-nativo (`DATA.md` §Store/§Access). Mapeo:
+
+| Campo | Aterriza en |
+| --- | --- |
+| `targetId`, `template`, `region`, `threshold`, `fallback` | `src/config/targets.js` |
+| `targetId`, `verify`, `stops` | `src/tasks/<targetId>.js` |
+| registro de ejecución | `main.js` (`TAREAS`) |
+| `placeholders` | `docs/BACKLOG.md` §Pendiente de calibrar en dispositivo |
+| telemetría del run | `.claude/flywheel/runs/add-tap-task/<fecha>.jsonl` |
+
+Clave de idempotencia: **`targetId`**. Re-ejecutar sobre el mismo id actualiza
+su entrada y no duplica ni la entrada, ni el fichero de task, ni la línea de
+`TAREAS`.
+
+Prueba de que el write aterrizó (las tres, en la salida del run):
+
+```bash
+node -e "const t=require('./src/config/targets.js');const k='<id>';if(!t[k])throw new Error('ausente');console.log(JSON.stringify(t[k]))"
+node -e "const s=require('fs').readFileSync('main.js','utf8');if(s.indexOf(\"src/tasks/<id>\")<0)throw new Error('no registrada en TAREAS');console.log('TAREAS ok')"
+git show --stat --oneline HEAD
+```
+
+## Judgment latitude
+
+Donde el run razona, siempre dentro de las Rules:
+
+- **Nombrar el target-id** desde una idea en lenguaje natural (regla 1).
+- **Estimar la `region` placeholder** por el cuadrante de pantalla que la idea
+  sugiere, para que el owner tenga algo que corregir en vez de un `[0,0,0,0]`.
+  Sigue siendo un PLACEHOLDER y se etiqueta como tal.
+- **Elegir `verify`** leyendo si el elemento desaparece al pulsarlo.
+- **Proponer un `cooldownMs` propio** cuando la idea describe una animación
+  larga tras el tap.
+- **Redactar los comentarios** de los dos ficheros nuevos: por qué existe esa
+  automatización, no qué hace la línea.
+
+Nunca: habilitar el fallback, subir o bajar el `threshold` sin dato medido,
+inventar coordenadas presentándolas como calibradas.
+
+## Guardrails
+
+- **Nunca tocar `src/core/`, `src/runner.js` ni `src/autojs/`.** Un alta que
+  los necesite no es este proceso: es un `/flywheel-spec` nuevo.
+- **Nunca relajar, saltar ni marcar como pendiente un test** para que pase un
+  alta (regla 7).
+- **`fallback.enabled: false` siempre**, sin excepción por input. Habilitarlo
+  es una decisión del owner con el dispositivo delante.
+- **Sintaxis Rhino** en `src/` y `main.js`: nada de `?.`, `??`, spread/rest,
+  `async`/`await`, `class`, `import`/`export`. Lo vigila `test/rhino-compat.test.js`.
+- **Prohibido borrar** plantillas PNG o entradas existentes de `targets.js` sin
+  confirmación humana explícita (`DATA.md` §Conventions). Un `mode: "update"`
+  solo modifica campos de su propia entrada.
+- **`region` dentro de `baseResolution`** y `0 < threshold <= 1`: si el input
+  pide otra cosa, el run aborta antes de escribir.
+- **Fallo parcial**: si la suite se pone roja y no se puede corregir, revertir
+  los cuatro artefactos (`git checkout --` sobre ficheros modificados, borrado
+  de los nuevos), dejar el JSONL con el fallo y reportar; nunca commitear un
+  alta a medias.
+- Sin secretos ni red: el repo no tiene dependencias externas y este proceso no
+  introduce ninguna.
+
+## Progress reporting
+
+Una task de host por Rule, en orden, actualizada en cada transición
+(`pending → in_progress → completed`, `blocked` en gate o fallo). Una línea
+JSON por transición en `.claude/flywheel/runs/add-tap-task/<fecha>.jsonl` con
+`{ts, rule, state, note, cost:{bytes_out, tool_calls, elapsed_s}}` — `ts` en
+ISO 8601 UTC, nunca tokens ni secretos. El informe HTML
+`.claude/flywheel/runs/add-tap-task/<fecha>.html` se renderiza desde ese JSONL
+solo en gates y en el informe final. El chat queda para gates, bloqueos y el
+informe final. Fail-open: si el sistema de tasks o la publicación del artifact
+no están disponibles, el run sigue y lo dice en el informe final.
+
+## Improvement log
+
+<!-- Append-only. /flywheel-run añade una entrada fechada cuando un run revela
+     un refinamiento durable. Vacío al crearse. -->
