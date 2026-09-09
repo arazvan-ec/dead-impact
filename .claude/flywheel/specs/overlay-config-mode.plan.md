@@ -292,10 +292,9 @@ comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia r
 | A1 | `merge` / `sourceOf`: unión de ids; un registro device `{mode}` sobre un id del repo conserva `template`, `region`, `threshold` y `fallback`; un id solo-device entra entero; ninguna capa se muta | `src/core/target-store.js`, `test/target-store.test.js` | `node --test test/target-store.test.js` | TF |
 | A2 | `slugify` (acentos, mayúsculas, espacios, símbolos, guiones al borde) + `uniqueId` (`base`, `base-2`, `base-3`) + `resolveId` con sus tres `status` | ídem | ídem | TF |
 | A3 | `toggleMode`: las 6 transiciones de §Store; apagar el detector apaga la acción; encender la acción enciende el detector | ídem | ídem | TF |
-| A4 | `parse` / `serialize`: round-trip; JSON inválido → `{ok:false}` sin lanzar; texto que no es objeto → `{ok:false}`; `serialize` termina en `\n` | ídem | ídem | TF |
-| A5 | `validate`: `mode` inválido, `name`/`actionName` vacíos, `tapAt` fuera de la `baseResolution` del target, `baseResolution` ≤ 0 → un error con su mensaje; **`fallback` ausente → válido**; `region` se valida contra la `baseResolution` del target (caso: región legítima en 1080x2340 que hoy fallaría) | `src/core/config-validate.js`, `test/config-validate.test.js` | `node --test test/config-validate.test.js` | TF |
-| A6 | `effective`: `mode` ausente → `'act'`; `actionName` hereda de settings; `fallback` ausente → `cfg.fallback.enabled === false` (booleano); la salvaguarda «`enabled` solo desde el target» sigue lanzando desde settings y desde task | ídem | ídem | TF |
-| A7 | Suite verde; PR con `Closes #28` | — | `bash run-tests.sh` exit 0 | — |
+| A4 | `validate`: `mode` inválido, `name`/`actionName` vacíos, `tapAt` fuera de la `baseResolution` del target, `baseResolution` ≤ 0 → un error con su mensaje; **`fallback` ausente → válido**; `region` se valida contra la `baseResolution` del target (caso: región legítima en 1080x2340 que hoy fallaría) | `src/core/config-validate.js`, `test/config-validate.test.js` | `node --test test/config-validate.test.js` | TF |
+| A5 | `effective`: `mode` ausente → `'act'`; `actionName` hereda de settings; `fallback` ausente → `cfg.fallback.enabled === false` (booleano); la salvaguarda «`enabled` solo desde el target» sigue lanzando desde settings y desde task | ídem | ídem | TF |
+| A6 | Suite verde; PR con `Closes #28` | — | `bash run-tests.sh` exit 0 | — |
 
 ### Job 2 — Stream B: `recorder-machine.js` (grabación pura)
 
@@ -340,12 +339,12 @@ es del Job 6.
 
 | # | Tarea | Ficheros | Check local | TF |
 | --- | --- | --- | --- | --- |
-| E1 | `store-fs.loadDevice`: fichero ausente → `{}`; JSON inválido → `{}` + log, **sin lanzar**; válido → los targets | `src/autojs/store-fs.js`, `test/autojs-store-fs.test.js` | `node --test test/autojs-store-fs.test.js` | TF |
-| E2 | `store-fs.saveDevice`: escribe **completo** a un temporal y luego `files.move`; el destino nunca queda a medias; una entrada nueva no borra las anteriores | ídem | ídem | TF |
+| E1 | `store-fs.loadDevice`: fichero ausente → `{}`; JSON inválido **o texto que no es objeto** → `{}` + log, **sin lanzar**; válido → los targets | `src/autojs/store-fs.js`, `test/autojs-store-fs.test.js` | `node --test test/autojs-store-fs.test.js` | TF |
+| E2 | `store-fs.saveDevice`: escribe **completo** a un temporal y luego `files.move`; el destino nunca queda a medias; una entrada nueva no borra las anteriores; formato `JSON.stringify(…, null, 2)` terminado en `\n`, y round-trip `saveDevice` → `loadDevice` | ídem | ídem | TF |
 | E3 | `store-fs.saveTemplate`: `images.clip` con el rectángulo exacto → `images.save(ruta, 'png', 100)` → `recycle` **del recorte y solo del recorte** (el frame jamás) | ídem | ídem | TF |
-| E4 | `panel.show`: dos filas por automatización con su nombre y su conmutador; conmutar la fila llama `onModeChange(id, modo)` con lo que dice `toggleMode`; el panel no persiste nada | `src/autojs/panel.js`, `test/autojs-panel.test.js` | `node --test test/autojs-panel.test.js` | TF |
-| E5 | **Métrica**: conmutar una fila y comprobar que `files.write` deja el `mode` nuevo **sin tocar los demás campos** de esa entrada ni las otras entradas | ídem (+ `store-fs`) | ídem | TF |
-| E6 | `prompts`: `confirm` → `dialogs.confirm`; `ask` → `dialogs.rawInput`; cancelar devuelve `null` y no una cadena vacía | `src/autojs/prompts.js`, `test/autojs-prompts.test.js` | `node --test test/autojs-prompts.test.js` | TF |
+| E4 | `panel.show`: dos filas por automatización con su nombre y su conmutador; conmutar emite `onModeChange(id, fila)` con la fila **cruda** (`'detector'`/`'action'`); el panel no calcula el modo nuevo ni persiste | `src/autojs/panel.js`, `test/autojs-panel.test.js` | `node --test test/autojs-panel.test.js` | TF |
+| E5 | **Métrica**: aplicar `toggleMode` (doble) sobre el `onModeChange` de E4 y comprobar que `files.write` deja el `mode` nuevo **sin tocar los demás campos** de esa entrada ni las otras entradas | ídem (+ `store-fs`) | ídem | TF |
+| E6 | `prompts` como objeto plano, sin factory: `confirm` → `dialogs.confirm`; `ask` → `dialogs.rawInput`; cancelar devuelve `null` y no una cadena vacía | `src/autojs/prompts.js`, `test/autojs-prompts.test.js` | `node --test test/autojs-prompts.test.js` | TF |
 | E7 | Suite verde; PR con `Closes #32` | — | `bash run-tests.sh` exit 0 | — |
 
 ### Job 6 — integración (1 sesión; requiere los PRs de Jobs 1–5 mergeados)
