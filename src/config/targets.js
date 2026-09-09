@@ -26,4 +26,19 @@ module.exports = {
     // habilita hasta calibrarlo en el dispositivo.
     fallback: { x: 864, y: 1560, enabled: false },
   },
+
+  'dismiss-ad-banner': {
+    template: 'assets/templates/dismiss-ad-banner@1080x2400.png',
+
+    // PLACEHOLDER — sin calibrar en dispositivo. Acota el cuadrante superior
+    // derecho, donde los banners de anuncio colocan su aspa de cierre; hay que
+    // reajustarlo con una captura real del banner.
+    region: [702, 96, 378, 384],
+
+    threshold: 0.85,
+
+    // PLACEHOLDER — centro de la region, no un punto medido. `enabled: false`
+    // hasta calibrar: un tap a ciegas sobre un anuncio abre el anuncio.
+    fallback: { x: 891, y: 288, enabled: false },
+  },
 };
