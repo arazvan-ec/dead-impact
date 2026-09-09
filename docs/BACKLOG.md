@@ -15,12 +15,18 @@ por `/flywheel-run` (§Ideas futuras). El `**Status:**` del spec de cada idea (e
   Job 7 (#11); el contrato pilar 2 `add-tap-task` (Job 6, #10) ya existe en
   `.claude/flywheel/processes/add-tap-task.md`.
 
-## Siguiente
-
 ### overlay-config-mode — configurar automatizaciones desde el propio juego
 
-- Spec: `.claude/flywheel/specs/overlay-config-mode.md` (firmado; issue #13) —
-  siguiente según su línea `**Status:**`.
+- Spec: `.claude/flywheel/specs/overlay-config-mode.md` (firmado con A1 y A2;
+  issue #13) — siguiente según su línea `**Status:**`.
+- Plan: `.claude/flywheel/specs/overlay-config-mode.plan.md` — aprobado al
+  mergear #35; jobs, issues y prompts de sesión en el epic #13. El siguiente es
+  el Job 0 (#27), que sale en dos PRs.
+
+## Siguiente
+
+Vacío: las dos ideas con spec están en curso. Las que aún no lo tienen viven en
+§Ideas futuras con su ruta.
 
 ## Pendiente de calibrar en dispositivo
 

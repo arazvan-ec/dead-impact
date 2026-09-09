@@ -1,6 +1,6 @@
 # Spec: overlay-config-mode — configurar automatizaciones desde el propio juego
 
-**Slug:** overlay-config-mode · **Created:** 2026-09-08 · **Status:** plan propuesto 2026-09-09 en `overlay-config-mode.plan.md` (firmado 2026-09-08 por el owner con D1–D4 y A1, enmendado 2026-09-09 con A2; el gate «Job 5 en `main`» se cumplió al mergear #23) — siguiente: **aprobar el plan** mergeando su PR; el Job 0 es quien pasa este `Status:` a `in work` · **Backlog:** docs/BACKLOG.md
+**Slug:** overlay-config-mode · **Created:** 2026-09-08 · **Status:** **in work** — plan aprobado y mergeado 2026-09-09 (#35), firmado 2026-09-08 con D1–D4 y A1 y enmendado 2026-09-09 con A2 — siguiente: **Job 0** (#27), que sale en dos PRs: **0-a** desbloquea los Jobs 1–3 y **0-b** los Jobs 4–5 · **Backlog:** docs/BACKLOG.md
 
 Hoy añadir una automatización exige un ordenador: recortar el PNG, escribir el
 target y la task. Este spec añade un **modo de configuración in-game**: una

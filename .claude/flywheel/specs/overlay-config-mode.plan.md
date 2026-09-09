@@ -1,8 +1,10 @@
 # Plan: overlay-config-mode — implementación en streams paralelos
 
-Spec: `overlay-config-mode.md` (signed 2026-09-08, D1–D4 + A1; issue #13).
-**Aprobar el plan = mergear su PR**; el Job 0 lo registra en el `Status:` del
-spec, única fuente del estado vivo. Sin aprobación no se escribe código.
+Spec: `overlay-config-mode.md` (firmado 2026-09-08 con D1–D4 y A1, enmendado
+2026-09-09 con A2; issue #13).
+**Aprobar el plan = mergear su PR.** Hecho el 2026-09-09 en #35, que dejó el
+`Status:` del spec —única fuente del estado vivo— en `in work`: el estado cambia
+con el hecho que lo provoca, no en una tarea posterior.
 
 Punto de partida comprobado (2026-09-09, `main` en `95a06cf`): suite en verde
 con **166 tests** vía `bash run-tests.sh` (Node v22.22.2, cero dependencias);
@@ -35,7 +37,7 @@ Job 0 cimientos ──►  Job 4 · Stream D  overlay + picker (floaty)         
 líneas. Los mocks de `floaty`/`files`/`dialogs` (0.4) solo los consumen los dos
 streams de adaptadores.
 
-- **PR 0-a** = 0.1 + 0.3 + 0.5 (spec, settings, `data/`, fixtures). Minutos.
+- **PR 0-a** = 0.3 + 0.5 (settings, `data/`, fixtures). Minutos.
   Desbloquea los Jobs 1, 2 y 3.
 - **PR 0-b** = 0.2 + 0.4a + 0.4b (DATA.md y los mocks). Desbloquea los Jobs 4 y 5.
 
@@ -445,13 +447,12 @@ le da §Issues. No es una tarea: no tiene fichero propio ni commit que hacer.
 
 | # | Tarea | Ficheros | Check local | TF |
 | --- | --- | --- | --- | --- |
-| 0.1 | Spec `Status:` → `in work — plan aprobado <fecha>; siguiente: Jobs 1–5` | `overlay-config-mode.md` | `grep -q 'plan aprobado' .claude/flywheel/specs/overlay-config-mode.md` | — |
 | 0.2 | DATA.md: **mover** ahí el bloque de campos de §Store (DATA.md es el canónico y lo dice en su cabecera; §Store queda como puntero + sus tres reglas nuevas) + regla de sync móvil → repo + promoción opcional con `add-tap-task` | `.claude/flywheel/DATA.md` | `for k in tapAt baseResolution mode sync; do grep -q "$k" .claude/flywheel/DATA.md || exit 1; done` | — |
 | 0.3 | `data/targets.json` = `{}` trackeado + settings nuevos: `statusRefreshMs: 1000`, `regionMarginPx: 24`, `idleIntervalMs: 1000`, `minRectPx: 24`, `defaultThreshold: 0.85`, `defaultActionName: 'Pulsar automáticamente'`, `deviceStorePath: 'data/targets.json'` (sin `templatesDir`: la ruta la construye la regla 5 y la convención vive en `assets/templates/README.md` — un ajuste que nadie lee nace ya divergido) | `data/targets.json`, `src/config/settings.js` | `node -e 'JSON.parse(require("fs").readFileSync("data/targets.json","utf8"))'`; `bash run-tests.sh` exit 0 | — |
 | 0.4a | Mocks I: `files.{read,write,exists,cwd,move,remove}` (FS en memoria), `dialogs.{confirm,rawInput}`, `ui.run` y `threads.start` inline, `images.save` | `test/mocks/autojs-globals.js`, `test/mocks.test.js` | `node --test test/mocks.test.js`: write → exists → read → move → read devuelve lo escrito | TF |
 | 0.4b | Mocks II: `floaty.{window,rawWindow}` con `setSize/setTouchable/setPosition/exitOnClose/close`, disparo de handlers, y el permiso de overlay (denegable) | ídem | ídem: disparar un handler de `rawWindow` y comprobar que llegó | TF |
 | 0.5 | Fixtures compartidas: `entradaGrabada(over)`, `settingsFalsos(over)` y `congelarProfundo` — hoy este último vive **dentro** de `test/task-machine.test.js:467` sin exportar, y la entrada de 8 campos la escribirían a mano cuatro sesiones en paralelo | `test/fixtures.js` (no casa con el glob `*.test.js`, igual que `mocks/`) | `node -e 'require("./test/fixtures")'`; `bash run-tests.sh` exit 0 | — |
-| 0.6 | **PR 0-a** (0.1 + 0.3 + 0.5) en cuanto estén: desbloquea Jobs 1–3, y se comenta en el epic. **PR 0-b** (0.2 + 0.4a + 0.4b) con `Closes #27`: desbloquea Jobs 4 y 5 | — | los dos PRs mergeados | — |
+| 0.6 | **PR 0-a** (0.3 + 0.5) en cuanto estén: desbloquea Jobs 1–3, y se comenta en el epic. **PR 0-b** (0.2 + 0.4a + 0.4b) con `Closes #27`: desbloquea Jobs 4 y 5 | — | los dos PRs mergeados | — |
 
 `ui.run` y `threads.start` ejecutan **inline** en los mocks a propósito: el test
 comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia real
