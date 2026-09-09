@@ -90,7 +90,15 @@ averiguando cómo está el repo. Cada prompt lleva, en este orden:
    otro sitio y la que no puede derivar, porque habla de consecuencias y no del
    contenido de la regla. Se nombra la trampa por su tema, no reimprimiendo la
    regla ni su número.
-6. **Qué hacer si un contrato no encaja** — no cambiarlo: anotarlo en el PR.
+6. **Qué hacer si un contrato no encaja** — no cambiarlo: anotarlo en el PR. Pero
+   eso cubre el contrato que *roza*, no el encargo que **no se puede entregar**
+   (un check que ninguna implementación satisface, dos valores exigidos a la vez):
+   ahí la sesión se para, lo dice en su issue y **esa parada cierra su ciclo**, no
+   lo deja esperando. Las dos salidas fáciles son justo las prohibidas: ablandar
+   el test que estorba, o declarar PASS sobre un gate rojo — un gate pre-aprobado
+   lo está solo si ya está verde, la pre-aprobación nunca pone en verde uno rojo.
+   Hacia fuera pesa el doble: la coordinadora separa BLOCKED de WORKING por lo que
+   la sesión diga, así que la que calla y sigue intentándolo se lee como lenta.
 7. **Cierre** — commit atómico por tarea con su check en verde y push tras cada
    uno, `bash run-tests.sh` verde antes de cada push, `/flywheel-verify`, PR con
    `Closes #N` y resumen final.
