@@ -1,5 +1,46 @@
 # flywheel learnings
 
+## pattern: un contrato copiado en un plan son N+1 copias, así que deduplicar es un gate de aprobación
+
+<!-- fw: type=pattern; date=2026-09-09; files=.claude/flywheel/specs/overlay-config-mode.plan.md,CLAUDE.md; spec=overlay-config-mode; pr=26; branch=claude/simplify-pr-review-workflow-he9vpq; evidence=/simplify (4 agentes) sobre el diff de #26: 6 contratos copiados de fuentes que ya los poseen, 3 escrituras de estado vivo y 1 cifra derivada falsa, en un plan que se reparte en 8 prompts de job -->
+
+`CLAUDE.md` fijaba «no duplicar contratos» mirando el salto issue→plan. El salto
+caro es el otro: **plan→sus fuentes**. Un contrato copiado en el plan lo heredan
+los N prompts de job que citan esa sección, así que son N+1 copias antes de que
+corra un test — y las sesiones tienen prohibido arreglarlo («un contrato que no
+encaja no se cambia, se anota en el PR»), de modo que el defecto llega entero al
+job de integración habiendo pasado por N suites en verde.
+
+La consecuencia de flujo: el PR de un plan pasa `/simplify` **antes** de
+mergearse, porque aprobar es mergear y ese es el último punto barato. Y el
+reparto es distinto al de código: lo que sale de reuse/simplificación se aplica
+(quitar una copia no cambia ninguna decisión), lo que sale de altitud —el
+reparto en jobs, las dependencias, dónde vive una salvaguarda— se lleva a la
+review, porque aprobar el plan es firmarlo y esa firma es del owner.
+
+Señal barata de que un plan está copiando: cita una fuente **y** la reimprime a
+continuación («La de close-loot-bag, sin cambios: ES5 + …»). La cita sola era
+suficiente; lo que sigue es la copia.
+
+## gotcha: dos copias de una regla no se detectan releyendo el plan, sino comparándolas entre sí
+
+<!-- fw: type=gotcha; date=2026-09-09; files=.claude/flywheel/specs/overlay-config-mode.plan.md; spec=overlay-config-mode; pr=26; branch=claude/simplify-pr-review-workflow-he9vpq; evidence=§Store daba cfg.fallback.enabled = (target.fallback.enabled === true) y §config-validate (target.fallback && target.fallback.enabled) === true para la misma regla; y «los 451 tests de runner.test.js» son 20 tests en 451 líneas (node --test → # tests 20; wc -l → 451), contra los 166 de la suite que el propio plan cita -->
+
+El plan de overlay-config-mode enunciaba la regla «`fallback` ausente =
+deshabilitado» en dos secciones, y las dos copias ya habían divergido: una
+expresión lanzaba justo en el caso que la regla existe para permitir (un target
+sin `fallback`), y la otra tenía la guarda. Ninguna de las dos se lee mal por
+separado; el defecto solo existe en la comparación. Lo mismo con `region`
+validada contra la `baseResolution` «del propio target» en un sitio y «efectiva»
+en otro: dos comportamientos, y el job que las lea elige.
+
+Corolario para las cifras: «los 451 tests de `test/runner.test.js`» eran sus
+líneas (son 20 tests), y contradecían los 166 de la suite que el mismo plan cita
+370 líneas antes. Toda cifra derivada del repo que se escribe en un plan es una
+copia con fecha de caducidad, y ésta además sostenía un argumento («`runner.js`
+no se toca porque tiene 451 tests detrás»). Se comprueban ejecutando el comando,
+no releyendo, y si no sostienen nada se quitan.
+
 ## gotcha: uniformar un merge por capas puede tirar una salvaguarda que sostenía la asimetría
 
 <!-- fw: type=gotcha; date=2026-09-08; files=src/core/config-validate.js,test/config-validate.test.js; spec=close-loot-bag; pr=23; branch=claude/job-5-close-loot-bag-m69xs4; evidence=hallazgo High de reviewer-correctness sobre el commit eeede3d; el test nuevo comprobado rojo sin el arreglo (fail 1) y verde con él -->
