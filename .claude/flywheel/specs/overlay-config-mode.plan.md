@@ -75,7 +75,8 @@ src/config/targets.js = { "<id>": <registro> }     # capa repo (git)
 effective[id] = Object.assign({}, repo[id], device[id])   # para TODO id de la unión
 ```
 
-Campos que este spec añade al registro (schema canónico: `DATA.md`, tarea 0.2):
+Campos que este spec añade al registro (este bloque es la fuente; la tarea 0.2
+los copia a `DATA.md`, que queda canónico del schema persistido):
 
 ```js
 { // …los de close-loot-bag: template, region, threshold, fallback? …
@@ -109,9 +110,10 @@ Reglas que este plan fija sobre el schema, y que hoy no se cumplen:
 
   Lo comprueba `validate` con el registro repo como tercer argumento (abajo), y
   le da por fin un consumidor a `sourceOf`.
-- **`region` se valida contra la `baseResolution` del propio target**, no contra
-  la de `settings`. Con D4 cada automatización trae la suya; validar todas contra
-  1080x2400 rechazaría una grabación legítima en un móvil de otra altura.
+- **`region` se valida contra la `baseResolution` efectiva del target**
+  (`baseResolutionDe(settings, target)`, abajo), no contra la de `settings` a
+  secas. Con D4 cada automatización trae la suya; validar todas contra 1080x2400
+  rechazaría una grabación legítima en un móvil de otra altura.
 - **`threshold`** sigue siendo obligatorio por target; el grabador escribe
   `settings.defaultThreshold`.
 
