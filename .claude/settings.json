@@ -1,7 +1,9 @@
 {
   "permissions": {
     "allow": [
-      "Bash(bash run-tests.sh:*)"
+      "Bash(bash run-tests.sh:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)"
     ]
   },
   "hooks": {
