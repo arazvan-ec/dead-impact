@@ -362,11 +362,11 @@ test('regla 5 fallback: un caso por reason', () => {
       reason: 'diff',
     },
     {
-      nombre: 'baseline alto y diff por debajo del listón → no-diff',
+      nombre: 'baseline alto y diff por debajo del listón → below-noise',
       noise: [0.1, 0.2, 0.3],
       diff: 0.5,
       ok: false,
-      reason: 'no-diff',
+      reason: 'below-noise',
     },
     {
       nombre: 'sin diff observado → no-diff',
@@ -405,10 +405,10 @@ test('regla 5 fallback: la desigualdad es estricta — igualar el listón no val
   // baseline = 0.1 → listón = 0.3
   const noise = [0.05, 0.1, 0.02];
   const casos = [
-    { diff: 0, ok: false, reason: 'no-diff' },
-    { diff: 0.1, ok: false, reason: 'no-diff' },
-    { diff: 0.2999, ok: false, reason: 'no-diff' },
-    { diff: 0.3, ok: false, reason: 'no-diff' },
+    { diff: 0, ok: false, reason: 'below-noise' },
+    { diff: 0.1, ok: false, reason: 'below-noise' },
+    { diff: 0.2999, ok: false, reason: 'below-noise' },
+    { diff: 0.3, ok: false, reason: 'below-noise' },
     { diff: 0.3001, ok: true, reason: 'diff' },
     { diff: 1, ok: true, reason: 'diff' },
   ];
@@ -425,9 +425,9 @@ test('regla 5 fallback: la desigualdad es estricta — igualar el listón no val
 test('regla 5 fallback: el baseline es el MAXIMO del ruido, no la media ni el ultimo', () => {
   const c = cfg({ fallback: CON_FALLBACK, fallbackVerify: { noiseFactor: 3, minSamples: 3, window: 8 } });
   // media 0.107 (listón 0.32) y ultimo 0.01 (listón 0.03) darian ok con diff
-  // 0.5; el maximo 0.3 pone el listón en 0.9 y lo deja en no-diff.
+  // 0.5; el maximo 0.3 pone el listón en 0.9 y lo deja en below-noise.
   const r = machine.step(verifyFallback(c, { noise: [0.3, 0.01, 0.01] }), frame(null, 0.5), 0);
-  assert.deepEqual(r.state.lastVerify, { ok: false, reason: 'no-diff' });
+  assert.deepEqual(r.state.lastVerify, { ok: false, reason: 'below-noise' });
 });
 
 test('regla 5 fallback: minSamples se cumple justo en el limite', () => {
@@ -540,4 +540,18 @@ test('B5: guion [miss, miss, hit, gone] → exactamente 1 TAP y el bucle vuelve 
   assert.deepEqual(s.lastVerify, { ok: true, reason: 'gone' });
   assert.deepEqual(s.noise, [0.01, 0.02], 'ni el frame del tap ni el del verify alimentan noise');
   assert.equal(s.stop, null);
+});
+
+test('regla 5 fallback: no-diff (sin medida) y below-noise (medida corta) son distintos', () => {
+  const c = cfg({ fallback: CON_FALLBACK, fallbackVerify: { noiseFactor: 3, minSamples: 3, window: 8 } });
+  // Mismo baseline (0.1 → listón 0.3) y mismo veredicto ko: lo que cambia es
+  // POR QUE. Sin medida no se sabe si el tap hizo algo; con medida se sabe que
+  // no se distinguio del ruido. En el tuning del dispositivo el primero se
+  // arregla con el ritmo de captura y el segundo con noiseFactor.
+  const noise = [0.05, 0.1, 0.02];
+  const sinMedida = machine.step(verifyFallback(c, { noise: noise }), frame(null, null), 0);
+  const medidaCorta = machine.step(verifyFallback(c, { noise: noise }), frame(null, 0.2), 0);
+  assert.deepEqual(sinMedida.state.lastVerify, { ok: false, reason: 'no-diff' });
+  assert.deepEqual(medidaCorta.state.lastVerify, { ok: false, reason: 'below-noise' });
+  assert.equal(sinMedida.state.misses, medidaCorta.state.misses, 'los dos cuentan igual como miss');
 });

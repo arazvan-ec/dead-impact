@@ -101,8 +101,12 @@ Reglas de la máquina (sección A del spec), en orden de evaluación dentro de `
 5. COOLDOWN + FRAME = verify de `pendingSource`. Template: ok ⇔ `!hit`
    (`reason` `'gone'` | `'visible'`). Fallback: `baseline = noise.length ≥
    minSamples ? max(noise) : null`; ok ⇔ `diff > noiseFactor * baseline`
-   (`'diff'`); ok:false con `'no-baseline'`, `'no-diff'` o
-   `'noise-saturated'` (`noiseFactor*baseline ≥ 1`). ok → `misses = 0`; !ok →
+   (`'diff'`); ok:false con `'no-baseline'`, `'no-diff'` (no hay medida que
+   comparar), `'noise-saturated'` (`noiseFactor*baseline ≥ 1`) o
+   `'below-noise'` (hay medida y no supera el listón) — **Job 5** separó estos
+   dos últimos, que el contrato original juntaba bajo `'no-diff'`: el tuning
+   del Job 7 arregla el primero con el ritmo de captura y el segundo con
+   `noiseFactor`, y con un solo `reason` el log no permite saber cuál toca. ok → `misses = 0`; !ok →
    `misses++`. `lastVerify = {ok, reason}`, `phase = SCAN`, action
    `SLEEP scanIntervalMs`. El frame de verify no alimenta `noise`.
 
@@ -142,6 +146,8 @@ createRunner({machine, toTap, cfg, regionDev, baseRes, deviceRes, settings, scre
 // main.js calcula cfg (effective) y regionDev (scaleRect) una vez
 // bucle: frame = screen.capture(); sin frame → step(TICK)
 //        con frame: match = screen.match(frame, target, regionDev);
+//                   target = {template: cfg.template}, construido UNA vez al crear el runner (Job 5): pasarle `cfg`
+//                   entero cuela hoy (el merge plano arrastra `template`) pero el acoplamiento solo fallaria en el movil
 //                   diff = cfg.fallback.enabled ? screen.regionDiff(prev, frame, regionDev) : null; prev = cfg.fallback.enabled ? frame : null;
 //                   step(FRAME{match, diff})
 //        TAP → tap = toTap({source, anchor, baseRes, deviceRes, jitterPx, tapDurationMs, rng}); settings.dryRun ? log(tap) : tapper.tap(tap)
@@ -153,6 +159,59 @@ Norma de sintaxis en `src/` (Rhino): ES5 + `let/const`, arrow functions y
 template strings; **prohibido** `??`, `?.`, spread/rest `...`, `async/await`,
 `class`, `import/export`. `test/rhino-compat.test.js` (Job 0) lo comprueba por
 grep. Los tests corren en Node 22.
+
+## Notas de contrato resueltas (Job 5, integración)
+
+Los cuatro streams dejaron abiertas siete notas de «este contrato no encaja del
+todo». El job de integración es el sitio previsto para cerrarlas: aquí están
+resueltas, con el commit que las toca cuando hubo cambio de código.
+
+1. **El id del target entra por `target.id`** (#19) — ratificado. El
+   composition root llama
+   `effective(settings, Object.assign({id: id}, targets[id]), task)`. La
+   alternativa `effective(settings, targets, taskId)` se descarta: obligaría a
+   `effective` a conocer la forma del registro, y sus tres argumentos dejarían
+   de ser las tres capas del merge que resuelve.
+2. **`cfg` es un superconjunto del contrato** (#19) — ratificado, no se recorta.
+   El merge plano arrastra `baseResolution`, `tapDurationMs`, `jitterPx`,
+   `dryRun`, `logEveryFrames` y `targetId` además de las claves que el contrato
+   lista (todas presentes y con su valor). Recortarlo exigiría una lista blanca
+   que habría que editar con cada setting nuevo, y `targetId` se usa en el log.
+   A cambio, nadie debe depender de los extras: ver la nota 4.
+3. **`cfg` viaja dentro del state** (#20) — ratificado. `init(cfg, now)` lo
+   guarda y `step(state, event, now)` solo lo lee, así que la firma del
+   contrato se cumple y el state sigue siendo congelable. `createMachine(cfg)`
+   cambiaría la forma del módulo a cambio de nada: el runner inyecta un único
+   módulo-máquina, no una instancia por tarea.
+4. **El runner pasaba `cfg` como `target` a `screen.match`** (#20) — corregido.
+   Descriptor `{template: cfg.template}` construido una vez, y error inmediato
+   si falta la plantilla. Era el único acoplamiento que solo habría fallado en
+   el móvil.
+5. **Las entradas de log son objetos con `kind`** (#20) — mandan los objetos
+   (`'match'|'tap'|'verify'|'stop'|'heartbeat'`); el `log(tap)` del contrato del
+   runner era taquigrafía. `main.js` es quien los formatea, y por eso cambiar el
+   destino del log (consola, fichero, telemetría) no toca el bucle.
+6. **`no-diff` cubría dos casos** (#20) — separado en `no-diff` (no hay medida)
+   y `below-noise` (la hay y no supera el listón); ver la regla 5. El tuning del
+   Job 7 los arregla con parámetros distintos.
+7. **Riesgos de Stream D** (#21) — abiertos a propósito, no son de este job:
+   `getBitmap()` sobre `ImageWrapper` está tomado del plan y no de la doc
+   (página incompleta), `regionDiff` devuelve `null` también con región vacía o
+   fuera de la imagen (la máquina ya lo trata como «sin observación»), y el
+   global `java` está falseado en los mocks. Los tres se validan en el móvil
+   (Job 7), no en Node.
+
+Además, un hallazgo de la review de integración: `effective()` copiaba las
+claves anidadas de una sola capa (`fallback` del target, el resto de settings),
+así que un override declarado en otra capa se perdía en silencio. Corregido: las
+cinco se mezclan `settings ⊕ target ⊕ task` como las llanas, **con una
+excepción**: `fallback.enabled` solo puede venir del target, y declararlo en
+otra capa es error, no un valor ignorado. Antes del merge uniforme esa
+salvaguarda estaba garantizada por construcción (el `fallback` salía solo del
+target) y generalizar sin más habría dejado que una task —generada por
+`add-tap-task` o grabada con `overlay-config-mode`— encendiera el tap a ciegas
+sin pasar por la calibración. Las coordenadas del fallback viven en el target,
+así que el permiso para usarlas vive donde ellas.
 
 ## Tareas
 

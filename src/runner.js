@@ -26,6 +26,16 @@ function createRunner(deps) {
   const rng = deps.rng;
   const isCancelled = deps.isCancelled;
 
+  // Lo unico que `screen.match` lee del target es su plantilla. Pasarle `cfg`
+  // entero funciona (el merge plano la arrastra) pero deja el acoplamiento
+  // invisible: si `cfg` dejara de traer `template`, esto seguiria ejecutando y
+  // solo fallaria en el movil, donde no hay test que lo vea. Se construye el
+  // descriptor UNA vez, explicito, y se falla aqui si no hay plantilla.
+  if (!cfg || typeof cfg.template !== 'string') {
+    throw new Error('runner: cfg.template ausente — screen.match no tiene plantilla que buscar');
+  }
+  const target = { template: cfg.template };
+
   // El veredicto del verify se compara por VALOR: la máquina devuelve un objeto
   // nuevo en cada paso, así que por referencia se registraria un cambio en cada
   // verify y el log dejaria de ser legible.
@@ -65,7 +75,7 @@ function createRunner(deps) {
         // Frame perdido: TICK. No es un miss — no hubo observación que contar.
         event = { type: 'TICK' };
       } else {
-        const match = screen.match(frame, cfg, regionDev);
+        const match = screen.match(frame, target, regionDev);
         // El diff cuesta una llamada Java por frame: solo se paga si el
         // fallback está habilitado y su verify lo va a necesitar.
         const diff = cfg.fallback.enabled ? screen.regionDiff(prev, frame, regionDev) : null;

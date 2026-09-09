@@ -7,13 +7,49 @@ automáticamente tras lootear un animal.
 
 ## Estado
 
-Fase de arranque: el repo tiene instalado el plugin de desarrollo
-[flywheel](https://github.com/arazvan-ec/xmarks) y el backlog de la primera
-idea. El código AutoJS6 se desarrolla siguiendo el ciclo flywheel
-(`/flywheel-spec` → `/flywheel-plan` → `/flywheel-work` → `/flywheel-verify`).
+**El proyecto está completo y verde en Node; le falta el dispositivo.** La
+primera automatización (`close-loot-bag`) está implementada de punta a punta:
+núcleo puro, adaptadores de AutoJS6, bucle de ejecución y `main.js` como
+composition root, con la suite (`bash run-tests.sh`, cero dependencias) en
+verde.
 
-- Pendiente y siguiente paso: ver `docs/BACKLOG.md` y la sección
-  «Trabajo pendiente / cómo continuar» de `CLAUDE.md`.
+Lo que **no** puede hacer Node y queda pendiente del móvil:
+
+- El PNG real de la plantilla (`assets/templates/close-loot-bag@<WxH>.png`): hay
+  que recortarlo de una captura nativa del juego.
+- La calibración de `region` y de las coordenadas de `fallback` en
+  `src/config/targets.js` — hoy son **placeholders** marcados como tales.
+- El tuning del `threshold` leyendo la similarity que el log escribe en cada
+  frame con candidato.
+
+Hasta entonces, `dryRun: true` y `fallback.enabled: false` vienen puestos de
+fábrica: el proyecto registra los taps que haría y no toca la pantalla. La
+puesta a punto en el dispositivo está en `docs/DEVICE-SETUP.md`.
+
+Riesgos que solo el móvil puede cerrar (validados ahí, no en Node):
+`getBitmap()` sobre `ImageWrapper` está tomado del plan y no de la doc de
+AutoJS6, que tiene esa página incompleta; y el ruido de fondo del juego puede
+no dejar separar la señal del verify de fallback, en cuyo caso ese fallback se
+degrada a «no verificable» y queda acotado solo por `maxTaps` y el cooldown.
+
+- Siguiente paso y estado vivo: la línea `**Status:**` del spec en
+  `.claude/flywheel/specs/close-loot-bag.md`; el resto de ideas, en
+  `docs/BACKLOG.md`.
+
+## Cómo está montado
+
+```
+main.js              composition root: único fichero con requires entre directorios
+src/core/            JS puro y testeable en Node — no toca ningún global de AutoJS6
+src/autojs/          los únicos módulos que hablan con el dispositivo
+src/runner.js        el bucle; todo (pantalla, tapper, reloj, log) llega inyectado
+src/config/          settings.js (defaults) + targets.js (qué buscar y dónde)
+src/tasks/           una automatización = un fichero declarativo aquí
+```
+
+Añadir una automatización nueva: una entrada en `src/config/targets.js`, su PNG
+en `assets/templates/`, un fichero en `src/tasks/` y una línea en el registro de
+`main.js`. `src/core/` no se toca nunca para ello.
 
 ## Uso responsable
 
