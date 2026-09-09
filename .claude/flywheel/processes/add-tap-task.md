@@ -1,7 +1,7 @@
 ---
 name: add-tap-task
 kind: process
-version: 2
+version: 3
 created: 2026-09-09
 persistence: git-nativo — `src/config/targets.js`, `assets/templates/<id>@<WxH>.png`, `src/tasks/<id>.js`, `main.js` (acceso y convenciones en `.claude/flywheel/DATA.md`)
 metric: "`bash run-tests.sh` sale 0 y `node -e \"...\"` confirma que el target nuevo está en `targets.js` y su task registrada en `main.js`"
@@ -28,9 +28,9 @@ convierten una idea en `/flywheel-spec` en vez de en un alta— la fija
 | Input | Tipo | Req. | Ejemplo |
 | --- | --- | --- | --- |
 | `idea` | texto libre: qué elemento se pulsa y cuándo | sí | `"cerrar el diálogo de recompensa diaria"` |
-| `id=<target-id>` | kebab-case `[a-z0-9-]{3,32}` | no (se deriva de `idea`) | `id=close-daily-reward` |
+| `id=<target-id>` | kebab-case (forma exacta en la regla 1) | no (se deriva de `idea`) | `id=close-daily-reward` |
 | `region=<x,y,w,h>` | 4 enteros en `baseResolution` | no (se estima; queda PLACEHOLDER) | `region=648,1320,432,480` |
-| `verify=<target-gone\|none>` | regla de verificación | no (default `target-gone`) | `verify=none` |
+| `verify=<target-gone\|none>` | regla de verificación | no (se infiere de la idea; regla 5) | `verify=none` |
 
 Invocación: `/flywheel-run add-tap-task "<idea>" [id=...] [region=...] [verify=...]`.
 
@@ -113,7 +113,7 @@ Invocación: `/flywheel-run add-tap-task "<idea>" [id=...] [region=...] [verify=
   threshold:   number,               // 0 < t <= 1
   fallback:    { x: number, y: number, enabled: false },
   verify:      'target-gone' | 'none',
-  files:       string[],             // rutas tocadas, incluido main.js
+  files:       string[],             // rutas tocadas (§Persistence las lista)
   placeholders: string[],            // campos sin calibrar ('region','fallback','threshold','template')
   testsExitCode: number,             // 0 exigido
   commit:      string                // sha del commit del alta
@@ -190,7 +190,8 @@ presentándolas como calibradas.
 Una task de host por Rule, en orden, actualizada en cada transición
 (`pending → in_progress → completed`, `blocked` en gate o fallo). Una línea
 JSON por transición en `.claude/flywheel/runs/add-tap-task/<fecha>.jsonl` con
-`{ts, rule, state, note, cost:{bytes_out, tool_calls, elapsed_s}}` — `ts` en
+`{ts, rule, state, note, cost:{bytes_out, tool_calls, elapsed_s}}`, donde
+`rule` es `R1`–`R9` o `R0` para el arranque y el cierre del run — `ts` en
 ISO 8601 UTC, nunca tokens ni secretos. El informe HTML
 `.claude/flywheel/runs/add-tap-task/<fecha>.html` se renderiza desde ese JSONL
 solo en gates y en el informe final. El chat queda para gates, bloqueos y el
@@ -245,3 +246,19 @@ un nombre en vez de al directorio donde el proceso va a escribir.
 direcciones, más la forma del target-id de la regla 1. Comprobado en rojo: con
 el `targetId` alterado falla el emparejamiento; con `TAREAS` vacío fallan las
 dos direcciones del registro.
+
+### 2026-09-09 — `version` recupera el rastro de dos revisiones que no se anotaron
+
+Dos revisiones deliberadas de las reglas fijas aterrizaron sin entrada de log y
+sin subir `version`: «un update conserva lo ya calibrado» (regla 3) y «el input
+`verify=` manda sobre la inferencia» (regla 5). El log y `version` son el único
+registro de cambios del contrato: en cuanto se sabe incompleto, ninguno de los
+dos sirve para decir qué revisión ejecutó un run pasado —y el artefacto del
+ensayo, que se anuncia como «contrato v1», ya no se podía situar—. Quedan
+anotadas aquí y `version` pasa a 3 con esta tanda.
+
+También se corrigen dos contradicciones de la tabla de Inputs contra las reglas
+que gobiernan esos campos: prometía `default target-gone` para `verify` cuando
+la regla 5 lo *infiere* de la idea, y una clase de caracteres para el id que
+admitía guion inicial y final, que la regla 1 rechaza. Una tabla de entrada que
+promete lo que el runtime no hace es peor que una que remite a la regla.
