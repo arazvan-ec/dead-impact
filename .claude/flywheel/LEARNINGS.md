@@ -16,11 +16,24 @@ La enmienda A2 lo resuelve por el lado del producto: `detect` y `act` son la
 misma máquina y difieren en **una sola cosa**, si se ejecuta el gesto. Dos
 corolarios que valen para cualquier modo «simulado»:
 
-- **Lo suprimido no debe consumir recursos compartidos.** Un tap logueado no
-  gasta el slot de tap del frame: si lo gastara, observar una automatización
-  dejaría sin pulsar a otra que sí trabaja. Pero el slot **sí** lo consumen las
-  de `act` aunque el dryRun global esté puesto, porque ahí la simulación tiene
-  que ser fiel a lo que pasaría sin él.
+- **Lo suprimido no debe consumir recursos compartidos — y hay que enumerarlos
+  todos.** Un tap logueado no gasta el slot de tap del frame: si lo gastara,
+  observar una automatización dejaría sin pulsar a otra que sí trabaja. Pero el
+  slot **sí** lo consumen las de `act` aunque el dryRun global esté puesto,
+  porque ahí la simulación tiene que ser fiel a lo que pasaría sin él.
+
+  El slot era el recurso compartido **evidente**, y cerrarlo dejó abierto el
+  otro: **el ritmo**. El bucle dormía el máximo de los `SLEEP` emitidos, así que
+  la que acaba de pulsar (`cooldownMs` 800) frenaba a las que solo escanean
+  (`scanIntervalMs` 400) — y con `detect` corriendo la máquina, eso incluía a
+  una que solo se estaba observando. La misma fuga, por otro canal, escrita tres
+  reglas más abajo en el mismo contrato. Lección: al aislar un modo simulado,
+  **listar todos los recursos que el bucle comparte** (el slot, el reloj, el
+  frame, los contadores) y decidir uno por uno, en vez de cerrar el que dio
+  origen a la discusión. El arreglo —un vencimiento por automatización en vez de
+  una espera global— además hizo verdad una optimización que el spec ya
+  prometía: coste por frame proporcional a los detectores **vencidos**, y cero
+  captura cuando todas están en cooldown.
 - **No exceptuar los stops.** Se consideró que en `detect` no corrieran los
   contadores ni los stops; se descartó porque era un caso especial sobre la
   máquina compartida, y porque una plantilla que no matchea parándose sola por
