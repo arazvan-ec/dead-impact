@@ -21,9 +21,14 @@ sigue el ciclo:
 - Specs y planes viven en `.claude/flywheel/specs/`.
 - La estrategia de datos está en `.claude/flywheel/DATA.md` (store git-nativo).
 - Lecciones acumuladas en `.claude/flywheel/LEARNINGS.md`.
-- Las nuevas ideas de automatización se registran en `docs/BACKLOG.md` y, cuando
-  exista el contrato de proceso `add-tap-task`, se ejecutan con
-  `/flywheel-run add-tap-task "<idea>"` (pilar 2, agent-native).
+- Las nuevas ideas de automatización se registran en `docs/BACKLOG.md`. Las que
+  solo añaden otro elemento que pulsar **no recorren el ciclo**: se ejecutan con
+  `/flywheel-run add-tap-task "<idea>"` contra el contrato
+  `.claude/flywheel/processes/add-tap-task.md` (pilar 2, agent-native), que da
+  de alta los cuatro artefactos y deja el PNG pendiente del dispositivo. Las que
+  cambian cómo se detecta o se pulsa sí empiezan por `/flywheel-spec`. Dónde
+  cae exactamente la frontera lo fija §Guardrails de ese contrato, que es quien
+  aborta el run: aquí solo se orienta, no se redefine.
 
 ## Trabajo pendiente / cómo continuar
 
