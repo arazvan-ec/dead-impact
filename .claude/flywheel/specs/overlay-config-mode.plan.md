@@ -601,7 +601,8 @@ dice el `Status:` de `close-loot-bag.md`.
 
 Nuevos: `src/core/{target-store,recorder-machine,watcher}.js`,
 `src/autojs/{overlay,panel,store-fs,prompts}.js`, `data/targets.json`, sus
-`test/*.test.js`, y `test/main.test.js` (F3). Modificados: `src/config/settings.js`, `src/core/{config-validate,task-machine,target-resolver}.js`,
+`test/*.test.js`, y `test/main.test.js` (F3). Modificados:
+`src/config/settings.js`, `src/core/{config-validate,task-machine,target-resolver}.js`,
 `main.js`, `test/{mocks/autojs-globals,config,config-validate,task-machine,target-resolver}.js`,
 `DATA.md`, `docs/DEVICE-SETUP.md`, `docs/BACKLOG.md`, spec.
 Dependencias externas: **ninguna** (Node ≥ 22; AutoJS6 en el móvil).
