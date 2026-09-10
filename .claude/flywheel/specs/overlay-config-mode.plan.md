@@ -6,8 +6,8 @@ Spec: `overlay-config-mode.md` (firmado 2026-09-08 con D1–D4 y A1, enmendado
 `Status:` del spec —única fuente del estado vivo— en `in work`: el estado cambia
 con el hecho que lo provoca, no en una tarea posterior.
 
-Punto de partida comprobado (2026-09-09, `main` en `95a06cf`): suite en verde
-con **166 tests** vía `bash run-tests.sh` (Node v22.22.2, cero dependencias);
+Punto de partida comprobado (`main` tras el merge de #38): suite en verde con
+**174 tests** vía `bash run-tests.sh` (Node v22.22.2, cero dependencias);
 `src/core/` con `scaling`, `humanize`, `target-resolver`, `task-machine`,
 `config-validate`; `src/autojs/` con `env`, `screen`, `tapper`; `src/runner.js`;
 un target (`close-loot-bag`) sin calibrar y su task; `test/mocks/autojs-globals.js`
@@ -443,16 +443,57 @@ Los cinco streams cierran igual, y por eso se dice una vez y no en cada tabla:
 suite verde (`bash run-tests.sh` exit 0) y PR a `main` con `Closes` el issue que
 le da §Issues. No es una tarea: no tiene fichero propio ni commit que hacer.
 
+**Route** = el tier de modelo/esfuerzo al que `/flywheel-work` ejecuta la tarea
+(P27, flywheel 0.39.0); los tiers los define
+`.claude/flywheel/bin/route-tiers.txt` y la rúbrica de a cuál va cada tarea vive
+en el skill `flywheel-plan` §Routing — aquí no se repite.
+
+| Tier | Route | Tareas |
+| --- | --- | --- |
+| T1 mecánica | `haiku/low+delegate` | 0.2, 0.3, 0.5, 0.6, E6, F5 |
+| T2 por defecto | `sonnet/medium` | 0.4a, 0.4b, A1, A2, A3, B1, B2, B3, B4, B5, C2, C3, C4, D1, D2, E1, E4, E5, F2, F4, F6, F8 |
+| T2, esfuerzo alto | `sonnet/high` | A4, A5, C5, C6, C7, C8, D5, D6, E2, E3, F5b, F7 |
+| T3 juicio | `opus/high` | C1, D3, D4, F1, F3 |
+
+El paso más arriesgado corre en el tier de arriba: **D3**, el picker, por el
+motivo que da §Ficheros, dependencias y riesgo, que es también quien ordena los
+riesgos siguientes.
+
+Esfuerzo alto dentro del T2 = *check* sutil: p. ej. C5/C8 (invariante de reloj),
+C6 (un slot que dos automatizaciones se disputan), E2 (una escritura que no puede
+quedar a medias). El caso de manual es **C7**: lo que pasa si sale mal es lo peor
+del spec (la app pulsa sola en el móvil), pero el trabajo es afirmar tres
+combinaciones sobre una puerta booleana que C3–C6 ya construyeron. Se enruta por
+lo que la tarea exige, no por lo que costaría el fallo; el esfuerzo alto es por
+la tercera combinación, que es contraintuitiva.
+
+Un job es una sesión, pero sus tareas no comparten tier: manda la columna
+`Route`, fila a fila. La tabla es una previsión, no un techo — la pisa la regla
+de escalado del skill `flywheel-work` §Honor the plan's route.
+
+`plan-route.sh` no linta este fichero (exit 2, «no task blocks found»): las
+tablas y los ids se mantienen porque son clave externa de las ocho issues, de los
+prompts de job ya publicados y de §Salvaguardas. El porqué, y por qué la deuda no
+se migra: `LEARNINGS.md` §*un plan ya repartido se enriquece por columna*.
+
+Lo que el linter haría lo hace **`test/plan-routes.test.js`**, dentro de la
+suite: una ruta legal y un check por tarea, ids sin repetir, un único paso más
+arriesgado y en el tier de arriba, y el cruce que el formato de bloque no
+necesita —la tabla de tiers de aquí arriba y las filas dicen lo mismo—. Es un
+gate de verdad, no una nota: `bash run-tests.sh` se pone rojo. Cambiar el tier de
+una tarea es cambiar **dos** sitios, su fila y esa tabla; el guardián es quien
+avisa de que te dejaste uno.
+
 ### Job 0 — cimientos (1 sesión, secuencial; bloquea Jobs 1–5)
 
-| # | Tarea | Ficheros | Check local | TF |
-| --- | --- | --- | --- | --- |
-| 0.2 | DATA.md: **mover** ahí el bloque de campos de §Store (DATA.md es el canónico y lo dice en su cabecera; §Store queda como puntero + sus tres reglas nuevas) + regla de sync móvil → repo + promoción opcional con `add-tap-task` | `.claude/flywheel/DATA.md` | `for k in tapAt baseResolution mode sync; do grep -q "$k" .claude/flywheel/DATA.md || exit 1; done` | — |
-| 0.3 | `data/targets.json` = `{}` trackeado + settings nuevos: `statusRefreshMs: 1000`, `regionMarginPx: 24`, `idleIntervalMs: 1000`, `minRectPx: 24`, `defaultThreshold: 0.85`, `defaultActionName: 'Pulsar automáticamente'`, `deviceStorePath: 'data/targets.json'` (sin `templatesDir`: la ruta la construye la regla 5 y la convención vive en `assets/templates/README.md` — un ajuste que nadie lee nace ya divergido) | `data/targets.json`, `src/config/settings.js` | `node -e 'JSON.parse(require("fs").readFileSync("data/targets.json","utf8"))'`; `bash run-tests.sh` exit 0 | — |
-| 0.4a | Mocks I: `files.{read,write,exists,cwd,move,remove}` (FS en memoria), `dialogs.{confirm,rawInput}`, `ui.run` y `threads.start` inline, `images.save` | `test/mocks/autojs-globals.js`, `test/mocks.test.js` | `node --test test/mocks.test.js`: write → exists → read → move → read devuelve lo escrito | TF |
-| 0.4b | Mocks II: `floaty.{window,rawWindow}` con `setSize/setTouchable/setPosition/exitOnClose/close`, disparo de handlers, y el permiso de overlay (denegable) | ídem | ídem: disparar un handler de `rawWindow` y comprobar que llegó | TF |
-| 0.5 | Fixtures compartidas: `entradaGrabada(over)`, `settingsFalsos(over)` y `congelarProfundo` — hoy este último vive **dentro** de `test/task-machine.test.js:467` sin exportar, y la entrada de 8 campos la escribirían a mano cuatro sesiones en paralelo | `test/fixtures.js` (no casa con el glob `*.test.js`, igual que `mocks/`) | `node -e 'require("./test/fixtures")'`; `bash run-tests.sh` exit 0 | — |
-| 0.6 | **PR 0-a** (0.3 + 0.5) en cuanto estén: desbloquea Jobs 1–3, y se comenta en el epic. **PR 0-b** (0.2 + 0.4a + 0.4b) con `Closes #27`: desbloquea Jobs 4 y 5 | — | los dos PRs mergeados | — |
+| # | Route | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- | --- |
+| 0.2 | `haiku/low+delegate` | DATA.md: **mover** ahí el bloque de campos de §Store (DATA.md es el canónico y lo dice en su cabecera; §Store queda como puntero + sus tres reglas nuevas) + regla de sync móvil → repo + promoción opcional con `add-tap-task` | `.claude/flywheel/DATA.md` | `for k in tapAt baseResolution mode sync; do grep -q "$k" .claude/flywheel/DATA.md || exit 1; done` | — |
+| 0.3 | `haiku/low+delegate` | `data/targets.json` = `{}` trackeado + settings nuevos: `statusRefreshMs: 1000`, `regionMarginPx: 24`, `idleIntervalMs: 1000`, `minRectPx: 24`, `defaultThreshold: 0.85`, `defaultActionName: 'Pulsar automáticamente'`, `deviceStorePath: 'data/targets.json'` (sin `templatesDir`: la ruta la construye la regla 5 y la convención vive en `assets/templates/README.md` — un ajuste que nadie lee nace ya divergido) | `data/targets.json`, `src/config/settings.js` | `node -e 'JSON.parse(require("fs").readFileSync("data/targets.json","utf8"))'`; `bash run-tests.sh` exit 0 | — |
+| 0.4a | `sonnet/medium` | Mocks I: `files.{read,write,exists,cwd,move,remove}` (FS en memoria), `dialogs.{confirm,rawInput}`, `ui.run` y `threads.start` inline, `images.save` | `test/mocks/autojs-globals.js`, `test/mocks.test.js` | `node --test test/mocks.test.js`: write → exists → read → move → read devuelve lo escrito | TF |
+| 0.4b | `sonnet/medium` | Mocks II: `floaty.{window,rawWindow}` con `setSize/setTouchable/setPosition/exitOnClose/close`, disparo de handlers, y el permiso de overlay (denegable) | ídem | ídem: disparar un handler de `rawWindow` y comprobar que llegó | TF |
+| 0.5 | `haiku/low+delegate` | Fixtures compartidas: `entradaGrabada(over)`, `settingsFalsos(over)` y `congelarProfundo` — hoy este último vive **dentro** de `test/task-machine.test.js:467` sin exportar, y la entrada de 8 campos la escribirían a mano cuatro sesiones en paralelo | `test/fixtures.js` (no casa con el glob `*.test.js`, igual que `mocks/`) | `node -e 'require("./test/fixtures")'`; `bash run-tests.sh` exit 0 | — |
+| 0.6 | `haiku/low+delegate` | **PR 0-a** (0.3 + 0.5) en cuanto estén: desbloquea Jobs 1–3, y se comenta en el epic. **PR 0-b** (0.2 + 0.4a + 0.4b) con `Closes #27`: desbloquea Jobs 4 y 5 | — | los dos PRs mergeados | — |
 
 `ui.run` y `threads.start` ejecutan **inline** en los mocks a propósito: el test
 comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia real
@@ -460,47 +501,47 @@ comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia r
 
 ### Job 1 — Stream A: store por capas + validación
 
-| # | Tarea | Ficheros | Check local | TF |
-| --- | --- | --- | --- | --- |
-| A1 | `merge` / `sourceOf`: unión de ids; un registro device `{mode}` sobre un id del repo conserva `template`, `region`, `threshold` y `fallback`; un id solo-device entra entero; ninguna capa se muta | `src/core/target-store.js`, `test/target-store.test.js` | `node --test test/target-store.test.js` | TF |
-| A2 | `slugify` (acentos, mayúsculas, espacios, símbolos, guiones al borde) + `uniqueId` (`base`, `base-2`, `base-3`) + `resolveId` con sus tres `status` | ídem | ídem | TF |
-| A3 | `toggleMode`: las 6 transiciones de §Store; apagar el detector apaga la acción; encender la acción enciende el detector | ídem | ídem | TF |
-| A4 | `validate`: `mode` inválido, `tapAt` fuera de la `baseResolution` del target, `baseResolution` ≤ 0 → un error con su mensaje; **`fallback` en un id que no está en `repoTargets` → error**, y ausente en uno que sí está → error (como hoy); `repoTargets` ausente ⇒ comportamiento de hoy; `region` contra la `baseResolution` del target vía `baseResolutionDe` (caso: región legítima en 1080x2340 que hoy fallaría); `byId` agrupa por id | `src/core/config-validate.js`, `test/config-validate.test.js` | `node --test test/config-validate.test.js` | TF |
-| A5 | `effective`: `mode` ausente → `'act'`; `actionName` hereda de settings; `fallback` ausente → `cfg.fallback.enabled === false` (booleano, no `undefined`); la salvaguarda «`enabled` solo desde el target» sigue lanzando desde settings y desde task; `baseResolutionDe` da lo mismo aquí que en `validate` | ídem | ídem | TF |
+| # | Route | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- | --- |
+| A1 | `sonnet/medium` | `merge` / `sourceOf`: unión de ids; un registro device `{mode}` sobre un id del repo conserva `template`, `region`, `threshold` y `fallback`; un id solo-device entra entero; ninguna capa se muta | `src/core/target-store.js`, `test/target-store.test.js` | `node --test test/target-store.test.js` | TF |
+| A2 | `sonnet/medium` | `slugify` (acentos, mayúsculas, espacios, símbolos, guiones al borde) + `uniqueId` (`base`, `base-2`, `base-3`) + `resolveId` con sus tres `status` | ídem | ídem | TF |
+| A3 | `sonnet/medium` | `toggleMode`: las 6 transiciones de §Store; apagar el detector apaga la acción; encender la acción enciende el detector | ídem | ídem | TF |
+| A4 | `sonnet/high` | `validate`: `mode` inválido, `tapAt` fuera de la `baseResolution` del target, `baseResolution` ≤ 0 → un error con su mensaje; **`fallback` en un id que no está en `repoTargets` → error**, y ausente en uno que sí está → error (como hoy); `repoTargets` ausente ⇒ comportamiento de hoy; `region` contra la `baseResolution` del target vía `baseResolutionDe` (caso: región legítima en 1080x2340 que hoy fallaría); `byId` agrupa por id | `src/core/config-validate.js`, `test/config-validate.test.js` | `node --test test/config-validate.test.js` | TF |
+| A5 | `sonnet/high` | `effective`: `mode` ausente → `'act'`; `actionName` hereda de settings; `fallback` ausente → `cfg.fallback.enabled === false` (booleano, no `undefined`); la salvaguarda «`enabled` solo desde el target» sigue lanzando desde settings y desde task; `baseResolutionDe` da lo mismo aquí que en `validate` | ídem | ídem | TF |
 
 ### Job 2 — Stream B: `recorder-machine.js` (grabación pura)
 
-| # | Tarea | Ficheros | Check local | TF |
-| --- | --- | --- | --- | --- |
-| B1 | `init` + regla 1: `START` abre `PICK_TRIGGER`; `CANCEL` en **cada** fase → `CANCELLED` con `SHOW_OVERLAY`; `DONE`/`CANCELLED` absorben eventos sin efectos | `src/core/recorder-machine.js`, `test/recorder-machine.test.js` | `node --test test/recorder-machine.test.js` | TF |
-| B2 | Reglas 2–3: `DOWN/MOVE/UP` normaliza el rectángulo en los 4 sentidos de arrastre; `w` o `h` < `minRectPx` → sigue en `PICK_TRIGGER` con `TOAST` y **sin** `CAPTURE`; rectángulo válido → efectos exactamente `[HIDE_OVERLAY, CAPTURE]` **en ese orden** | ídem | ídem | TF |
-| B3 | Fases `CAPTURED` → `PICK_ACTION` → `ASK_VERIFY` → `ASK_NAME`: `CAPTURED` fija `baseResolution`, recorta el rect y emite `SHOW_OVERLAY`; `ACTION {point}` fija `tapAt` (y `null` lo deja nulo); `VERIFY {gone}` → `'target-gone'|'none'` (D3) | ídem | ídem | TF |
-| B4 | Regla 5: `NAME` produce la `entry` del contrato — `template` con `@<W>x<H>`, `region` = rect + `regionMarginPx` recortada, `mode:'detect'`, `task:{targetId, verify}`, `threshold` — y emite **solo** `[{SELFTEST, entry, rect}]`. `NAME_REJECTED` se queda en `ASK_NAME` con `TOAST` | ídem | ídem | TF |
-| B5 | Regla 6: `SELFTEST {ok:true}` → `[{SAVE, entry, rect}]` + `DONE`; `{ok:false}` → `PICK_TRIGGER` + `TOAST` y **cero** efectos `SAVE` en todo el guion del intento fallido. Pureza: `congelarProfundo` (fixture 0.5) sobre el state en un guion completo | ídem | ídem | TF |
+| # | Route | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- | --- |
+| B1 | `sonnet/medium` | `init` + regla 1: `START` abre `PICK_TRIGGER`; `CANCEL` en **cada** fase → `CANCELLED` con `SHOW_OVERLAY`; `DONE`/`CANCELLED` absorben eventos sin efectos | `src/core/recorder-machine.js`, `test/recorder-machine.test.js` | `node --test test/recorder-machine.test.js` | TF |
+| B2 | `sonnet/medium` | Reglas 2–3: `DOWN/MOVE/UP` normaliza el rectángulo en los 4 sentidos de arrastre; `w` o `h` < `minRectPx` → sigue en `PICK_TRIGGER` con `TOAST` y **sin** `CAPTURE`; rectángulo válido → efectos exactamente `[HIDE_OVERLAY, CAPTURE]` **en ese orden** | ídem | ídem | TF |
+| B3 | `sonnet/medium` | Fases `CAPTURED` → `PICK_ACTION` → `ASK_VERIFY` → `ASK_NAME`: `CAPTURED` fija `baseResolution`, recorta el rect y emite `SHOW_OVERLAY`; `ACTION {point}` fija `tapAt` (y `null` lo deja nulo); `VERIFY {gone}` → `'target-gone'|'none'` (D3) | ídem | ídem | TF |
+| B4 | `sonnet/medium` | Regla 5: `NAME` produce la `entry` del contrato — `template` con `@<W>x<H>`, `region` = rect + `regionMarginPx` recortada, `mode:'detect'`, `task:{targetId, verify}`, `threshold` — y emite **solo** `[{SELFTEST, entry, rect}]`. `NAME_REJECTED` se queda en `ASK_NAME` con `TOAST` | ídem | ídem | TF |
+| B5 | `sonnet/medium` | Regla 6: `SELFTEST {ok:true}` → `[{SAVE, entry, rect}]` + `DONE`; `{ok:false}` → `PICK_TRIGGER` + `TOAST` y **cero** efectos `SAVE` en todo el guion del intento fallido. Pureza: `congelarProfundo` (fixture 0.5) sobre el state en un guion completo | ídem | ídem | TF |
 
 ### Job 3 — Stream C: watcher + tap grabado
 
-| # | Tarea | Ficheros | Check local | TF |
-| --- | --- | --- | --- | --- |
-| C1 | `task-machine`: el ancla lleva `space` y el state lleva `pendingVerify`; `verificar` conmuta sobre `pendingVerify` y **lanza** con uno desconocido. Caso que hoy fallaría: automatización con `tapAt`, `verify:'target-gone'` y **sin** `fallback` → el verify da `{ok:true, reason:'gone'}`, no `'no-baseline'`. Sin `tapAt`, comportamiento intacto | `src/core/task-machine.js`, `test/task-machine.test.js` | `node --test test/task-machine.test.js` | TF |
-| C2 | `toTap` escala por `anchor.space`: `'device'` passthrough, `'base'` con `scalePoint`; jitter acotado y determinista con `makeRng`; `space` desconocido lanza. Los casos de hoy siguen verdes con el `space` que les corresponde | `src/core/target-resolver.js`, `test/target-resolver.test.js` | `node --test test/target-resolver.test.js` | TF |
-| C3 | Watcher, esqueleto y stops: máquina falsa; `isCancelled` → stop `'user'`; `maxRuntimeMs` con reloj falso → stop `'maxRuntimeMs'`; regla 3a (todas las no-`off` en DONE) → `'all-done'`, **incluido el caso mixto** unas `off` y el resto DONE | `src/core/watcher.js`, `test/watcher.test.js` | `node --test test/watcher.test.js` | TF |
-| C4 | **O.4**: tres automatizaciones (`off`, `detect`, `act`) → `screen.match` se llama solo dos veces por frame, `tapper.tap` **solo por la de `act`**, y la de `detect` **sí da `step`** y suma `detections` (A2-D1); contadores independientes por id; `diff`/`prev` solo se calculan con `fallback.enabled` | ídem | ídem | TF |
-| C5 | Regla 3b: sin detectores encendidos → `screen.capture` **nunca** se llama y se duerme `idleIntervalMs`. Regla 3c (**A2-D4**): con detectores encendidos pero **ninguno vencido** → tampoco se captura, y se duerme hasta el vencimiento más próximo, acotado a `idleIntervalMs` | ídem | ídem | TF |
-| C6 | Regla 6: dos en `act` que emiten TAP el mismo frame → **un solo** `tapper.tap`, y la segunda **no avanza su state** (mismos `taps`/`misses` que antes). **A2-D2**: una en `detect` que emite TAP el mismo frame que una en `act` → la de `act` pulsa igual (el slot no se lo comió la de `detect`) y la de `detect` **sí** avanza su state. Y con el `dryRun` global puesto, dos en `act`: el slot lo consume la primera igual, así que el log enseña **un** tap resuelto, no dos | ídem | ídem | TF |
-| C7 | Regla 7, **las dos llaves de la puerta del gesto**: `act` + `dryRun` apagado → `tapper.tap` se llama; `act` + `dryRun` puesto → no se llama y el tap resuelto se registra; **`detect` + `dryRun` apagado → tampoco se llama** y el tap resuelto se registra (A2-D1, es el caso que da sentido a la calibración por automatización). Es la salvaguarda que el watcher hereda del runner, ahora con dos llaves | ídem | ídem | TF |
-| C8 | Regla 8 (**A2-D4**): dos automatizaciones, una emite `SLEEP 800` (acaba de pulsar) y otra `SLEEP 400` → **una** llamada a `sleep(400)`, y en la vuelta siguiente se atiende **solo** a la de 400, con `screen.match` llamado **una vez**, no dos: el `cooldownMs` de una no retrasa a la otra. Caso que da la regresión si se implementa con el máximo: la de 400 pierde una vuelta. Y con reloj falso, un `cooldownMs` de 5000 → el bucle despierta cada `idleIntervalMs` y `isCancelled` se atiende sin esperar los 5 s. Regla 9: una transición publica aunque caiga dentro de `statusRefreshMs`; el refresco no-transición sí se limita | ídem | ídem | TF |
+| # | Route | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- | --- |
+| C1 | `opus/high` | `task-machine`: el ancla lleva `space` y el state lleva `pendingVerify`; `verificar` conmuta sobre `pendingVerify` y **lanza** con uno desconocido. Caso que hoy fallaría: automatización con `tapAt`, `verify:'target-gone'` y **sin** `fallback` → el verify da `{ok:true, reason:'gone'}`, no `'no-baseline'`. Sin `tapAt`, comportamiento intacto | `src/core/task-machine.js`, `test/task-machine.test.js` | `node --test test/task-machine.test.js` | TF |
+| C2 | `sonnet/medium` | `toTap` escala por `anchor.space`: `'device'` passthrough, `'base'` con `scalePoint`; jitter acotado y determinista con `makeRng`; `space` desconocido lanza. Los casos de hoy siguen verdes con el `space` que les corresponde | `src/core/target-resolver.js`, `test/target-resolver.test.js` | `node --test test/target-resolver.test.js` | TF |
+| C3 | `sonnet/medium` | Watcher, esqueleto y stops: máquina falsa; `isCancelled` → stop `'user'`; `maxRuntimeMs` con reloj falso → stop `'maxRuntimeMs'`; regla 3a (todas las no-`off` en DONE) → `'all-done'`, **incluido el caso mixto** unas `off` y el resto DONE | `src/core/watcher.js`, `test/watcher.test.js` | `node --test test/watcher.test.js` | TF |
+| C4 | `sonnet/medium` | **O.4**: tres automatizaciones (`off`, `detect`, `act`) → `screen.match` se llama solo dos veces por frame, `tapper.tap` **solo por la de `act`**, y la de `detect` **sí da `step`** y suma `detections` (A2-D1); contadores independientes por id; `diff`/`prev` solo se calculan con `fallback.enabled` | ídem | ídem | TF |
+| C5 | `sonnet/high` | Regla 3b: sin detectores encendidos → `screen.capture` **nunca** se llama y se duerme `idleIntervalMs`. Regla 3c (**A2-D4**): con detectores encendidos pero **ninguno vencido** → tampoco se captura, y se duerme hasta el vencimiento más próximo, acotado a `idleIntervalMs` | ídem | ídem | TF |
+| C6 | `sonnet/high` | Regla 6: dos en `act` que emiten TAP el mismo frame → **un solo** `tapper.tap`, y la segunda **no avanza su state** (mismos `taps`/`misses` que antes). **A2-D2**: una en `detect` que emite TAP el mismo frame que una en `act` → la de `act` pulsa igual (el slot no se lo comió la de `detect`) y la de `detect` **sí** avanza su state. Y con el `dryRun` global puesto, dos en `act`: el slot lo consume la primera igual, así que el log enseña **un** tap resuelto, no dos | ídem | ídem | TF |
+| C7 | `sonnet/high` | Regla 7, **las dos llaves de la puerta del gesto**: `act` + `dryRun` apagado → `tapper.tap` se llama; `act` + `dryRun` puesto → no se llama y el tap resuelto se registra; **`detect` + `dryRun` apagado → tampoco se llama** y el tap resuelto se registra (A2-D1, es el caso que da sentido a la calibración por automatización). Es la salvaguarda que el watcher hereda del runner, ahora con dos llaves | ídem | ídem | TF |
+| C8 | `sonnet/high` | Regla 8 (**A2-D4**): dos automatizaciones, una emite `SLEEP 800` (acaba de pulsar) y otra `SLEEP 400` → **una** llamada a `sleep(400)`, y en la vuelta siguiente se atiende **solo** a la de 400, con `screen.match` llamado **una vez**, no dos: el `cooldownMs` de una no retrasa a la otra. Caso que da la regresión si se implementa con el máximo: la de 400 pierde una vuelta. Y con reloj falso, un `cooldownMs` de 5000 → el bucle despierta cada `idleIntervalMs` y `isCancelled` se atiende sin esperar los 5 s. Regla 9: una transición publica aunque caiga dentro de `statusRefreshMs`; el refresco no-transición sí se limita | ídem | ídem | TF |
 
 ### Job 4 — Stream D: overlay + picker (el paso automatizable más arriesgado)
 
-| # | Tarea | Ficheros | Check local | TF |
-| --- | --- | --- | --- | --- |
-| D1 | Permiso de overlay: concedido → `start()` true y burbuja creada; denegado → toast + `false` **sin reintento** y sin crear ventanas | `src/autojs/overlay.js`, `test/autojs-overlay.test.js` | `node --test test/autojs-overlay.test.js` | TF |
-| D2 | Burbuja: los 5 controles emiten sus comandos por `onCommand`; `setStatus` muta la vista **dentro de `ui.run`** y descarta el texto igual al último; con `dryRun` apagado y alguna en `act`, la burbuja pasa a rojo (§S) | ídem | ídem | TF |
-| D3 | Picker: `rawWindow` a pantalla completa, `setTouchable(true)`; MotionEvent → `{DOWN,MOVE,UP,x,y}` puros hacia la máquina (inyectada, doble); cancelar cierra el picker y devuelve la burbuja | ídem | ídem | TF |
-| D4 | Efectos: `HIDE_OVERLAY` **antes** de `CAPTURE` (assert sobre el orden de llamadas registrado en los spies), `sleep(≥50)` entre medias, y todo lo bloqueante encolado al worker, nunca en el handler | ídem | ídem | TF |
-| D5 | **Flujo del id** (hoy no es tarea de nadie): `resolveId` → `'repo-conflict'` rechaza con `NAME_REJECTED`; `'device-exists'` pide `prompts.confirm` y, si no se confirma, reintenta con `uniqueId`; `'free'` sigue. En el rechazo: **cero** `files.write` y **cero** `images.save` | ídem | ídem | TF |
-| D6 | **Ejecución del efecto `SELFTEST`** (hoy tampoco): recortar y guardar el PNG a ruta temporal, `screen.match` de esa plantilla contra el frame capturado y devolver `{SELFTEST, ok, similarity}` a la máquina; el efecto `SAVE` mueve el PNG a `assets/templates/` y escribe el JSON | ídem | ídem | TF |
+| # | Route | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- | --- |
+| D1 | `sonnet/medium` | Permiso de overlay: concedido → `start()` true y burbuja creada; denegado → toast + `false` **sin reintento** y sin crear ventanas | `src/autojs/overlay.js`, `test/autojs-overlay.test.js` | `node --test test/autojs-overlay.test.js` | TF |
+| D2 | `sonnet/medium` | Burbuja: los 5 controles emiten sus comandos por `onCommand`; `setStatus` muta la vista **dentro de `ui.run`** y descarta el texto igual al último; con `dryRun` apagado y alguna en `act`, la burbuja pasa a rojo (§S) | ídem | ídem | TF |
+| D3 | `opus/high` | Picker: `rawWindow` a pantalla completa, `setTouchable(true)`; MotionEvent → `{DOWN,MOVE,UP,x,y}` puros hacia la máquina (inyectada, doble); cancelar cierra el picker y devuelve la burbuja | ídem | ídem | TF |
+| D4 | `opus/high` | Efectos: `HIDE_OVERLAY` **antes** de `CAPTURE` (assert sobre el orden de llamadas registrado en los spies), `sleep(≥50)` entre medias, y todo lo bloqueante encolado al worker, nunca en el handler | ídem | ídem | TF |
+| D5 | `sonnet/high` | **Flujo del id** (hoy no es tarea de nadie): `resolveId` → `'repo-conflict'` rechaza con `NAME_REJECTED`; `'device-exists'` pide `prompts.confirm` y, si no se confirma, reintenta con `uniqueId`; `'free'` sigue. En el rechazo: **cero** `files.write` y **cero** `images.save` | ídem | ídem | TF |
+| D6 | `sonnet/high` | **Ejecución del efecto `SELFTEST`** (hoy tampoco): recortar y guardar el PNG a ruta temporal, `screen.match` de esa plantilla contra el frame capturado y devolver `{SELFTEST, ok, similarity}` a la máquina; el efecto `SAVE` mueve el PNG a `assets/templates/` y escribe el JSON | ídem | ídem | TF |
 
 Este job dobla `recorder`, `store`, `storeFs`, `prompts` y `panel`: son
 parámetros inyectados y su contrato está arriba. El e2e con los módulos reales
@@ -508,28 +549,40 @@ es del Job 6.
 
 ### Job 5 — Stream E: panel + store-fs + prompts
 
-| # | Tarea | Ficheros | Check local | TF |
-| --- | --- | --- | --- | --- |
-| E1 | `store-fs.loadDevice`: fichero ausente → `{}`; JSON inválido **o texto que no es objeto** → `{}` + log, **sin lanzar**; válido → los targets | `src/autojs/store-fs.js`, `test/autojs-store-fs.test.js` | `node --test test/autojs-store-fs.test.js` | TF |
-| E2 | `store-fs.saveDevice`: escribe **completo** a un temporal y luego `files.move`; el destino nunca queda a medias; una entrada nueva no borra las anteriores; formato `JSON.stringify(…, null, 2)` terminado en `\n`, y round-trip `saveDevice` → `loadDevice` | ídem | ídem | TF |
-| E3 | `store-fs.saveTemplate`: `images.clip` con el rectángulo exacto → `images.save(ruta, 'png', 100)` → `recycle` **del recorte y solo del recorte** (el frame jamás) | ídem | ídem | TF |
-| E4 | `panel.show`: dos filas por automatización con su nombre y su conmutador; conmutar emite `onModeChange(id, fila)` con la fila **cruda** (`'detector'`/`'action'`); el panel no calcula el modo nuevo ni persiste | `src/autojs/panel.js`, `test/autojs-panel.test.js` | `node --test test/autojs-panel.test.js` | TF |
-| E5 | **Métrica**: aplicar `toggleMode` (doble) sobre el `onModeChange` de E4 y comprobar que `files.write` deja el `mode` nuevo **sin tocar los demás campos** de esa entrada ni las otras entradas | ídem (+ `store-fs`) | ídem | TF |
-| E6 | `prompts` como objeto plano, sin factory: `confirm` → `dialogs.confirm`; `ask` → `dialogs.rawInput`; cancelar devuelve `null` y no una cadena vacía | `src/autojs/prompts.js`, `test/autojs-prompts.test.js` | `node --test test/autojs-prompts.test.js` | TF |
+| # | Route | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- | --- |
+| E1 | `sonnet/medium` | `store-fs.loadDevice`: fichero ausente → `{}`; JSON inválido **o texto que no es objeto** → `{}` + log, **sin lanzar**; válido → los targets | `src/autojs/store-fs.js`, `test/autojs-store-fs.test.js` | `node --test test/autojs-store-fs.test.js` | TF |
+| E2 | `sonnet/high` | `store-fs.saveDevice`: escribe **completo** a un temporal y luego `files.move`; el destino nunca queda a medias; una entrada nueva no borra las anteriores; formato `JSON.stringify(…, null, 2)` terminado en `\n`, y round-trip `saveDevice` → `loadDevice` | ídem | ídem | TF |
+| E3 | `sonnet/high` | `store-fs.saveTemplate`: `images.clip` con el rectángulo exacto → `images.save(ruta, 'png', 100)` → `recycle` **del recorte y solo del recorte** (el frame jamás) | ídem | ídem | TF |
+| E4 | `sonnet/medium` | `panel.show`: dos filas por automatización con su nombre y su conmutador; conmutar emite `onModeChange(id, fila)` con la fila **cruda** (`'detector'`/`'action'`); el panel no calcula el modo nuevo ni persiste | `src/autojs/panel.js`, `test/autojs-panel.test.js` | `node --test test/autojs-panel.test.js` | TF |
+| E5 | `sonnet/medium` | **Métrica**: aplicar `toggleMode` (doble) sobre el `onModeChange` de E4 y comprobar que `files.write` deja el `mode` nuevo **sin tocar los demás campos** de esa entrada ni las otras entradas | ídem (+ `store-fs`) | ídem | TF |
+| E6 | `haiku/low+delegate` | `prompts` como objeto plano, sin factory: `confirm` → `dialogs.confirm`; `ask` → `dialogs.rawInput`; cancelar devuelve `null` y no una cadena vacía | `src/autojs/prompts.js`, `test/autojs-prompts.test.js` | `node --test test/autojs-prompts.test.js` | TF |
 
 ### Job 6 — integración (1 sesión; requiere los PRs de Jobs 1–5 mergeados)
 
-| # | Tarea | Ficheros | Check local | TF |
-| --- | --- | --- | --- | --- |
-| F1 | **La métrica del spec** (`overlay-config-mode.md` §Success metric — no se copia aquí: F6 evalúa contra el spec, y una copia que se ajustara al integrar dejaría a `/flywheel-verify` midiendo otra cosa). Deltas de este plan: los módulos reales sustituyen a los dobles de D1–D6, así que **F1 reescribe el guion de grabación de D3/D4, no lo amplía**; y dos asserts que vuelven comprobables dos salvaguardas que hoy son prosa — `press`/`tapper.tap` con **0 llamadas** en todo el recorrido («grabar nunca pulsa»), y las claves de la entrada serializada ⊆ el schema de DATA.md («solo geometría y nombres») | `test/autojs-overlay.test.js`, `src/autojs/overlay.js` | `node --test test/autojs-overlay.test.js` | TF |
-| F2 | Caso compuesto de watcher: `task-machine`, `toTap` y `effective` reales sobre un target del repo y uno grabado con `tapAt` → el tap del grabado sale escalado desde **su** `baseResolution` | `test/watcher.test.js` | `node --test test/watcher.test.js` | TF |
-| F3 | `main.js`: burbuja por defecto; `merge(targets, storeFs.loadDevice())`; `validate(settings, merged, targets)` y **cuarentena por id** (una entrada inválida se pone en `off` con toast y log y el resto arranca: impedir el arranque dejaría al owner sin la interfaz desde la que desactivarla); task de `entry.task` para las grabadas y de `src/tasks/` para las del repo; `effective` + `scaleRect(cfg.region, cfg.baseResolution, deviceRes)` una vez por id; `run` = watcher; `■` → `isCancelled`; `try/finally` con `screen.release()` y `overlay.release()` | `main.js` | `node --check main.js` exit 0 | — |
-| F4 | Guardas sobre la config real: `data/targets.json` parsea, `validate(settings, merge(repo, device)).ok`, `dryRun === true`, los nuevos settings presentes y > 0 | `test/config.test.js` | `bash run-tests.sh` exit 0 | TF |
-| F5 | `docs/DEVICE-SETUP.md`: permiso de overlay, flujo de grabación paso a paso, panel y sus dos conmutadores, sync `data/` → repo | `docs/DEVICE-SETUP.md` | los cuatro epígrafes: `for k in overlay grabaci panel sync; do grep -qi "$k" docs/DEVICE-SETUP.md || exit 1; done` | — |
-| F5b | `src/runner.js` deja de ser código muerto: `createRunner` pasa a envolver `createWatcher` con una automatización en `act`, `publish` no-op e `idleIntervalMs` inalcanzable. Tras F3 nada en producción lo requiere, y dejarlo con sus 20 tests vigilando un módulo que nadie llama es peor que borrarlo: parece mantenido. Así esos tests pasan a ser lo que este plan dice que son — la red del camino N=1 **sobre el bucle real** | `src/runner.js` | `node --test test/runner.test.js` sin tocar el fichero de test | — |
-| F6 | `/flywheel-verify overlay-config-mode` | — | métrica del spec PASS con evidencia | — |
-| F7 | `/flywheel-review` | — | sin Critical/High abiertos | — |
-| F8 | `/flywheel-compound` + `docs/BACKLOG.md` + spec `Status:` → Job 7; PR con `Closes #33`; comentar en el epic | `LEARNINGS.md`, `docs/BACKLOG.md`, spec | push OK | — |
+| # | Route | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- | --- |
+| F1 | `opus/high` | **La métrica del spec** (`overlay-config-mode.md` §Success metric — no se copia aquí: F6 evalúa contra el spec, y una copia que se ajustara al integrar dejaría a `/flywheel-verify` midiendo otra cosa). Deltas de este plan: los módulos reales sustituyen a los dobles de D1–D6, así que **F1 reescribe el guion de grabación de D3/D4, no lo amplía**; y dos asserts que vuelven comprobables dos salvaguardas que hoy son prosa — `press`/`tapper.tap` con **0 llamadas** en todo el recorrido («grabar nunca pulsa»), y las claves de la entrada serializada ⊆ el schema de DATA.md («solo geometría y nombres») | `test/autojs-overlay.test.js`, `src/autojs/overlay.js` | `node --test test/autojs-overlay.test.js` | TF |
+| F2 | `sonnet/medium` | Caso compuesto de watcher: `task-machine`, `toTap` y `effective` reales sobre un target del repo y uno grabado con `tapAt` → el tap del grabado sale escalado desde **su** `baseResolution` | `test/watcher.test.js` | `node --test test/watcher.test.js` | TF |
+| F3 | `opus/high` | `main.js`: burbuja por defecto; `merge(targets, storeFs.loadDevice())`; `validate(settings, merged, targets)` y **cuarentena por id** (una entrada inválida se pone en `off` con toast y log y el resto arranca: impedir el arranque dejaría al owner sin la interfaz desde la que desactivarla); task de `entry.task` para las grabadas y de `src/tasks/` para las del repo; `effective` + `scaleRect(cfg.region, cfg.baseResolution, deviceRes)` una vez por id; `run` = watcher; `■` → `isCancelled`; `try/finally` con `screen.release()` y `overlay.release()` | `main.js`, `test/main.test.js` | `node --test test/main.test.js`: con una entrada inválida y dos válidas, la inválida queda en `off` con su toast y **las otras dos arrancan**; `screen.release()` y `overlay.release()` una vez cada uno **también cuando el watcher lanza**; `scaleRect` una vez por id, no una por frame | TF |
+| F4 | `sonnet/medium` | Guardas sobre la config real: `data/targets.json` parsea, `validate(settings, merge(repo, device)).ok`, `dryRun === true`, los nuevos settings presentes y > 0 | `test/config.test.js` | `bash run-tests.sh` exit 0 | TF |
+| F5 | `haiku/low+delegate` | `docs/DEVICE-SETUP.md`: permiso de overlay, flujo de grabación paso a paso, panel y sus dos conmutadores, sync `data/` → repo | `docs/DEVICE-SETUP.md` | los cuatro epígrafes: `for k in overlay grabaci panel sync; do grep -qi "$k" docs/DEVICE-SETUP.md || exit 1; done` | — |
+| F5b | `sonnet/high` | `src/runner.js` deja de ser código muerto: `createRunner` pasa a envolver `createWatcher` con una automatización en `act`, `publish` no-op e `idleIntervalMs` inalcanzable. Tras F3 nada en producción lo requiere, y dejarlo con sus 20 tests vigilando un módulo que nadie llama es peor que borrarlo: parece mantenido. Así esos tests pasan a ser lo que este plan dice que son — la red del camino N=1 **sobre el bucle real** | `src/runner.js` | `node --test test/runner.test.js` sin tocar el fichero de test | — |
+| F6 | `sonnet/medium` | `/flywheel-verify overlay-config-mode` | — | métrica del spec PASS con evidencia | — |
+| F7 | `sonnet/high` | `/flywheel-review` | — | sin Critical/High abiertos | — |
+| F8 | `sonnet/medium` | `/flywheel-compound` + `docs/BACKLOG.md` + spec `Status:` → Job 7; PR con `Closes #33`; comentar en el epic | `LEARNINGS.md`, `docs/BACKLOG.md`, spec | push OK | — |
+
+F3 estrena `test/main.test.js` porque `node --check` solo probaba que el
+composition root parsea: la cuarentena, el `finally` y el «una vez por id» son
+justo lo que un cableado mal hecho rompe sin dejar de ser sintaxis válida. El
+fichero se ejecuta al requerirlo (`main();` al final), y eso **no se arregla
+poniéndole un guard de autorun**: `require.main === module` es un nodismo que
+Rhino no garantiza, así que en el móvil evaluaría a falso y la app no arrancaría
+—un fallo mudo, en producción, para ganar comodidad en un test—. Ya no hace
+falta fiarse de esta nota: `require.main` está en `test/rhino-compat.test.js`
+§`REGLAS` y el guard pone la suite roja. El test lo requiere y deja que corra: instala los globals (mocks 0.4a/0.4b), muta el
+`settings` ya cacheado para que el bucle pare en la primera vuelta, y hace
+`delete require.cache` entre escenarios.
 
 ### Job 7 — dispositivo (owner + móvil; tras Job 6; no automatizable)
 
@@ -557,14 +610,15 @@ dice el `Status:` de `close-loot-bag.md`.
 
 Nuevos: `src/core/{target-store,recorder-machine,watcher}.js`,
 `src/autojs/{overlay,panel,store-fs,prompts}.js`, `data/targets.json`, sus
-`test/*.test.js`. Modificados: `src/config/settings.js`, `src/core/{config-validate,task-machine,target-resolver}.js`,
+`test/*.test.js`, y `test/main.test.js` (F3). Modificados:
+`src/config/settings.js`, `src/core/{config-validate,task-machine,target-resolver}.js`,
 `main.js`, `test/{mocks/autojs-globals,config,config-validate,task-machine,target-resolver}.js`,
 `DATA.md`, `docs/DEVICE-SETUP.md`, `docs/BACKLOG.md`, spec.
 Dependencias externas: **ninguna** (Node ≥ 22; AutoJS6 en el móvil).
 
 `src/runner.js` **no se toca**: el watcher es su hermano multi-automatización, no
 su sustituto. Sus **20 tests** (451 son las *líneas* del fichero; la suite
-entera son 166) siguen siendo la red del camino de una sola tarea, y F5b los
+entera son 174) siguen siendo la red del camino de una sola tarea, y F5b los
 reconecta al bucle real para que no acaben vigilando un módulo que ya no llama
 nadie.
 
@@ -599,8 +653,8 @@ settings o desde task siga siendo un **error** es innegociable.
 
 ## Issues
 
-Epic propio del spec: **#13**. PR del plan: **#26** — mergearlo es la
-aprobación; el estado vivo lo lleva el `Status:` del spec.
+Epic propio del spec: **#13**. PR del plan: **#35**, mergeado el 2026-09-09 —
+mergearlo fue la aprobación; el estado vivo lo lleva el `Status:` del spec.
 
 | Job | Issue | Rama | Requiere |
 | --- | --- | --- | --- |

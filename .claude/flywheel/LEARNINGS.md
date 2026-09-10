@@ -1,5 +1,34 @@
 # flywheel learnings
 
+## decision: un plan ya repartido se enriquece por columna, no renumerando sus tareas
+
+<!-- fw: type=decision; date=2026-09-09; files=.claude/flywheel/specs/close-loot-bag.plan.md,.claude/flywheel/specs/overlay-config-mode.plan.md; spec=overlay-config-mode; branch=claude/update-flywheel-plugin-i93ina; evidence=flywheel 0.39.0 fija el bloque `### T<n>` con `- route:`; los dos planes del repo son tablas con ids A1/C7/D3 citados por 16 issues, sus prompts de job y §Salvaguardas; `plan-route.sh` solo parsea el bloque -->
+
+Al llegar el routing P27 (flywheel 0.39.0) los dos planes ya estaban aprobados y
+uno repartido en ocho sesiones. Adoptar el formato del skill al pie de la letra
+—bloques `### T<n>`— exigía renumerar A1…F8 a T1…T45, y esos ids son la
+referencia de las issues, de los prompts de arranque ya publicados y de la tabla
+de salvaguardas. Peor: `CLAUDE.md` §Prompts de job prohíbe a las sesiones hijas
+arreglar un contrato que no encaja, así que la renumeración las habría dejado
+leyendo un plan que no cita su issue, sin poder corregirlo.
+
+Se añadió una columna `Route` a las tablas. La regla que sale de aquí:
+
+- **Un formato nuevo se retrofitea por adición mientras los ids sean una clave
+  externa.** Lo que la herramienta necesita (el tier por tarea) casi nunca es lo
+  mismo que su sintaxis (el bloque); si el dato cabe sin tocar la clave, cabe.
+- **El precio se escribe en el sitio donde se paga.** `plan-route.sh` no linta
+  una tabla: sale con exit 2. Está anotado en §Tareas de los dos planes, no aquí
+  ni en un backlog, porque quien lo va a sufrir es quien abra el plan.
+- **La deuda muere sola.** No hay tarea de migración: el próximo plan escrito de
+  cero nace en formato bloque y se lintará. Migrar los viejos costaría los
+  contratos y no compraría nada — su trabajo o está hecho o está repartido.
+
+Corolario sobre el propio routing: un job es una sesión pero sus tareas no
+comparten tier (el Job 3 abre en `opus/high`, baja a `sonnet` y vuelve a subir).
+La tabla es una previsión, no un techo: la regla de escalar al segundo rojo la
+pisa siempre.
+
 ## decision: un modo «solo observa» que no corre la máquina no puede enseñar lo que hay que verificar
 
 <!-- fw: type=decision; date=2026-09-09; files=.claude/flywheel/specs/overlay-config-mode.md,.claude/flywheel/specs/overlay-config-mode.plan.md; spec=overlay-config-mode; pr=26; branch=claude/simplify-pr-review-workflow-he9vpq; evidence=§R prometía «un dryRun por automatización», §A lo implementaba sin `step` y O.7.3 pedía el tap resuelto antes de armar la acción: sin `step` no se emite TAP, no se llama a `toTap` y no existe tap resuelto — criterio de aceptación irrealizable en el orden escrito -->

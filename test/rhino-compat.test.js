@@ -5,6 +5,12 @@
 // `.claude/flywheel/specs/close-loot-bag.plan.md` (§Norma de sintaxis) y aquí
 // se comprueba por grep sobre el fuente.
 //
+// La lista no es solo sintaxis: cae aquí todo lo que Rhino NO ejecuta como
+// Node. `require.main` es el caso peligroso, porque no revienta — evalua a
+// falso y el fichero simplemente no arranca. Un `if (require.main === module)`
+// puesto para poder requerir el entrypoint desde un test se lleva por delante
+// la app en el movil, en silencio y solo alli.
+//
 // El grep va sobre el código con comentarios y literales de texto ya retirados:
 // un `...` dentro de un comentario o un `?.` dentro de un string no son
 // sintaxis y no deben tumbar la suite. Efecto colateral aceptado: lo que viva
@@ -37,6 +43,9 @@ const REGLAS = [
   { nombre: 'class', patron: /(?<![.\w$])class\b/ },
   { nombre: 'import', patron: /(?<![.\w$])import\b/ },
   { nombre: 'export', patron: /(?<![.\w$])export\b/ },
+  // No es sintaxis ES2015+: es un nodismo. Rhino no lo define, asi que un guard
+  // de autorun evalua a falso y el entrypoint no corre. Fallo mudo, en el movil.
+  { nombre: 'require.main', patron: /(?<![.\w$])require\.main\b/ },
 ];
 
 // Sustituye comentarios y literales de texto por vacío conservando los saltos
@@ -109,6 +118,7 @@ test('el detector caza cada construcción prohibida', () => {
     ['class', 'class Tapper {}'],
     ['import', 'import x from "y";'],
     ['export', 'export const a = 1;'],
+    ['require.main', 'if (require.main === module) main();'],
   ];
   casos.forEach(([regla, fuente]) => {
     const reglas = buscarProhibido(fuente).map((h) => h.regla);
@@ -126,6 +136,9 @@ test('el detector no acusa la sintaxis permitida en Rhino', () => {
     'exports.toTap = toTap;',
     'const d = cond ? 1 : 2;',
     'const clase = obj.class;',
+    'const main = require("./main");',
+    'const m = app.require.main;',
+    'module.exports = { main: main };',
   ].join('\n');
   assert.deepEqual(buscarProhibido(permitido), []);
 });

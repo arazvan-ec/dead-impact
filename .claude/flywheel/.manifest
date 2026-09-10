@@ -1,4 +1,5 @@
 .claude/agents/evaluator.md
+.claude/agents/executor.md
 .claude/agents/reviewer-correctness.md
 .claude/agents/reviewer-performance.md
 .claude/agents/reviewer-security.md
@@ -6,7 +7,10 @@
 .claude/flywheel/VERSION
 .claude/flywheel/bin/bash-allow.sh
 .claude/flywheel/bin/gate.sh
+.claude/flywheel/bin/plan-route.sh
 .claude/flywheel/bin/read-prime.sh
+.claude/flywheel/bin/route-tiers.txt
+.claude/flywheel/bin/run-cost.sh
 .claude/flywheel/bin/session-start.sh
 .claude/flywheel/bin/write-allow.sh
 .claude/skills/flywheel-autoloop/SKILL.md

@@ -155,10 +155,11 @@ createRunner({machine, toTap, cfg, regionDev, baseRes, deviceRes, settings, scre
 // log solo en frames con match != null (similarity que tunear), TAP/STOP o cambio de lastVerify; latido cada settings.logEveryFrames
 ```
 
-Norma de sintaxis en `src/` (Rhino): ES5 + `let/const`, arrow functions y
-template strings; **prohibido** `??`, `?.`, spread/rest `...`, `async/await`,
-`class`, `import/export`. `test/rhino-compat.test.js` (Job 0) lo comprueba por
-grep. Los tests corren en Node 22.
+Norma de sintaxis en `src/` y `main.js` (Rhino): ES5 + `let/const`, arrow
+functions y template strings. Lo prohibido lo fija y lo vigila
+`test/rhino-compat.test.js` §`REGLAS` (Job 0), y **no se copia aquí**: esta
+sección sí lo hacía y se quedó atrás en cuanto el guardián creció con
+`require.main`. Los tests corren en Node 22 y no están sujetos a la norma.
 
 ## Notas de contrato resueltas (Job 5, integración)
 
@@ -217,6 +218,13 @@ así que el permiso para usarlas vive donde ellas.
 
 TF = test-first (`/flywheel-work`). Cada tarea = 1 commit atómico con su check
 en verde.
+
+**Sin columna `Route`**: este plan cerró (Jobs 0–6, issues #4–#10) antes de que
+llegara el routing por tarea, y los planes cerrados no se retrofitean. Rutear
+tareas ya ejecutadas no dirige nada y se lee como registro de unos tiers que
+nunca corrieron; además obligaría a repetir el retrofit con cada campo nuevo que
+el plugin añada. El routing es para el trabajo que se va a ejecutar: lo lleva
+`overlay-config-mode.plan.md`, y lo linta `test/plan-routes.test.js`.
 
 ### Job 0 — cimientos (1 sesión, secuencial; bloquea Jobs 1–4)
 
