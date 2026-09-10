@@ -7,7 +7,7 @@ Spec: `overlay-config-mode.md` (firmado 2026-09-08 con D1–D4 y A1, enmendado
 con el hecho que lo provoca, no en una tarea posterior.
 
 Punto de partida comprobado (`main` tras el merge de #38): suite en verde con
-**178 tests** vía `bash run-tests.sh` (Node v22.22.2, cero dependencias);
+**174 tests** vía `bash run-tests.sh` (Node v22.22.2, cero dependencias);
 `src/core/` con `scaling`, `humanize`, `target-resolver`, `task-machine`,
 `config-validate`; `src/autojs/` con `env`, `screen`, `tapper`; `src/runner.js`;
 un target (`close-loot-bag`) sin calibrar y su task; `test/mocks/autojs-globals.js`
@@ -618,7 +618,7 @@ Dependencias externas: **ninguna** (Node ≥ 22; AutoJS6 en el móvil).
 
 `src/runner.js` **no se toca**: el watcher es su hermano multi-automatización, no
 su sustituto. Sus **20 tests** (451 son las *líneas* del fichero; la suite
-entera son 178) siguen siendo la red del camino de una sola tarea, y F5b los
+entera son 174) siguen siendo la red del camino de una sola tarea, y F5b los
 reconecta al bucle real para que no acaben vigilando un módulo que ya no llama
 nadie.
 

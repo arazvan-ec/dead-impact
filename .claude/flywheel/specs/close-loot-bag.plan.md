@@ -217,91 +217,76 @@ así que el permiso para usarlas vive donde ellas.
 ## Tareas
 
 TF = test-first (`/flywheel-work`). Cada tarea = 1 commit atómico con su check
-en verde. **Route** = el tier de modelo/esfuerzo al que `/flywheel-work` ejecuta
-la tarea (P27, flywheel 0.39.0); los tiers los define
-`.claude/flywheel/bin/route-tiers.txt` y la rúbrica de a cuál va cada tarea vive
-en el skill `flywheel-plan` §Routing — aquí no se repite.
+en verde.
 
-| Tier | Route | Tareas |
-| --- | --- | --- |
-| T1 mecánica | `haiku/low+delegate` | 0.1, 0.3, A4, B7, C3, D0, D5, D6 |
-| T2 por defecto | `sonnet/medium` | 0.2, A1, A2, A3, B1, B2, B3, B5, C1, C2, C4, D1, D2, D4, E1, E3, E5 |
-| T2, esfuerzo alto | `sonnet/high` | B6, D3 |
-| T3 juicio | `opus/high` | B4, E2, E4, Job 6 |
-
-El paso más arriesgado corre en el tier de arriba: **B4**, por el motivo que da
-§Ficheros, dependencias y riesgo. Esfuerzo alto dentro del T2 = *check* sutil:
-B6 encadena la máquina real con los dobles, D3 vigila que ningún frame se
-recicle.
-
-`plan-route.sh` no linta este fichero (exit 2, «no task blocks found»): las
-tablas y los ids se mantienen porque son clave externa de las ocho issues, de los
-prompts de job ya publicados y de §Salvaguardas. El porqué, y por qué la deuda no
-se migra: `LEARNINGS.md` §*un plan ya repartido se enriquece por columna*.
+**Sin columna `Route`**: este plan cerró (Jobs 0–6, issues #4–#10) antes de que
+llegara el routing por tarea, y los planes cerrados no se retrofitean. Rutear
+tareas ya ejecutadas no dirige nada y se lee como registro de unos tiers que
+nunca corrieron; además obligaría a repetir el retrofit con cada campo nuevo que
+el plugin añada. El routing es para el trabajo que se va a ejecutar: lo lleva
+`overlay-config-mode.plan.md`, y lo linta `test/plan-routes.test.js`.
 
 ### Job 0 — cimientos (1 sesión, secuencial; bloquea Jobs 1–4)
 
-| # | Route | Tarea | Ficheros | Check local | TF |
-| --- | --- | --- | --- | --- | --- |
-| 0.1 | `haiku/low+delegate` | Spec `Status:` → `in work — plan aprobado <fecha>; siguiente: Jobs 1–4 (#6 #7 #8 #9)` | `close-loot-bag.md` | `grep -q 'plan aprobado' .claude/flywheel/specs/close-loot-bag.md` | — |
-| 0.2 | `sonnet/medium` | `run-tests.sh` = `cd` al repo + `exec node --test test/*.test.js` (en Node 22 `node --test test/` falla y trataría `test/mocks/*` como tests — comprobado 2026-09-08) + `test/rhino-compat.test.js` (grep de la sintaxis prohibida sobre `src/**/*.js`; pasa con `src/` vacío) | `run-tests.sh`, `test/rhino-compat.test.js` | `bash run-tests.sh` exit 0 y su TAP solo lista `*.test.js` | TF |
-| 0.3 | `haiku/low+delegate` | PR a `main` con `Closes #4`; al mergear, comentar en el epic que Jobs 1–4 quedan desbloqueados | — | PR mergeado | — |
+| # | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- |
+| 0.1 | Spec `Status:` → `in work — plan aprobado <fecha>; siguiente: Jobs 1–4 (#6 #7 #8 #9)` | `close-loot-bag.md` | `grep -q 'plan aprobado' .claude/flywheel/specs/close-loot-bag.md` | — |
+| 0.2 | `run-tests.sh` = `cd` al repo + `exec node --test test/*.test.js` (en Node 22 `node --test test/` falla y trataría `test/mocks/*` como tests — comprobado 2026-09-08) + `test/rhino-compat.test.js` (grep de la sintaxis prohibida sobre `src/**/*.js`; pasa con `src/` vacío) | `run-tests.sh`, `test/rhino-compat.test.js` | `bash run-tests.sh` exit 0 y su TAP solo lista `*.test.js` | TF |
+| 0.3 | PR a `main` con `Closes #4`; al mergear, comentar en el epic que Jobs 1–4 quedan desbloqueados | — | PR mergeado | — |
 
 ### Job 1 — Stream A: geometría (`src/core/scaling.js`, `humanize.js`, `target-resolver.js`)
 
-| # | Route | Tarea | Ficheros | Check local | TF |
-| --- | --- | --- | --- | --- | --- |
-| A1 | `sonnet/medium` | `scalePoint`/`scaleRect`: identidad a misma res; 1080x2400→720x1600 escala por eje y redondea; lanza con dimensión ≤ 0 | `src/core/scaling.js`, `test/scaling.test.js` | `node --test test/scaling.test.js` | TF |
-| A2 | `sonnet/medium` | `makeRng(seed)` determinista; `randInt` inclusivo (rng=0 → min, rng→1⁻ → max); `jitter` acotado por `maxPx` | `src/core/humanize.js`, `test/humanize.test.js` | `node --test test/humanize.test.js` | TF |
-| A3 | `sonnet/medium` | `toTap` según contrato: template sin escalar + jitter acotado; fallback escalado + jitter; `durationMs ∈ [min,max]`; determinista con `makeRng` | `src/core/target-resolver.js`, `test/target-resolver.test.js` | `node --test test/target-resolver.test.js` | TF |
-| A4 | `haiku/low+delegate` | Suite verde; PR con `Closes #6` | — | `bash run-tests.sh` exit 0 | — |
+| # | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- |
+| A1 | `scalePoint`/`scaleRect`: identidad a misma res; 1080x2400→720x1600 escala por eje y redondea; lanza con dimensión ≤ 0 | `src/core/scaling.js`, `test/scaling.test.js` | `node --test test/scaling.test.js` | TF |
+| A2 | `makeRng(seed)` determinista; `randInt` inclusivo (rng=0 → min, rng→1⁻ → max); `jitter` acotado por `maxPx` | `src/core/humanize.js`, `test/humanize.test.js` | `node --test test/humanize.test.js` | TF |
+| A3 | `toTap` según contrato: template sin escalar + jitter acotado; fallback escalado + jitter; `durationMs ∈ [min,max]`; determinista con `makeRng` | `src/core/target-resolver.js`, `test/target-resolver.test.js` | `node --test test/target-resolver.test.js` | TF |
+| A4 | Suite verde; PR con `Closes #6` | — | `bash run-tests.sh` exit 0 | — |
 
 ### Job 2 — Stream B: máquina de estados + runner — el paso automatizable más arriesgado
 
-| # | Route | Tarea | Ficheros | Check local | TF |
-| --- | --- | --- | --- | --- | --- |
-| B1 | `sonnet/medium` | `init` + reglas 1–2: los 3 STOP con su `reason`, DONE absorbe eventos, TICK solo duerme | `src/core/task-machine.js`, `test/task-machine.test.js` | `node --test test/task-machine.test.js` | TF |
-| B2 | `sonnet/medium` | Reglas 3–4: hit → `misses = 0` + TAP template; `fallbackNow` → TAP fallback sin tocar `misses`; fallback deshabilitado → nunca TAP fallback aunque `misses ≥ N`; verify `'none'` → sin COOLDOWN; miss → `misses++` + ruido en ventana acotada | ídem | ídem | TF |
-| B3 | `sonnet/medium` | Regla 5 template: `gone` / `visible` | ídem | ídem | TF |
-| B4 | `opus/high` | Regla 5 fallback: casos baseline alto / bajo / null, diff null, `factor·baseline ≥ 1` → cada `reason`; el frame de verify no alimenta `noise` | ídem | ídem | TF |
-| B5 | `sonnet/medium` | Pureza (`Object.freeze` recursivo) + guion `[miss, miss, hit, gone]` → exactamente 1 TAP | ídem | ídem | TF |
-| B6 | `sonnet/high` | `runner.js` con la máquina REAL y `toTap`/`screen`/`tapper` falsos: guion `[null, null, hit, gone, null…]` → 1 `tapper.tap`; `dryRun` → `tapper.tap` nunca llamado y el log lleva el tap; frame null → TICK (no cuenta miss; para por `maxRuntimeMs` con reloj falso); `isCancelled` → stop `'user'`; fallback deshabilitado → `regionDiff` nunca llamado; log solo con candidato/TAP/STOP + latido | `src/runner.js`, `test/runner.test.js` | `node --test test/runner.test.js` | TF |
-| B7 | `haiku/low+delegate` | Suite verde; PR con `Closes #7` | — | `bash run-tests.sh` exit 0 | — |
+| # | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- |
+| B1 | `init` + reglas 1–2: los 3 STOP con su `reason`, DONE absorbe eventos, TICK solo duerme | `src/core/task-machine.js`, `test/task-machine.test.js` | `node --test test/task-machine.test.js` | TF |
+| B2 | Reglas 3–4: hit → `misses = 0` + TAP template; `fallbackNow` → TAP fallback sin tocar `misses`; fallback deshabilitado → nunca TAP fallback aunque `misses ≥ N`; verify `'none'` → sin COOLDOWN; miss → `misses++` + ruido en ventana acotada | ídem | ídem | TF |
+| B3 | Regla 5 template: `gone` / `visible` | ídem | ídem | TF |
+| B4 | Regla 5 fallback: casos baseline alto / bajo / null, diff null, `factor·baseline ≥ 1` → cada `reason`; el frame de verify no alimenta `noise` | ídem | ídem | TF |
+| B5 | Pureza (`Object.freeze` recursivo) + guion `[miss, miss, hit, gone]` → exactamente 1 TAP | ídem | ídem | TF |
+| B6 | `runner.js` con la máquina REAL y `toTap`/`screen`/`tapper` falsos: guion `[null, null, hit, gone, null…]` → 1 `tapper.tap`; `dryRun` → `tapper.tap` nunca llamado y el log lleva el tap; frame null → TICK (no cuenta miss; para por `maxRuntimeMs` con reloj falso); `isCancelled` → stop `'user'`; fallback deshabilitado → `regionDiff` nunca llamado; log solo con candidato/TAP/STOP + latido | `src/runner.js`, `test/runner.test.js` | `node --test test/runner.test.js` | TF |
+| B7 | Suite verde; PR con `Closes #7` | — | `bash run-tests.sh` exit 0 | — |
 
 ### Job 3 — Stream C: configuración (`src/config/*`, `src/core/config-validate.js`)
 
-| # | Route | Tarea | Ficheros | Check local | TF |
-| --- | --- | --- | --- | --- | --- |
-| C1 | `sonnet/medium` | `validate`: config válida → ok; un test por invariante estática con su mensaje | `src/core/config-validate.js`, `test/config-validate.test.js` | `node --test test/config-validate.test.js` | TF |
-| C2 | `sonnet/medium` | `effective`: merge por capas (`task.stops` y `target.cooldownMs` pisan defaults); `task.stops.maxConsecutiveMisses` por debajo del fallback → error; verify desconocido → error; `targetId` ≠ id → error | ídem | ídem | TF |
-| C3 | `haiku/low+delegate` | `settings.js` (defaults del contrato) + `targets.js` (`close-loot-bag`, coords placeholder marcadas, `fallback.enabled: false`) + DATA.md: registro task `{targetId, verify, stops?}` en `src/tasks/<id>.js` | `src/config/settings.js`, `src/config/targets.js`, `.claude/flywheel/DATA.md` | `node -e 'require("./src/config/settings");require("./src/config/targets")'` exit 0 | — |
-| C4 | `sonnet/medium` | Test de salvaguardas sobre la config real: `validate(settings, targets).ok`, `dryRun === true`, cada `fallback.enabled === false`, 3 stops > 0; suite verde; PR con `Closes #8` | `test/config.test.js` | `bash run-tests.sh` exit 0 | TF |
+| # | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- |
+| C1 | `validate`: config válida → ok; un test por invariante estática con su mensaje | `src/core/config-validate.js`, `test/config-validate.test.js` | `node --test test/config-validate.test.js` | TF |
+| C2 | `effective`: merge por capas (`task.stops` y `target.cooldownMs` pisan defaults); `task.stops.maxConsecutiveMisses` por debajo del fallback → error; verify desconocido → error; `targetId` ≠ id → error | ídem | ídem | TF |
+| C3 | `settings.js` (defaults del contrato) + `targets.js` (`close-loot-bag`, coords placeholder marcadas, `fallback.enabled: false`) + DATA.md: registro task `{targetId, verify, stops?}` en `src/tasks/<id>.js` | `src/config/settings.js`, `src/config/targets.js`, `.claude/flywheel/DATA.md` | `node -e 'require("./src/config/settings");require("./src/config/targets")'` exit 0 | — |
+| C4 | Test de salvaguardas sobre la config real: `validate(settings, targets).ok`, `dryRun === true`, cada `fallback.enabled === false`, 3 stops > 0; suite verde; PR con `Closes #8` | `test/config.test.js` | `bash run-tests.sh` exit 0 | TF |
 
 ### Job 4 — Stream D: adaptadores AutoJS6 + ficheros de dispositivo (`src/autojs/*`, `test/mocks/`, `docs/DEVICE-SETUP.md`, `project.json`, `assets/templates/README.md`)
 
-| # | Route | Tarea | Ficheros | Check local | TF |
-| --- | --- | --- | --- | --- | --- |
-| D0 | `haiku/low+delegate` | `project.json` (name, `main: "main.js"`, versionName/versionCode, packageName; sin exclusión de directorios: la doc no documenta el campo y `test/` en el móvil es inocuo) + `assets/templates/README.md` (convención `<id>@<WxH>.png`, recorte desde captura nativa sin reescalar) | `project.json`, `assets/templates/README.md` | `node -e 'JSON.parse(require("fs").readFileSync("project.json","utf8"))'` exit 0; `test -f assets/templates/README.md` | — |
-| D1 | `sonnet/medium` | `test/mocks/autojs-globals.js`: `install(overrides) → spies` / `uninstall()` sobre `globalThis` (`images.{requestScreenCapture,captureScreen,read,matchTemplate,clip}`, `press`, `auto.waitFor`, `device.{width,height}`, `toast`, `sleep`); imágenes falsas `{width,height,getBitmap().getPixels(…),recycle(),recycled}` | `test/mocks/autojs-globals.js` | requerible desde un test; no es `*.test.js` | — |
-| D2 | `sonnet/medium` | `env.js`: `waitFor` invocado; captura denegada → toast + `null` sin reintento; concedida → deviceRes | `src/autojs/env.js`, `test/autojs-env.test.js` | `node --test test/autojs-env.test.js` | TF |
-| D3 | `sonnet/high` | `screen.js` según contrato: `match` devuelve el mejor candidato o null; PNG ausente → error; `images.read` una vez por plantilla; `release` recicla cada plantilla una vez y jamás un frame; `capture` propaga null | `src/autojs/screen.js`, `test/autojs-screen.test.js` | `node --test test/autojs-screen.test.js` | TF |
-| D4 | `sonnet/medium` | `regionDiff`: idénticas → 0; opuestas → 1; sin frame previo → null; una llamada Java por imagen | ídem | ídem | TF |
-| D5 | `haiku/low+delegate` | `tapper.js`: objeto `{tap}` → `press(round(x), round(y), durationMs)` | `src/autojs/tapper.js` | `node --check src/autojs/tapper.js` exit 0 | — |
-| D6 | `haiku/low+delegate` | `docs/DEVICE-SETUP.md`: instalar AutoJS6, accesibilidad, permiso de captura, copiar el proyecto, primer arranque en `dryRun`, primer tap real fuera del juego, leer el log de similarity para fijar el threshold; suite verde; PR con `Closes #9` | `docs/DEVICE-SETUP.md` | `test -f docs/DEVICE-SETUP.md`; `bash run-tests.sh` exit 0 | — |
+| # | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- |
+| D0 | `project.json` (name, `main: "main.js"`, versionName/versionCode, packageName; sin exclusión de directorios: la doc no documenta el campo y `test/` en el móvil es inocuo) + `assets/templates/README.md` (convención `<id>@<WxH>.png`, recorte desde captura nativa sin reescalar) | `project.json`, `assets/templates/README.md` | `node -e 'JSON.parse(require("fs").readFileSync("project.json","utf8"))'` exit 0; `test -f assets/templates/README.md` | — |
+| D1 | `test/mocks/autojs-globals.js`: `install(overrides) → spies` / `uninstall()` sobre `globalThis` (`images.{requestScreenCapture,captureScreen,read,matchTemplate,clip}`, `press`, `auto.waitFor`, `device.{width,height}`, `toast`, `sleep`); imágenes falsas `{width,height,getBitmap().getPixels(…),recycle(),recycled}` | `test/mocks/autojs-globals.js` | requerible desde un test; no es `*.test.js` | — |
+| D2 | `env.js`: `waitFor` invocado; captura denegada → toast + `null` sin reintento; concedida → deviceRes | `src/autojs/env.js`, `test/autojs-env.test.js` | `node --test test/autojs-env.test.js` | TF |
+| D3 | `screen.js` según contrato: `match` devuelve el mejor candidato o null; PNG ausente → error; `images.read` una vez por plantilla; `release` recicla cada plantilla una vez y jamás un frame; `capture` propaga null | `src/autojs/screen.js`, `test/autojs-screen.test.js` | `node --test test/autojs-screen.test.js` | TF |
+| D4 | `regionDiff`: idénticas → 0; opuestas → 1; sin frame previo → null; una llamada Java por imagen | ídem | ídem | TF |
+| D5 | `tapper.js`: objeto `{tap}` → `press(round(x), round(y), durationMs)` | `src/autojs/tapper.js` | `node --check src/autojs/tapper.js` exit 0 | — |
+| D6 | `docs/DEVICE-SETUP.md`: instalar AutoJS6, accesibilidad, permiso de captura, copiar el proyecto, primer arranque en `dryRun`, primer tap real fuera del juego, leer el log de similarity para fijar el threshold; suite verde; PR con `Closes #9` | `docs/DEVICE-SETUP.md` | `test -f docs/DEVICE-SETUP.md`; `bash run-tests.sh` exit 0 | — |
 
 ### Job 5 — integración (1 sesión; requiere los PRs de Jobs 1–4 mergeados)
 
-| # | Route | Tarea | Ficheros | Check local | TF |
-| --- | --- | --- | --- | --- | --- |
-| E1 | `sonnet/medium` | Caso compuesto en `test/runner.test.js`: máquina, `toTap` y `effective` REALES con pantalla falsa `[null, null, hit, null, null…]` → exactamente 1 `tapper.tap`, `summary.taps === 1`, stop `'maxConsecutiveMisses'` con stops de test | `test/runner.test.js` | `node --test test/runner.test.js` | TF |
-| E2 | `opus/high` | `src/tasks/close-loot-bag.js` + `main.js` (composition root): `validate` ko → toast + salida; `ensureReady` null → salida; `effective` + `scaleRect` una vez; `try/finally` con `screen.release()`; resumen final por toast/log | `src/tasks/close-loot-bag.js`, `main.js` | `node --check` de ambos (uno por invocación) exit 0 | — |
-| E3 | `sonnet/medium` | `/flywheel-verify close-loot-bag` | — | métrica del spec PASS con evidencia | — |
-| E4 | `opus/high` | `/flywheel-review` | — | sin Critical/High abiertos | — |
-| E5 | `sonnet/medium` | `/flywheel-compound` + README «Estado» + `docs/BACKLOG.md` + spec `Status:` → siguiente `/flywheel-process add-tap-task`; PR con `Closes #5`; comentar en el epic que Jobs 6, 7 y el plan de #13 quedan desbloqueados | `LEARNINGS.md`, `README.md`, `docs/BACKLOG.md`, spec | push OK | — |
+| # | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- |
+| E1 | Caso compuesto en `test/runner.test.js`: máquina, `toTap` y `effective` REALES con pantalla falsa `[null, null, hit, null, null…]` → exactamente 1 `tapper.tap`, `summary.taps === 1`, stop `'maxConsecutiveMisses'` con stops de test | `test/runner.test.js` | `node --test test/runner.test.js` | TF |
+| E2 | `src/tasks/close-loot-bag.js` + `main.js` (composition root): `validate` ko → toast + salida; `ensureReady` null → salida; `effective` + `scaleRect` una vez; `try/finally` con `screen.release()`; resumen final por toast/log | `src/tasks/close-loot-bag.js`, `main.js` | `node --check` de ambos (uno por invocación) exit 0 | — |
+| E3 | `/flywheel-verify close-loot-bag` | — | métrica del spec PASS con evidencia | — |
+| E4 | `/flywheel-review` | — | sin Critical/High abiertos | — |
+| E5 | `/flywheel-compound` + README «Estado» + `docs/BACKLOG.md` + spec `Status:` → siguiente `/flywheel-process add-tap-task`; PR con `Closes #5`; comentar en el epic que Jobs 6, 7 y el plan de #13 quedan desbloqueados | `LEARNINGS.md`, `README.md`, `docs/BACKLOG.md`, spec | push OK | — |
 
 ### Job 6 — pilar 2: contrato `add-tap-task` (tras Job 5)
-
-Route: `opus/high` — diseñar un contrato es el trabajo de juicio del pilar 2.
 
 `/flywheel-process add-tap-task` — la regla «Añadir automatización» de
 `CLAUDE.md` §Convenciones como contrato. Check: el contrato existe, un
