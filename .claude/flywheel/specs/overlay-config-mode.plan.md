@@ -578,8 +578,9 @@ justo lo que un cableado mal hecho rompe sin dejar de ser sintaxis válida. El
 fichero se ejecuta al requerirlo (`main();` al final), y eso **no se arregla
 poniéndole un guard de autorun**: `require.main === module` es un nodismo que
 Rhino no garantiza, así que en el móvil evaluaría a falso y la app no arrancaría
-—un fallo mudo, en producción, para ganar comodidad en un test—. El test lo
-requiere y deja que corra: instala los globals (mocks 0.4a/0.4b), muta el
+—un fallo mudo, en producción, para ganar comodidad en un test—. Ya no hace
+falta fiarse de esta nota: `require.main` está en `test/rhino-compat.test.js`
+§`REGLAS` y el guard pone la suite roja. El test lo requiere y deja que corra: instala los globals (mocks 0.4a/0.4b), muta el
 `settings` ya cacheado para que el bucle pare en la primera vuelta, y hace
 `delete require.cache` entre escenarios.
 

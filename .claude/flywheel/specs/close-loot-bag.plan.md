@@ -155,10 +155,11 @@ createRunner({machine, toTap, cfg, regionDev, baseRes, deviceRes, settings, scre
 // log solo en frames con match != null (similarity que tunear), TAP/STOP o cambio de lastVerify; latido cada settings.logEveryFrames
 ```
 
-Norma de sintaxis en `src/` (Rhino): ES5 + `let/const`, arrow functions y
-template strings; **prohibido** `??`, `?.`, spread/rest `...`, `async/await`,
-`class`, `import/export`. `test/rhino-compat.test.js` (Job 0) lo comprueba por
-grep. Los tests corren en Node 22.
+Norma de sintaxis en `src/` y `main.js` (Rhino): ES5 + `let/const`, arrow
+functions y template strings. Lo prohibido lo fija y lo vigila
+`test/rhino-compat.test.js` §`REGLAS` (Job 0), y **no se copia aquí**: esta
+sección sí lo hacía y se quedó atrás en cuanto el guardián creció con
+`require.main`. Los tests corren en Node 22 y no están sujetos a la norma.
 
 ## Notas de contrato resueltas (Job 5, integración)
 
