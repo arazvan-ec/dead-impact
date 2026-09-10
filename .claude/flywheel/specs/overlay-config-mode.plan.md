@@ -6,8 +6,8 @@ Spec: `overlay-config-mode.md` (firmado 2026-09-08 con D1–D4 y A1, enmendado
 `Status:` del spec —única fuente del estado vivo— en `in work`: el estado cambia
 con el hecho que lo provoca, no en una tarea posterior.
 
-Punto de partida comprobado (2026-09-09, `main` en `95a06cf`): suite en verde
-con **166 tests** vía `bash run-tests.sh` (Node v22.22.2, cero dependencias);
+Punto de partida comprobado (`main` tras el merge de #38): suite en verde con
+**178 tests** vía `bash run-tests.sh` (Node v22.22.2, cero dependencias);
 `src/core/` con `scaling`, `humanize`, `target-resolver`, `task-machine`,
 `config-validate`; `src/autojs/` con `env`, `screen`, `tapper`; `src/runner.js`;
 un target (`close-loot-bag`) sin calibrar y su task; `test/mocks/autojs-globals.js`
@@ -476,6 +476,14 @@ tablas y los ids se mantienen porque son clave externa de las ocho issues, de lo
 prompts de job ya publicados y de §Salvaguardas. El porqué, y por qué la deuda no
 se migra: `LEARNINGS.md` §*un plan ya repartido se enriquece por columna*.
 
+Lo que el linter haría lo hace **`test/plan-routes.test.js`**, dentro de la
+suite: una ruta legal y un check por tarea, ids sin repetir, un único paso más
+arriesgado y en el tier de arriba, y el cruce que el formato de bloque no
+necesita —la tabla de tiers de aquí arriba y las filas dicen lo mismo—. Es un
+gate de verdad, no una nota: `bash run-tests.sh` se pone rojo. Cambiar el tier de
+una tarea es cambiar **dos** sitios, su fila y esa tabla; el guardián es quien
+avisa de que te dejaste uno.
+
 ### Job 0 — cimientos (1 sesión, secuencial; bloquea Jobs 1–5)
 
 | # | Route | Tarea | Ficheros | Check local | TF |
@@ -609,7 +617,7 @@ Dependencias externas: **ninguna** (Node ≥ 22; AutoJS6 en el móvil).
 
 `src/runner.js` **no se toca**: el watcher es su hermano multi-automatización, no
 su sustituto. Sus **20 tests** (451 son las *líneas* del fichero; la suite
-entera son 166) siguen siendo la red del camino de una sola tarea, y F5b los
+entera son 178) siguen siendo la red del camino de una sola tarea, y F5b los
 reconecta al bucle real para que no acaben vigilando un módulo que ya no llama
 nadie.
 
