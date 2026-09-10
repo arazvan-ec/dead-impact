@@ -184,10 +184,90 @@ test('images.save: espía la llamada y deja el fichero EXISTIENDO en el FS', () 
   });
 });
 
+// --- 0.4b: floaty ---------------------------------------------------------
+
+test('floaty.rawWindow: un handler disparado LLEGA', () => {
+  con({}, (spies) => {
+    const picker = floaty.rawWindow('<canvas id="lienzo"/>');
+    const recibidos = [];
+    picker.on('touch', (evento) => { recibidos.push(evento); });
+
+    picker.emitir('touch', { action: 'DOWN', x: 120, y: 340 });
+
+    assert.deepEqual(recibidos, [{ action: 'DOWN', x: 120, y: 340 }]);
+    assert.equal(spies.floaty.rawWindows.length, 1);
+    assert.equal(spies.floaty.rawWindows[0], picker);
+  });
+});
+
+test('floaty.rawWindow: `emitir` sin handler registrado no lanza', () => {
+  con({}, () => {
+    const picker = floaty.rawWindow('<canvas/>');
+    assert.doesNotThrow(() => picker.emitir('touch', { action: 'UP', x: 0, y: 0 }));
+  });
+});
+
+test('floaty.window: setSize/setTouchable/setPosition/exitOnClose/close quedan espiados', () => {
+  con({}, (spies) => {
+    const burbuja = floaty.window('<frame id="burbuja"/>');
+    burbuja.setSize(-2, -2);
+    burbuja.setTouchable(true);
+    burbuja.setPosition(10, 200);
+    burbuja.exitOnClose();
+    burbuja.close();
+
+    assert.deepEqual(burbuja.llamadas, [
+      { metodo: 'setSize', args: [-2, -2] },
+      { metodo: 'setTouchable', args: [true] },
+      { metodo: 'setPosition', args: [10, 200] },
+      { metodo: 'exitOnClose', args: [] },
+      { metodo: 'close', args: [] },
+    ]);
+    assert.equal(burbuja.cerrada, true);
+    assert.equal(spies.floaty.windows.length, 1);
+  });
+});
+
+test('floaty: el picker a pantalla completa es setSize(-1,-1) + setTouchable(true)', () => {
+  // No es estilo: es la salvaguarda de que mientras se graba el juego no
+  // recibe ningún toque. El doble lo deja afirmable en una línea.
+  con({}, () => {
+    const picker = floaty.rawWindow('<canvas/>');
+    picker.setSize(-1, -1);
+    picker.setTouchable(true);
+    assert.deepEqual(picker.tamano, { width: -1, height: -1 });
+    assert.equal(picker.touchable, true);
+  });
+});
+
+test('floaty: el permiso de overlay se puede DENEGAR y entonces no hay ventana', () => {
+  con({ floatyPermission: false }, (spies) => {
+    assert.equal(floaty.checkPermission(), false);
+    assert.throws(() => floaty.window('<frame/>'), /permiso/i);
+    assert.throws(() => floaty.rawWindow('<canvas/>'), /permiso/i);
+    assert.equal(spies.floaty.windows.length, 0, 'sin permiso no se crea ninguna ventana');
+  });
+});
+
+test('floaty: con permiso concedido (default) se crean ventanas', () => {
+  con({}, () => {
+    assert.equal(floaty.checkPermission(), true);
+    assert.doesNotThrow(() => floaty.window('<frame/>'));
+  });
+});
+
+test('floaty: `requestPermission` queda espiado y no concede por sí solo', () => {
+  con({ floatyPermission: false }, (spies) => {
+    floaty.requestPermission();
+    assert.equal(spies.floaty.requestPermission, 1);
+    assert.equal(floaty.checkPermission(), false, 'pedirlo no es obtenerlo: el contrato es no reintentar');
+  });
+});
+
 // --- install/uninstall ----------------------------------------------------
 
 test('uninstall borra los globals nuevos y no deja rastro', () => {
-  const nuevos = ['files', 'dialogs', 'ui', 'threads'];
+  const nuevos = ['files', 'dialogs', 'ui', 'threads', 'floaty'];
   nuevos.forEach((clave) => {
     assert.equal(clave in globalThis, false, `'${clave}' no debería existir antes de install`);
   });

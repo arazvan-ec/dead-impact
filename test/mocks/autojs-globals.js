@@ -12,7 +12,7 @@
 // Globals cubiertos: `images.{requestScreenCapture,captureScreen,read,matchTemplate,clip,save}`,
 // `press`, `auto.waitFor`, `device.{width,height}`, `toast`, `sleep`, `java`,
 // `files.{read,write,exists,cwd,move,remove}`, `dialogs.{confirm,rawInput}`,
-// `ui.run` y `threads.start`.
+// `ui.run`, `threads.start` y `floaty.{window,rawWindow,checkPermission,requestPermission}`.
 //
 // `ui.run` y `threads.start` ejecutan **inline**, a proposito. La concurrencia
 // real no se puede reproducir en Node y se valida en el movil (Job 7); lo que
@@ -32,7 +32,7 @@
 // que dejaría el camino real sin cubrir.
 
 const GLOBALES = ['images', 'press', 'auto', 'device', 'toast', 'sleep', 'java',
-  'files', 'dialogs', 'ui', 'threads'];
+  'files', 'dialogs', 'ui', 'threads', 'floaty'];
 
 let previos = null;
 
@@ -142,6 +142,75 @@ function normalizarRuta(ruta, cwd) {
   return `/${partes.join('/')}`;
 }
 
+// Ventana `floaty` falsa. `llamadas` guarda los metodos en orden —la unica
+// forma de afirmar «el picker se oculto ANTES de capturar»— y `on`/`emitir`
+// son el registro de handlers: el adaptador registra, el test dispara.
+function crearVentana(tipo, layout) {
+  const handlers = {};
+
+  function anotar(metodo, args) {
+    ventana.llamadas.push({ metodo: metodo, args: Array.prototype.slice.call(args) });
+  }
+
+  const ventana = {
+    tipo: tipo,
+    layout: layout,
+    llamadas: [],
+    handlers: handlers,
+    cerrada: false,
+    tamano: null,
+    posicion: null,
+    touchable: null,
+    exitOnCloseLlamado: false,
+  };
+
+  ventana.setSize = function (width, height) {
+    anotar('setSize', arguments);
+    ventana.tamano = { width: width, height: height };
+    return ventana;
+  };
+  ventana.setTouchable = function (valor) {
+    anotar('setTouchable', arguments);
+    ventana.touchable = valor;
+    return ventana;
+  };
+  ventana.setPosition = function (x, y) {
+    anotar('setPosition', arguments);
+    ventana.posicion = { x: x, y: y };
+    return ventana;
+  };
+  ventana.exitOnClose = function () {
+    anotar('exitOnClose', arguments);
+    ventana.exitOnCloseLlamado = true;
+    return ventana;
+  };
+  ventana.close = function () {
+    anotar('close', arguments);
+    ventana.cerrada = true;
+    return ventana;
+  };
+
+  ventana.on = function (nombre, cb) {
+    if (!handlers[nombre]) handlers[nombre] = [];
+    handlers[nombre].push(cb);
+    return ventana;
+  };
+  // Alias del API real de AutoJS6 para el picker: cae en el mismo registro,
+  // asi que `emitir('touch', ...)` dispara lo registrado por cualquiera de las dos.
+  ventana.setOnTouchListener = function (cb) { return ventana.on('touch', cb); };
+
+  // Disparar un handler es cosa del TEST, no del adaptador: por eso `emitir`
+  // vive aqui y no en el API que imita. Sin handler registrado no lanza —una
+  // vista que nadie escucha es un caso legitimo, no un fallo.
+  ventana.emitir = function (nombre) {
+    const args = Array.prototype.slice.call(arguments, 1);
+    (handlers[nombre] || []).forEach((cb) => { cb.apply(null, args); });
+    return ventana;
+  };
+
+  return ventana;
+}
+
 function install(overrides) {
   if (previos) throw new Error('los globals ya estaban instalados: falta un uninstall()');
   const opciones = overrides || {};
@@ -172,6 +241,7 @@ function install(overrides) {
     dialogs: { confirm: [], rawInput: [] },
     uiRun: 0,
     threads: [],
+    floaty: { windows: [], rawWindows: [], checkPermission: 0, requestPermission: 0 },
     // Log ordenado de TODAS las llamadas mockeadas. Es lo que convierte «que
     // se manda a cada hilo y en que orden» en un deepEqual de una linea.
     eventos: [],
@@ -203,6 +273,7 @@ function install(overrides) {
   // pedirlo, igual que `dryRun: true` en las fixtures.
   const confirmar = comoFuncion(opciones.confirm, function () { return false; });
   const preguntar = comoFuncion(opciones.rawInput, function () { return null; });
+  const permisoFloaty = comoFuncion(opciones.floatyPermission, function () { return true; });
 
   // FS en memoria, por ruta normalizada. Se puede sembrar con `opciones.files`.
   const cwd = opciones.cwd || '/sdcard/dead-impact';
@@ -398,6 +469,44 @@ function install(overrides) {
         hilo.terminado = true;
       }
       return hilo;
+    },
+  };
+
+  // --- floaty: ventanas y permiso de superposicion ------------------------
+  // Sin permiso no hay ventana: `floaty.window` lanza, como en el movil. Es lo
+  // que obliga a `overlay.start()` a comprobarlo y salir con false, sin reintento.
+  function exigirPermiso() {
+    if (!permisoFloaty()) {
+      throw new Error('floaty: sin permiso de superposicion (overlay)');
+    }
+  }
+
+  globalThis.floaty = {
+    checkPermission: function () {
+      spies.floaty.checkPermission += 1;
+      registrar('floaty.checkPermission');
+      return permisoFloaty();
+    },
+    // Pedirlo no es obtenerlo: el doble lo registra y no cambia el permiso, que
+    // es el caso que el contrato «toast + false, sin reintento» tiene que cubrir.
+    requestPermission: function () {
+      spies.floaty.requestPermission += 1;
+      registrar('floaty.requestPermission');
+      return undefined;
+    },
+    window: function (layout) {
+      exigirPermiso();
+      registrar('floaty.window');
+      const ventana = crearVentana('window', layout);
+      spies.floaty.windows.push(ventana);
+      return ventana;
+    },
+    rawWindow: function (layout) {
+      exigirPermiso();
+      registrar('floaty.rawWindow');
+      const ventana = crearVentana('rawWindow', layout);
+      spies.floaty.rawWindows.push(ventana);
+      return ventana;
     },
   };
 
