@@ -452,8 +452,8 @@ en el skill `flywheel-plan` §Routing — aquí no se repite.
 | --- | --- | --- |
 | T1 mecánica | `haiku/low+delegate` | 0.2, 0.3, 0.5, 0.6, E6, F5 |
 | T2 por defecto | `sonnet/medium` | 0.4a, 0.4b, A1, A2, A3, B1, B2, B3, B4, B5, C2, C3, C4, D1, D2, E1, E4, E5, F2, F4, F6, F8 |
-| T2, esfuerzo alto | `sonnet/high` | A4, A5, C5, C6, C8, D5, D6, E2, E3, F5b |
-| T3 juicio | `opus/high` | C1, C7, D3, D4, F1, F3, F7 |
+| T2, esfuerzo alto | `sonnet/high` | A4, A5, C5, C6, C7, C8, D5, D6, E2, E3, F5b, F7 |
+| T3 juicio | `opus/high` | C1, D3, D4, F1, F3 |
 
 El paso más arriesgado corre en el tier de arriba: **D3**, el picker, por el
 motivo que da §Ficheros, dependencias y riesgo — que es también donde están los
@@ -461,12 +461,16 @@ riesgos segundo (C1) y tercero (A4/A5), y por eso ninguno de los tres baja de
 `sonnet/high`. `sonnet/high` no es un tier: es subir el esfuerzo dentro del T2
 donde el *check* es sutil —una invariante de reloj (C5, C8), un slot que dos
 automatizaciones se disputan (C6), una escritura que no puede quedar a medias
-(E2)—, no donde el código es largo.
+(E2)—, no donde el código es largo. El caso de manual es **C7**: lo que pasa si
+sale mal es lo peor del spec (la app pulsa sola en el móvil), pero el trabajo es
+afirmar tres combinaciones sobre una puerta booleana que C3–C6 ya construyeron.
+Se enruta por lo que la tarea exige, no por lo que costaría el fallo; el esfuerzo
+alto es por la tercera combinación, que es contraintuitiva.
 
 Un job es una sesión, y sus tareas no comparten tier: el Job 3 abre en
-`opus/high` por C1, baja a `sonnet` para C2–C4 y vuelve a subir en C7. La regla
-de escalado al segundo rojo (skill `flywheel-work` §Honor the plan's route) sigue
-mandando por encima de esta tabla: si un check falla dos veces por lo mismo, el
+`opus/high` por C1, baja a `sonnet/medium` en C2–C4 y sube el esfuerzo en
+C5–C8. La regla de escalado al segundo rojo (skill `flywheel-work` §Honor the
+plan's route) sigue mandando por encima de esta tabla: si un check falla dos veces por lo mismo, el
 tier estaba mal y se sube, se anote aquí lo que se anote.
 
 Este plan mantiene sus tablas y sus ids (A1, C7, D3…) en vez del bloque
@@ -521,7 +525,7 @@ comprueba *qué* se manda al hilo correcto y en qué orden, no la concurrencia r
 | C4 | `sonnet/medium` | **O.4**: tres automatizaciones (`off`, `detect`, `act`) → `screen.match` se llama solo dos veces por frame, `tapper.tap` **solo por la de `act`**, y la de `detect` **sí da `step`** y suma `detections` (A2-D1); contadores independientes por id; `diff`/`prev` solo se calculan con `fallback.enabled` | ídem | ídem | TF |
 | C5 | `sonnet/high` | Regla 3b: sin detectores encendidos → `screen.capture` **nunca** se llama y se duerme `idleIntervalMs`. Regla 3c (**A2-D4**): con detectores encendidos pero **ninguno vencido** → tampoco se captura, y se duerme hasta el vencimiento más próximo, acotado a `idleIntervalMs` | ídem | ídem | TF |
 | C6 | `sonnet/high` | Regla 6: dos en `act` que emiten TAP el mismo frame → **un solo** `tapper.tap`, y la segunda **no avanza su state** (mismos `taps`/`misses` que antes). **A2-D2**: una en `detect` que emite TAP el mismo frame que una en `act` → la de `act` pulsa igual (el slot no se lo comió la de `detect`) y la de `detect` **sí** avanza su state. Y con el `dryRun` global puesto, dos en `act`: el slot lo consume la primera igual, así que el log enseña **un** tap resuelto, no dos | ídem | ídem | TF |
-| C7 | `opus/high` | Regla 7, **las dos llaves de la puerta del gesto**: `act` + `dryRun` apagado → `tapper.tap` se llama; `act` + `dryRun` puesto → no se llama y el tap resuelto se registra; **`detect` + `dryRun` apagado → tampoco se llama** y el tap resuelto se registra (A2-D1, es el caso que da sentido a la calibración por automatización). Es la salvaguarda que el watcher hereda del runner, ahora con dos llaves | ídem | ídem | TF |
+| C7 | `sonnet/high` | Regla 7, **las dos llaves de la puerta del gesto**: `act` + `dryRun` apagado → `tapper.tap` se llama; `act` + `dryRun` puesto → no se llama y el tap resuelto se registra; **`detect` + `dryRun` apagado → tampoco se llama** y el tap resuelto se registra (A2-D1, es el caso que da sentido a la calibración por automatización). Es la salvaguarda que el watcher hereda del runner, ahora con dos llaves | ídem | ídem | TF |
 | C8 | `sonnet/high` | Regla 8 (**A2-D4**): dos automatizaciones, una emite `SLEEP 800` (acaba de pulsar) y otra `SLEEP 400` → **una** llamada a `sleep(400)`, y en la vuelta siguiente se atiende **solo** a la de 400, con `screen.match` llamado **una vez**, no dos: el `cooldownMs` de una no retrasa a la otra. Caso que da la regresión si se implementa con el máximo: la de 400 pierde una vuelta. Y con reloj falso, un `cooldownMs` de 5000 → el bucle despierta cada `idleIntervalMs` y `isCancelled` se atiende sin esperar los 5 s. Regla 9: una transición publica aunque caiga dentro de `statusRefreshMs`; el refresco no-transición sí se limita | ídem | ídem | TF |
 
 ### Job 4 — Stream D: overlay + picker (el paso automatizable más arriesgado)
@@ -561,7 +565,7 @@ es del Job 6.
 | F5 | `haiku/low+delegate` | `docs/DEVICE-SETUP.md`: permiso de overlay, flujo de grabación paso a paso, panel y sus dos conmutadores, sync `data/` → repo | `docs/DEVICE-SETUP.md` | los cuatro epígrafes: `for k in overlay grabaci panel sync; do grep -qi "$k" docs/DEVICE-SETUP.md || exit 1; done` | — |
 | F5b | `sonnet/high` | `src/runner.js` deja de ser código muerto: `createRunner` pasa a envolver `createWatcher` con una automatización en `act`, `publish` no-op e `idleIntervalMs` inalcanzable. Tras F3 nada en producción lo requiere, y dejarlo con sus 20 tests vigilando un módulo que nadie llama es peor que borrarlo: parece mantenido. Así esos tests pasan a ser lo que este plan dice que son — la red del camino N=1 **sobre el bucle real** | `src/runner.js` | `node --test test/runner.test.js` sin tocar el fichero de test | — |
 | F6 | `sonnet/medium` | `/flywheel-verify overlay-config-mode` | — | métrica del spec PASS con evidencia | — |
-| F7 | `opus/high` | `/flywheel-review` | — | sin Critical/High abiertos | — |
+| F7 | `sonnet/high` | `/flywheel-review` | — | sin Critical/High abiertos | — |
 | F8 | `sonnet/medium` | `/flywheel-compound` + `docs/BACKLOG.md` + spec `Status:` → Job 7; PR con `Closes #33`; comentar en el epic | `LEARNINGS.md`, `docs/BACKLOG.md`, spec | push OK | — |
 
 ### Job 7 — dispositivo (owner + móvil; tras Job 6; no automatizable)
