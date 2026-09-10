@@ -644,8 +644,8 @@ settings o desde task siga siendo un **error** es innegociable.
 
 ## Issues
 
-Epic propio del spec: **#13**. PR del plan: **#26** — mergearlo es la
-aprobación; el estado vivo lo lleva el `Status:` del spec.
+Epic propio del spec: **#13**. PR del plan: **#35**, mergeado el 2026-09-09 —
+mergearlo fue la aprobación; el estado vivo lo lleva el `Status:` del spec.
 
 | Job | Issue | Rama | Requiere |
 | --- | --- | --- | --- |
