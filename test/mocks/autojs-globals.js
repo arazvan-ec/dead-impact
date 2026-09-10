@@ -9,8 +9,17 @@
 // espías; `uninstall()` restaura exactamente lo que había (borrando las claves
 // que no existían). Cada test instala lo suyo y desinstala al terminar.
 //
-// Globals cubiertos: `images.{requestScreenCapture,captureScreen,read,matchTemplate,clip}`,
-// `press`, `auto.waitFor`, `device.{width,height}`, `toast`, `sleep` y `java`.
+// Globals cubiertos: `images.{requestScreenCapture,captureScreen,read,matchTemplate,clip,save}`,
+// `press`, `auto.waitFor`, `device.{width,height}`, `toast`, `sleep`, `java`,
+// `files.{read,write,exists,cwd,move,remove}`, `dialogs.{confirm,rawInput}`,
+// `ui.run` y `threads.start`.
+//
+// `ui.run` y `threads.start` ejecutan **inline**, a proposito. La concurrencia
+// real no se puede reproducir en Node y se valida en el movil (Job 7); lo que
+// si es contrato es QUE se manda a cada hilo y EN QUE ORDEN, y eso lo deja
+// afirmable `spies.eventos` (log ordenado de todas las llamadas) junto con el
+// `eventos` propio de cada hilo. Hacerlos asincronos volveria no deterministas
+// los tests de los adaptadores.
 //
 // `java` no está en la lista original del plan pero es imprescindible: sobre
 // Rhino, pasar un array de JavaScript a un método Java que espera `int[]`
@@ -22,7 +31,8 @@
 // código, el mismo en Node que en el móvil, en vez de una rama `typeof java`
 // que dejaría el camino real sin cubrir.
 
-const GLOBALES = ['images', 'press', 'auto', 'device', 'toast', 'sleep', 'java'];
+const GLOBALES = ['images', 'press', 'auto', 'device', 'toast', 'sleep', 'java',
+  'files', 'dialogs', 'ui', 'threads'];
 
 let previos = null;
 
@@ -116,6 +126,22 @@ function comoFuncion(valor, pordefecto) {
   return function () { return valor; };
 }
 
+// Normaliza una ruta como haria el movil: lo relativo cuelga de `cwd`, y `.`,
+// `..` y las barras repetidas se colapsan. Es lo que hace que
+// `settings.deviceStorePath` (relativa) y la misma ruta bajo `files.cwd()`
+// sean EL MISMO fichero del FS en memoria, y no dos.
+function normalizarRuta(ruta, cwd) {
+  let completa = String(ruta);
+  if (completa.charAt(0) !== '/') completa = `${cwd}/${completa}`;
+  const partes = [];
+  completa.split('/').forEach((parte) => {
+    if (parte === '' || parte === '.') return;
+    if (parte === '..') { partes.pop(); return; }
+    partes.push(parte);
+  });
+  return `/${partes.join('/')}`;
+}
+
 function install(overrides) {
   if (previos) throw new Error('los globals ya estaban instalados: falta un uninstall()');
   const opciones = overrides || {};
@@ -135,13 +161,32 @@ function install(overrides) {
       read: [],
       matchTemplate: [],
       clip: [],
+      save: [],
     },
     press: [],
     toasts: [],
     sleeps: [],
     logs: [],
     buffers: [],
+    files: { reads: [], writes: [], moves: [], removes: [], exists: [] },
+    dialogs: { confirm: [], rawInput: [] },
+    uiRun: 0,
+    threads: [],
+    // Log ordenado de TODAS las llamadas mockeadas. Es lo que convierte «que
+    // se manda a cada hilo y en que orden» en un deepEqual de una linea.
+    eventos: [],
   };
+
+  // El hilo en curso, para atribuirle lo que corra dentro. `threads.start`
+  // ejecuta inline, asi que basta una variable: no hay solapamiento real.
+  let hiloActual = null;
+
+  function registrar(tipo, datos) {
+    const evento = Object.assign({ tipo: tipo }, datos || {});
+    spies.eventos.push(evento);
+    if (hiloActual) hiloActual.eventos.push(evento);
+    return evento;
+  }
 
   const resolucion = opciones.device || { width: 1080, height: 2400 };
   const permiso = comoFuncion(opciones.requestScreenCapture, function () { return true; });
@@ -153,44 +198,77 @@ function install(overrides) {
   });
   const emparejar = comoFuncion(opciones.matchTemplate, function () { return crearResultado([]); });
   const recortar = comoFuncion(opciones.clip, function (img) { return img; });
+  const guardar = comoFuncion(opciones.save, function () { return true; });
+  // Sin override no se confirma y no se escribe nada: el camino feliz hay que
+  // pedirlo, igual que `dryRun: true` en las fixtures.
+  const confirmar = comoFuncion(opciones.confirm, function () { return false; });
+  const preguntar = comoFuncion(opciones.rawInput, function () { return null; });
+
+  // FS en memoria, por ruta normalizada. Se puede sembrar con `opciones.files`.
+  const cwd = opciones.cwd || '/sdcard/dead-impact';
+  const sistemaFicheros = {};
+  Object.keys(opciones.files || {}).forEach((ruta) => {
+    sistemaFicheros[normalizarRuta(ruta, cwd)] = opciones.files[ruta];
+  });
 
   globalThis.images = {
     requestScreenCapture: function (landscape) {
       spies.images.requestScreenCapture += 1;
+      registrar('images.requestScreenCapture');
       return permiso(landscape);
     },
     captureScreen: function () {
       spies.images.captureScreen += 1;
+      registrar('images.captureScreen');
       return capturar();
     },
     read: function (ruta) {
       spies.images.read.push(ruta);
+      registrar('images.read', { ruta: ruta });
       return leer(ruta);
     },
     matchTemplate: function (img, plantilla, opcionesMatch) {
       spies.images.matchTemplate.push({ img: img, template: plantilla, options: opcionesMatch });
+      registrar('images.matchTemplate');
       return emparejar(img, plantilla, opcionesMatch);
     },
     clip: function (img, x, y, w, h) {
       spies.images.clip.push({ img: img, x: x, y: y, w: w, h: h });
+      registrar('images.clip', { x: x, y: y, w: w, h: h });
       return recortar(img, x, y, w, h);
+    },
+    // Alimenta el MISMO FS en memoria: tras `save`, `files.exists(ruta)` es
+    // cierto. Es lo que permite al grabador escribir la plantilla en temporal
+    // y moverla luego con `files.move`, la misma disciplina que el JSON.
+    save: function (img, ruta, formato, calidad) {
+      spies.images.save.push({ img: img, ruta: ruta, formato: formato, calidad: calidad });
+      registrar('images.save', { ruta: ruta, formato: formato, calidad: calidad });
+      sistemaFicheros[normalizarRuta(ruta, cwd)] = `<png ${img.width}x${img.height}>`;
+      return guardar(img, ruta, formato, calidad);
     },
   };
 
   globalThis.press = function (x, y, durationMs) {
     spies.press.push({ x: x, y: y, durationMs: durationMs });
+    registrar('press', { x: x, y: y });
     return true;
   };
 
   globalThis.auto = {
-    waitFor: function () { spies.auto.waitFor += 1; },
+    waitFor: function () { spies.auto.waitFor += 1; registrar('auto.waitFor'); },
   };
 
   globalThis.device = { width: resolucion.width, height: resolucion.height };
 
-  globalThis.toast = function (mensaje) { spies.toasts.push(mensaje); };
+  globalThis.toast = function (mensaje) {
+    spies.toasts.push(mensaje);
+    registrar('toast', { mensaje: mensaje });
+  };
 
-  globalThis.sleep = function (ms) { spies.sleeps.push(ms); };
+  globalThis.sleep = function (ms) {
+    spies.sleeps.push(ms);
+    registrar('sleep', { ms: ms });
+  };
 
   // `java.lang.reflect.Array.newInstance(java.lang.Integer.TYPE, n)`: en el
   // móvil devuelve un `int[]` real; aquí, un array de ceros que sí se rellena
@@ -208,6 +286,118 @@ function install(overrides) {
           },
         },
       },
+    },
+  };
+
+  // --- FS en memoria -----------------------------------------------------
+  //
+  // `read` de un fichero inexistente LANZA, como en el movil: es lo que obliga
+  // a `store-fs.loadDevice` a preguntar por `exists` (o a capturar) en vez de
+  // confiar en un `undefined` silencioso.
+  globalThis.files = {
+    cwd: function () {
+      registrar('files.cwd');
+      return cwd;
+    },
+    exists: function (ruta) {
+      spies.files.exists.push(ruta);
+      registrar('files.exists', { ruta: ruta });
+      return Object.prototype.hasOwnProperty.call(sistemaFicheros, normalizarRuta(ruta, cwd));
+    },
+    read: function (ruta) {
+      spies.files.reads.push(ruta);
+      registrar('files.read', { ruta: ruta });
+      const clave = normalizarRuta(ruta, cwd);
+      if (!Object.prototype.hasOwnProperty.call(sistemaFicheros, clave)) {
+        throw new Error(`files.read: no existe '${ruta}'`);
+      }
+      return sistemaFicheros[clave];
+    },
+    write: function (ruta, contenido) {
+      spies.files.writes.push({ ruta: ruta, contenido: contenido });
+      registrar('files.write', { ruta: ruta });
+      sistemaFicheros[normalizarRuta(ruta, cwd)] = contenido;
+      return true;
+    },
+    move: function (origen, destino) {
+      spies.files.moves.push({ origen: origen, destino: destino });
+      registrar('files.move', { origen: origen, destino: destino });
+      const claveOrigen = normalizarRuta(origen, cwd);
+      if (!Object.prototype.hasOwnProperty.call(sistemaFicheros, claveOrigen)) return false;
+      sistemaFicheros[normalizarRuta(destino, cwd)] = sistemaFicheros[claveOrigen];
+      delete sistemaFicheros[claveOrigen];
+      return true;
+    },
+    remove: function (ruta) {
+      spies.files.removes.push(ruta);
+      registrar('files.remove', { ruta: ruta });
+      const clave = normalizarRuta(ruta, cwd);
+      if (!Object.prototype.hasOwnProperty.call(sistemaFicheros, clave)) return false;
+      delete sistemaFicheros[clave];
+      return true;
+    },
+  };
+
+  // El contenido crudo del FS, para afirmar sobre el resultado y no solo sobre
+  // las llamadas. No es un global de AutoJS6: cuelga de los espias.
+  spies.files.contenido = function (ruta) {
+    const clave = normalizarRuta(ruta, cwd);
+    return Object.prototype.hasOwnProperty.call(sistemaFicheros, clave)
+      ? sistemaFicheros[clave]
+      : undefined;
+  };
+  spies.files.rutas = function () { return Object.keys(sistemaFicheros).sort(); };
+
+  // --- dialogos ----------------------------------------------------------
+  // Se llaman desde el worker, nunca desde el hilo UI. `rawInput` devuelve
+  // `null` cuando el usuario cancela.
+  globalThis.dialogs = {
+    confirm: function (texto) {
+      spies.dialogs.confirm.push(texto);
+      registrar('dialogs.confirm', { texto: texto });
+      return confirmar(texto);
+    },
+    rawInput: function (texto, pordefecto) {
+      spies.dialogs.rawInput.push({ texto: texto, pordefecto: pordefecto });
+      registrar('dialogs.rawInput', { texto: texto });
+      return preguntar(texto, pordefecto);
+    },
+  };
+
+  // --- hilos: INLINE a proposito ------------------------------------------
+  globalThis.ui = {
+    run: function (fn) {
+      spies.uiRun += 1;
+      registrar('ui.run');
+      return fn();
+    },
+  };
+
+  globalThis.threads = {
+    start: function (fn) {
+      const hilo = {
+        fn: fn,
+        eventos: [],
+        terminado: false,
+        interrumpido: false,
+        isAlive: function () { return !hilo.terminado; },
+        join: function () { return hilo; },
+        interrupt: function () { hilo.interrumpido = true; return hilo; },
+      };
+      spies.threads.push(hilo);
+      registrar('threads.start');
+
+      // Se ejecuta ya, con el hilo marcado como actual para atribuirle lo que
+      // corra dentro. `anterior` deja anidar un `threads.start` sin perder al padre.
+      const anterior = hiloActual;
+      hiloActual = hilo;
+      try {
+        fn();
+      } finally {
+        hiloActual = anterior;
+        hilo.terminado = true;
+      }
+      return hilo;
     },
   };
 
