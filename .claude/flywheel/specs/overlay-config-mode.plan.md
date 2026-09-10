@@ -560,13 +560,24 @@ es del Job 6.
 | --- | --- | --- | --- | --- | --- |
 | F1 | `opus/high` | **La métrica del spec** (`overlay-config-mode.md` §Success metric — no se copia aquí: F6 evalúa contra el spec, y una copia que se ajustara al integrar dejaría a `/flywheel-verify` midiendo otra cosa). Deltas de este plan: los módulos reales sustituyen a los dobles de D1–D6, así que **F1 reescribe el guion de grabación de D3/D4, no lo amplía**; y dos asserts que vuelven comprobables dos salvaguardas que hoy son prosa — `press`/`tapper.tap` con **0 llamadas** en todo el recorrido («grabar nunca pulsa»), y las claves de la entrada serializada ⊆ el schema de DATA.md («solo geometría y nombres») | `test/autojs-overlay.test.js`, `src/autojs/overlay.js` | `node --test test/autojs-overlay.test.js` | TF |
 | F2 | `sonnet/medium` | Caso compuesto de watcher: `task-machine`, `toTap` y `effective` reales sobre un target del repo y uno grabado con `tapAt` → el tap del grabado sale escalado desde **su** `baseResolution` | `test/watcher.test.js` | `node --test test/watcher.test.js` | TF |
-| F3 | `opus/high` | `main.js`: burbuja por defecto; `merge(targets, storeFs.loadDevice())`; `validate(settings, merged, targets)` y **cuarentena por id** (una entrada inválida se pone en `off` con toast y log y el resto arranca: impedir el arranque dejaría al owner sin la interfaz desde la que desactivarla); task de `entry.task` para las grabadas y de `src/tasks/` para las del repo; `effective` + `scaleRect(cfg.region, cfg.baseResolution, deviceRes)` una vez por id; `run` = watcher; `■` → `isCancelled`; `try/finally` con `screen.release()` y `overlay.release()` | `main.js` | `node --check main.js` exit 0 | — |
+| F3 | `opus/high` | `main.js`: burbuja por defecto; `merge(targets, storeFs.loadDevice())`; `validate(settings, merged, targets)` y **cuarentena por id** (una entrada inválida se pone en `off` con toast y log y el resto arranca: impedir el arranque dejaría al owner sin la interfaz desde la que desactivarla); task de `entry.task` para las grabadas y de `src/tasks/` para las del repo; `effective` + `scaleRect(cfg.region, cfg.baseResolution, deviceRes)` una vez por id; `run` = watcher; `■` → `isCancelled`; `try/finally` con `screen.release()` y `overlay.release()` | `main.js`, `test/main.test.js` | `node --test test/main.test.js`: con una entrada inválida y dos válidas, la inválida queda en `off` con su toast y **las otras dos arrancan**; `screen.release()` y `overlay.release()` una vez cada uno **también cuando el watcher lanza**; `scaleRect` una vez por id, no una por frame | TF |
 | F4 | `sonnet/medium` | Guardas sobre la config real: `data/targets.json` parsea, `validate(settings, merge(repo, device)).ok`, `dryRun === true`, los nuevos settings presentes y > 0 | `test/config.test.js` | `bash run-tests.sh` exit 0 | TF |
 | F5 | `haiku/low+delegate` | `docs/DEVICE-SETUP.md`: permiso de overlay, flujo de grabación paso a paso, panel y sus dos conmutadores, sync `data/` → repo | `docs/DEVICE-SETUP.md` | los cuatro epígrafes: `for k in overlay grabaci panel sync; do grep -qi "$k" docs/DEVICE-SETUP.md || exit 1; done` | — |
 | F5b | `sonnet/high` | `src/runner.js` deja de ser código muerto: `createRunner` pasa a envolver `createWatcher` con una automatización en `act`, `publish` no-op e `idleIntervalMs` inalcanzable. Tras F3 nada en producción lo requiere, y dejarlo con sus 20 tests vigilando un módulo que nadie llama es peor que borrarlo: parece mantenido. Así esos tests pasan a ser lo que este plan dice que son — la red del camino N=1 **sobre el bucle real** | `src/runner.js` | `node --test test/runner.test.js` sin tocar el fichero de test | — |
 | F6 | `sonnet/medium` | `/flywheel-verify overlay-config-mode` | — | métrica del spec PASS con evidencia | — |
 | F7 | `sonnet/high` | `/flywheel-review` | — | sin Critical/High abiertos | — |
 | F8 | `sonnet/medium` | `/flywheel-compound` + `docs/BACKLOG.md` + spec `Status:` → Job 7; PR con `Closes #33`; comentar en el epic | `LEARNINGS.md`, `docs/BACKLOG.md`, spec | push OK | — |
+
+F3 estrena `test/main.test.js` porque `node --check` solo probaba que el
+composition root parsea: la cuarentena, el `finally` y el «una vez por id» son
+justo lo que un cableado mal hecho rompe sin dejar de ser sintaxis válida. El
+fichero se ejecuta al requerirlo (`main();` al final), y eso **no se arregla
+poniéndole un guard de autorun**: `require.main === module` es un nodismo que
+Rhino no garantiza, así que en el móvil evaluaría a falso y la app no arrancaría
+—un fallo mudo, en producción, para ganar comodidad en un test—. El test lo
+requiere y deja que corra: instala los globals (mocks 0.4a/0.4b), muta el
+`settings` ya cacheado para que el bucle pare en la primera vuelta, y hace
+`delete require.cache` entre escenarios.
 
 ### Job 7 — dispositivo (owner + móvil; tras Job 6; no automatizable)
 
@@ -594,7 +605,7 @@ dice el `Status:` de `close-loot-bag.md`.
 
 Nuevos: `src/core/{target-store,recorder-machine,watcher}.js`,
 `src/autojs/{overlay,panel,store-fs,prompts}.js`, `data/targets.json`, sus
-`test/*.test.js`. Modificados: `src/config/settings.js`, `src/core/{config-validate,task-machine,target-resolver}.js`,
+`test/*.test.js`, y `test/main.test.js` (F3). Modificados: `src/config/settings.js`, `src/core/{config-validate,task-machine,target-resolver}.js`,
 `main.js`, `test/{mocks/autojs-globals,config,config-validate,task-machine,target-resolver}.js`,
 `DATA.md`, `docs/DEVICE-SETUP.md`, `docs/BACKLOG.md`, spec.
 Dependencias externas: **ninguna** (Node ≥ 22; AutoJS6 en el móvil).
