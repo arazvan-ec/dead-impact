@@ -229,17 +229,14 @@ en el skill `flywheel-plan` §Routing — aquí no se repite.
 | T3 juicio | `opus/high` | B4, E2, E4, Job 6 |
 
 El paso más arriesgado corre en el tier de arriba: **B4**, por el motivo que da
-§Ficheros, dependencias y riesgo. `sonnet/high` no es un tier: es subir el
-esfuerzo dentro del T2 donde el *check* es sutil (B6 encadena la máquina real
-con los dobles; D3 vigila que ningún frame se recicle), no donde el código es
-largo.
+§Ficheros, dependencias y riesgo. Esfuerzo alto dentro del T2 = *check* sutil:
+B6 encadena la máquina real con los dobles, D3 vigila que ningún frame se
+recicle.
 
-Este plan mantiene sus tablas y sus ids (A1, B4, D3…) en vez del bloque
-`### T<n>` que fija el skill: los ids los citan las ocho issues, los prompts de
-job ya publicados y §Salvaguardas, y renumerarlos rompería contratos que las
-sesiones hijas tienen prohibido tocar. Coste asumido: `plan-route.sh` no puede
-lintar este fichero (sale con exit 2, «no task blocks found»). El siguiente plan
-que se escriba de cero nace ya en formato bloque.
+`plan-route.sh` no linta este fichero (exit 2, «no task blocks found»): las
+tablas y los ids se mantienen porque son clave externa de las ocho issues, de los
+prompts de job ya publicados y de §Salvaguardas. El porqué, y por qué la deuda no
+se migra: `LEARNINGS.md` §*un plan ya repartido se enriquece por columna*.
 
 ### Job 0 — cimientos (1 sesión, secuencial; bloquea Jobs 1–4)
 

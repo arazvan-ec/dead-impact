@@ -456,29 +456,25 @@ en el skill `flywheel-plan` §Routing — aquí no se repite.
 | T3 juicio | `opus/high` | C1, D3, D4, F1, F3 |
 
 El paso más arriesgado corre en el tier de arriba: **D3**, el picker, por el
-motivo que da §Ficheros, dependencias y riesgo — que es también donde están los
-riesgos segundo (C1) y tercero (A4/A5), y por eso ninguno de los tres baja de
-`sonnet/high`. `sonnet/high` no es un tier: es subir el esfuerzo dentro del T2
-donde el *check* es sutil —una invariante de reloj (C5, C8), un slot que dos
-automatizaciones se disputan (C6), una escritura que no puede quedar a medias
-(E2)—, no donde el código es largo. El caso de manual es **C7**: lo que pasa si
-sale mal es lo peor del spec (la app pulsa sola en el móvil), pero el trabajo es
-afirmar tres combinaciones sobre una puerta booleana que C3–C6 ya construyeron.
-Se enruta por lo que la tarea exige, no por lo que costaría el fallo; el esfuerzo
-alto es por la tercera combinación, que es contraintuitiva.
+motivo que da §Ficheros, dependencias y riesgo, que es también quien ordena los
+riesgos siguientes.
 
-Un job es una sesión, y sus tareas no comparten tier: el Job 3 abre en
-`opus/high` por C1, baja a `sonnet/medium` en C2–C4 y sube el esfuerzo en
-C5–C8. La regla de escalado al segundo rojo (skill `flywheel-work` §Honor the
-plan's route) sigue mandando por encima de esta tabla: si un check falla dos veces por lo mismo, el
-tier estaba mal y se sube, se anote aquí lo que se anote.
+Esfuerzo alto dentro del T2 = *check* sutil: p. ej. C5/C8 (invariante de reloj),
+C6 (un slot que dos automatizaciones se disputan), E2 (una escritura que no puede
+quedar a medias). El caso de manual es **C7**: lo que pasa si sale mal es lo peor
+del spec (la app pulsa sola en el móvil), pero el trabajo es afirmar tres
+combinaciones sobre una puerta booleana que C3–C6 ya construyeron. Se enruta por
+lo que la tarea exige, no por lo que costaría el fallo; el esfuerzo alto es por
+la tercera combinación, que es contraintuitiva.
 
-Este plan mantiene sus tablas y sus ids (A1, C7, D3…) en vez del bloque
-`### T<n>` que fija el skill: los ids los citan las ocho issues, los prompts de
-job ya publicados y §Salvaguardas, y renumerarlos rompería contratos que las
-sesiones hijas tienen prohibido tocar. Coste asumido: `plan-route.sh` no puede
-lintar este fichero (sale con exit 2, «no task blocks found»). El siguiente plan
-que se escriba de cero nace ya en formato bloque.
+Un job es una sesión, pero sus tareas no comparten tier: manda la columna
+`Route`, fila a fila. La tabla es una previsión, no un techo — la pisa la regla
+de escalado del skill `flywheel-work` §Honor the plan's route.
+
+`plan-route.sh` no linta este fichero (exit 2, «no task blocks found»): las
+tablas y los ids se mantienen porque son clave externa de las ocho issues, de los
+prompts de job ya publicados y de §Salvaguardas. El porqué, y por qué la deuda no
+se migra: `LEARNINGS.md` §*un plan ya repartido se enriquece por columna*.
 
 ### Job 0 — cimientos (1 sesión, secuencial; bloquea Jobs 1–5)
 
