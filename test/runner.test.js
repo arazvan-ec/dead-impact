@@ -156,7 +156,7 @@ test('B6: el TAP se traduce con toTap y los parametros inyectados', () => {
   assert.equal(r.toTapArgs.length, 1);
   const args = r.toTapArgs[0];
   assert.equal(args.source, 'template');
-  assert.deepEqual(args.anchor, { x: 500, y: 1200 }, 'ancla del match, en px nativos');
+  assert.deepEqual(args.anchor, { x: 500, y: 1200, space: 'device' }, 'ancla del match, en px nativos');
   assert.equal(args.baseRes, BASE_RES);
   assert.equal(args.deviceRes, DEVICE_RES);
   assert.equal(args.jitterPx, 7);
@@ -249,7 +249,7 @@ test('B6: fallback habilitado → regionDiff con el frame anterior y la region d
   // verifica con diff 0.9 sobre un baseline de 0.02.
   assert.equal(r.toTapArgs.length, 1);
   assert.equal(r.toTapArgs[0].source, 'fallback');
-  assert.deepEqual(r.toTapArgs[0].anchor, { x: 900, y: 300 }, 'ancla del fallback en baseResolution');
+  assert.deepEqual(r.toTapArgs[0].anchor, { x: 900, y: 300, space: 'base' }, 'ancla del fallback en baseResolution');
   assert.deepEqual(r.taps, [{ point: { x: 901, y: 302 }, durationMs: 99 }]);
 });
 
