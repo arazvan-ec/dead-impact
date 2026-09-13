@@ -549,3 +549,88 @@ test('C4: encender una `off` desde el panel en mitad del run la mete en la vuelt
   assert.equal(suyos.length, 2, 'entra a partir de la vuelta en la que el panel la enciende');
   assert.equal(r.pasos.filter((p) => p.id === 'siempre').length, 3);
 });
+
+// --- C5: las dos vueltas que NO capturan -----------------------------------
+//
+// La captura es lo que domina el coste del frame, así que hay dos vueltas en
+// las que no se paga: sin ningún detector encendido (3b) y con detectores
+// encendidos pero ninguno vencido (3c, A2-D4). La segunda es la que hoy no
+// existe y la que pagaría la captura entera mientras todas están en
+// `cooldownMs`.
+
+test('C5 regla 3b: sin detectores encendidos no se captura y se duerme idleIntervalMs', () => {
+  const r = arrancar({
+    automations: [automatizacion('a', { mode: 'off' }), automatizacion('b', { mode: 'off' })],
+    guion: [{ match: HIT }, { match: HIT }, { match: HIT }],
+    settings: { idleIntervalMs: 1000, stops: { maxRuntimeMs: 3000, maxTaps: 50, maxConsecutiveMisses: 30 } },
+  });
+  assert.equal(r.llamadas.capture, 0, 'ni una captura: es la optimizacion del spec');
+  assert.equal(r.llamadas.match.length, 0);
+  assert.deepEqual(r.pasos, [], 'ni un paso de maquina');
+  assert.deepEqual(r.sleeps, [1000, 1000, 1000]);
+  assert.deepEqual(r.resultado.stop, { reason: 'maxRuntimeMs' });
+});
+
+test('C5 regla 3b: con una sola encendida ya se captura', () => {
+  const r = arrancar({
+    automations: [automatizacion('a', { mode: 'off' }), automatizacion('b', { mode: 'detect' })],
+    guion: [{ match: null }],
+    settings: { stops: { maxRuntimeMs: 400, maxTaps: 50, maxConsecutiveMisses: 30 } },
+  });
+  assert.equal(r.llamadas.capture, 1);
+});
+
+test('C5 regla 3c (A2-D4): encendidas pero ninguna vencida → tampoco se captura', () => {
+  // Las dos acaban de pulsar y estan en un `cooldownMs` largo. Sin 3c el bucle
+  // pagaria una captura entera en cada vuelta para no dar un solo paso.
+  const r = arrancar({
+    automations: [automatizacion('a'), automatizacion('b')],
+    machine: maquinaFalsa({ guiones: { a: [DORMIR(5000)], b: [DORMIR(5000)] } }),
+    guion: [{ match: null }, { match: null }, { match: null }, { match: null }],
+    settings: { idleIntervalMs: 1000, stops: { maxRuntimeMs: 3000, maxTaps: 50, maxConsecutiveMisses: 30 } },
+  });
+  assert.equal(r.llamadas.capture, 1, 'solo la primera vuelta, en la que si estaban vencidas');
+  assert.equal(r.pasos.length, 2, 'y solo esos dos pasos de maquina');
+  assert.deepEqual(r.sleeps, [1000, 1000, 1000], 'las vueltas en vacio se acotan a idleIntervalMs');
+});
+
+test('C5 regla 3c: la espera se acota a idleIntervalMs para que ■ y maxRuntimeMs sigan respondiendo', () => {
+  // Es la cota que hace que un `cooldownMs` de 5 s no deje el ■ de la burbuja
+  // muerto 5 s: el bucle se despierta, no hay nada vencido y vuelve a dormir.
+  let vueltas = 0;
+  const r = arrancar({
+    automations: [automatizacion('a')],
+    machine: maquinaFalsa({ guiones: { a: [DORMIR(5000)] } }),
+    guion: [{ match: null }],
+    settings: { idleIntervalMs: 1000, stops: { maxRuntimeMs: 600000, maxTaps: 50, maxConsecutiveMisses: 30 } },
+    isCancelled: function () { vueltas += 1; return vueltas > 2; },
+  });
+  assert.deepEqual(r.resultado.stop, { reason: 'user' });
+  // Tres vueltas de 1000 en vez de una espera de 5000: el ■ se atiende a la
+  // siguiente vuelta en vacio, no cuando venza el cooldown.
+  assert.equal(r.resultado.elapsedMs, 2000);
+  assert.equal(r.llamadas.capture, 1, 'y las vueltas en vacio no cuestan una captura');
+});
+
+test('C5 regla 3c: si el vencimiento mas proximo es menor que idleIntervalMs, se duerme ESO', () => {
+  const r = arrancar({
+    automations: [automatizacion('a')],
+    machine: maquinaFalsa({ guiones: { a: [DORMIR(250)] } }),
+    guion: [{ match: null }],
+    settings: { idleIntervalMs: 1000, stops: { maxRuntimeMs: 250, maxTaps: 50, maxConsecutiveMisses: 30 } },
+  });
+  assert.deepEqual(r.sleeps, [250], 'no se redondea al idle: el ritmo lo marca la maquina');
+});
+
+test('C5: una que acaba de pararse deja de contar para las vueltas en vacio', () => {
+  const r = arrancar({
+    automations: [automatizacion('para'), automatizacion('sigue', { mode: 'off' })],
+    machine: maquinaFalsa({ guiones: { para: [PARAR('maxTaps')] } }),
+    guion: [{ match: null }, { match: null }],
+    settings: { idleIntervalMs: 1000, stops: { maxRuntimeMs: 3000, maxTaps: 50, maxConsecutiveMisses: 30 } },
+  });
+  // Tras el STOP de la unica encendida, 3a cierra el run: no queda ninguna.
+  assert.deepEqual(r.resultado.stop, { reason: 'all-done' });
+  assert.equal(r.llamadas.capture, 1);
+  assert.deepEqual(r.sleeps, [], 'no duerme esperando a una maquina que ya esta DONE');
+});
