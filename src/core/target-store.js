@@ -55,7 +55,93 @@ function sourceOf(id, repoTargets) {
   return tiene(repoTargets, id) ? 'repo' : 'device';
 }
 
+// --- espacio de ids -------------------------------------------------------
+//
+// Las dos capas comparten espacio de ids y forma de id, porque promocionar una
+// entrada grabada a `src/config/targets.js` es copiarla tal cual. La forma la
+// fija `.claude/flywheel/processes/add-tap-task.md` §Rules regla 1: kebab-case,
+// 3–32 caracteres y `^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`.
+
+const MAX_ID = 32;
+const ALFANUMERICO = /^[a-z0-9]$/;
+
+// Plegado a ASCII por tabla y no por `String.prototype.normalize`: Rhino no
+// garantiza `normalize`, y sin plegar, `Botón` daría `bot-n` — dos nombres
+// distintos colisionando en el mismo id. Se aplica sobre el texto ya en
+// minúsculas, así que la tabla solo lleva minúsculas. Las dos cadenas son
+// posicionales: tienen que medir lo mismo.
+const ACENTOS = 'áàäâãåéèëêíìïîóòöôõúùüûñçýÿ';
+const PLANOS = 'aaaaaaeeeeiiiiooooouuuuncyy';
+
+// Guiones repetidos a uno solo y ninguno en los bordes.
+function colapsar(texto) {
+  return texto.replace(/-+/g, '-').replace(/^-/, '').replace(/-$/, '');
+}
+
+// Recorta a `MAX_ID` sin dejar el guion colgando que deja un corte a mitad de
+// separador: `abc-def-` no casa con la forma del id.
+function recortar(id) {
+  return id.length <= MAX_ID ? id : id.slice(0, MAX_ID).replace(/-$/, '');
+}
+
+// slugify(texto) → id
+// Normaliza la FORMA del id; no puede inventar caracteres, así que el mínimo de
+// 3 no se fuerza aquí: un texto sin nada usable devuelve '' y es el flujo que
+// pide el nombre (Stream E) quien vuelve a preguntar. Todo lo que devuelve
+// distinto de '' casa con la forma del id.
+function slugify(texto) {
+  const fuente = typeof texto === 'string' ? texto.toLowerCase() : '';
+  let salida = '';
+  for (let i = 0; i < fuente.length; i++) {
+    const caracter = fuente.charAt(i);
+    const acento = ACENTOS.indexOf(caracter);
+    const plano = acento === -1 ? caracter : PLANOS.charAt(acento);
+    salida += ALFANUMERICO.test(plano) ? plano : '-';
+  }
+  return recortar(colapsar(salida));
+}
+
+// `tomados` llega como el mapa de la unión (`merge`) o como lista de ids: el
+// llamador tiene una u otra según el punto del flujo, y obligarle a convertir
+// en cada llamada es una forma fácil de equivocarse.
+function estaTomado(tomados, id) {
+  if (Array.isArray(tomados)) return tomados.indexOf(id) !== -1;
+  return tiene(tomados, id);
+}
+
+// uniqueId(base, tomados) → id
+// `base`, `base-2`, `base-3`… El sufijo no puede sacar el id de los 32
+// caracteres, así que la base se recorta para dejarle sitio.
+function uniqueId(base, tomados) {
+  if (!base) return '';
+  if (!estaTomado(tomados, base)) return base;
+  for (let n = 2; ; n++) {
+    const sufijo = '-' + n;
+    const raiz = colapsar(base.slice(0, MAX_ID - sufijo.length));
+    const candidato = raiz + sufijo;
+    if (!estaTomado(tomados, candidato)) return candidato;
+  }
+}
+
+// resolveId(texto, repoTargets, deviceTargets) → {id, status}
+//   'repo-conflict' ⇒ el flujo lo RECHAZA (salvaguarda §S del spec: un id ya
+//     presente en el repo no se puede grabar; la capa device no lleva
+//     `fallback`, así que grabarlo degradaría una automatización calibrada).
+//   'device-exists' ⇒ pide confirmar, y si no se confirma el flujo reintenta
+//     con `uniqueId` sobre la unión.
+// El repo se mira primero: un id en las dos capas es rechazo, no confirmación.
+function resolveId(texto, repoTargets, deviceTargets) {
+  const id = slugify(texto);
+  let status = 'free';
+  if (sourceOf(id, repoTargets) === 'repo') status = 'repo-conflict';
+  else if (tiene(deviceTargets, id)) status = 'device-exists';
+  return { id: id, status: status };
+}
+
 module.exports = {
   merge: merge,
   sourceOf: sourceOf,
+  slugify: slugify,
+  uniqueId: uniqueId,
+  resolveId: resolveId,
 };
