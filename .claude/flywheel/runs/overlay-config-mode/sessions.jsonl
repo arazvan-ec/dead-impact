@@ -1,2 +1,7 @@
 {"ts":"2026-09-10T01:35:00Z","job":"coordinadora","issue":13,"branch":"claude/repo-progress-flywheel-version-ey7bf7","session_id":"session_01UT3jmi5BdyXsGKKJtBgVHu","title":"Coordinadora del reparto de overlay-config-mode"}
 {"ts":"2026-09-10T01:37:36Z","job":0,"issue":27,"branch":"claude/job-0-cimientos","session_id":"session_012w8a2UwJrEo7syGaKespQk","title":"Job 0 · overlay-config-mode — cimientos (#27)"}
+{"ts": "2026-09-13T19:12:47Z", "job": 1, "issue": 28, "branch": "claude/job-1-store", "session_id": "session_01MiNFmHpg2TK8KNGXkPwk11", "title": "Job 1 · overlay-config-mode — Stream A: store + validación (#28)"}
+{"ts": "2026-09-13T19:12:47Z", "job": 2, "issue": 29, "branch": "claude/job-2-recorder", "session_id": "session_01TC4ic6ZHna4VqA1a4VUQXq", "title": "Job 2 · overlay-config-mode — Stream B: recorder-machine (#29)"}
+{"ts": "2026-09-13T19:12:47Z", "job": 3, "issue": 30, "branch": "claude/job-3-watcher", "session_id": "session_01LwkZkt1ES4SpGyXj3Yf1sZ", "title": "Job 3 · overlay-config-mode — Stream C: watcher + tap grabado (#30)"}
+{"ts": "2026-09-13T19:12:47Z", "job": 4, "issue": 31, "branch": "claude/job-4-overlay", "session_id": "session_01YK2LZAP2YQJocKSN1o5eU8", "title": "Job 4 · overlay-config-mode — Stream D: overlay + picker (#31)"}
+{"ts": "2026-09-13T19:12:47Z", "job": 5, "issue": 32, "branch": "claude/job-5-panel", "session_id": "session_018Gj6Bu7LivAb3uq9FA48b8", "title": "Job 5 · overlay-config-mode — Stream E: panel + store-fs + prompts (#32)"}
