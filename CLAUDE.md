@@ -100,8 +100,12 @@ averiguando cómo está el repo. Cada prompt lleva, en este orden:
    que §Sesiones en paralelo existe para detectar: la que calla y sigue
    intentándolo se lee como lenta, no como bloqueada.
 7. **Cierre** — commit atómico por tarea con su check en verde y push tras cada
-   uno, `bash run-tests.sh` verde antes de cada push, `/flywheel-verify`, PR con
-   `Closes #N` y resumen final.
+   uno, `bash run-tests.sh` verde antes de cada push, `/flywheel-verify`, PR que
+   cierre su issue y resumen final. La palabra de cierre va en el cuerpo del PR
+   **en texto plano**: GitHub no la interpreta dentro de código inline, así que
+   escribirla entre backticks —como la escribía esta misma línea— deja el issue
+   abierto con el trabajo mergeado. Pasó el 2026-09-13 con el Job 4 (#31), que
+   copió literal el formato de aquí.
 
 Dos reglas que sostienen esto:
 
