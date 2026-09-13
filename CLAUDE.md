@@ -171,3 +171,33 @@ escribir.
 Límite conocido: no hay canal de mensajería hacia las sesiones hijas lanzadas
 desde la web —se las observa, no se las dirige—. Lo que haya que corregirles se le
 dice al owner o se arregla al revisar el PR del job.
+
+### Elegir tier y contexto al abrir trabajo delegado (obligación 0)
+
+Antes de las tres de arriba va una que es más barata y se saltó una vez: **abrir
+trabajo delegado —una sesión hija o un subagente— es elegir su tier, no
+heredarlo**. Sin `model` explícito el hijo se queda con el de quien lo llama, en
+silencio; el 2026-09-13 eso puso en Opus cinco jobs de `overlay-config-mode` que
+el plan enrutaba a Sonnet, y no se vio hasta preguntarlo. Lo vigila el hook
+`PreToolUse` `.claude/flywheel/bin/route-guard.sh`, que pide confirmación en vez
+de dejar pasar el default.
+
+Tres cosas se deciden, y ninguna tiene el mismo canal:
+
+- **Modelo** — parámetro `model`. Sale de la columna `Route` del plan; los tiers
+  los fija `.claude/flywheel/bin/route-tiers.txt`. Un job cuyas tareas no
+  comparten tier se abre en el de la **mayoría** de sus tareas, y `flywheel-work`
+  §*Honor the plan's route* sube desde ahí donde haga falta: subir una tarea es
+  barato, bajar no está escrito en ninguna parte y por eso no ocurre solo.
+- **Esfuerzo** — **no es parámetro de ninguna de las dos herramientas**. Viaja en
+  el prompt del hijo, que luego hace `/model <tier> <esfuerzo>`. Si no se dice,
+  no se cumple.
+- **Contexto** — lo que se le pasa. Se le da **el puntero y lo que el puntero no
+  puede saber**, nunca una copia: el contrato vive en su issue (§Prompts de job)
+  y pegarlo en el arranque crea una copia que diverge en cuanto se edite. Lo que
+  sí se añade es lo posterior a que ese prompt se escribiera —qué se ha mergeado
+  ya, qué cifra de su §2 ha caducado— y los comentarios del issue, que es donde
+  la coordinadora corrige sin tocar un contrato publicado.
+
+Heredar el modelo es legítimo **cuando es deliberado**: un job cuyo paso más
+arriesgado es `opus/high` quiere Opus. Lo que no vale es no haberlo decidido.
