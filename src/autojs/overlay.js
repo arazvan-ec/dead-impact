@@ -1,0 +1,616 @@
+'use strict';
+
+// Adaptador de overlay: la burbuja (`floaty.window`) y el picker
+// (`floaty.rawWindow` a pantalla completa). Es el ÚNICO módulo que puede tocar
+// `floaty`, así que en Node solo se ejecuta con `test/mocks/autojs-globals.js`
+// instalado.
+//
+// Reparto de responsabilidades, igual que `screen.js`: aquí no hay política de
+// grabación. La máquina (`recorder`, inyectada) decide las fases y emite
+// efectos; este módulo los EJECUTA y traduce lo que pasa en la pantalla a
+// eventos puros que la máquina pueda ver. Un objeto de Android no entra nunca
+// en la máquina: en cuanto se cruza esa frontera, el Stream B deja de ser
+// testeable en Node.
+//
+// Hilos: los handlers de las vistas `floaty` corren en el hilo de la interfaz.
+// Ahí solo se traduce y se encola; todo lo bloqueante (sleep, captureScreen,
+// images.save, files.write, dialogs) corre en el worker, y toda mutación de
+// vistas va dentro de `ui.run`. En Node no se nota —los dobles ejecutan
+// inline— y por eso este fallo solo aparecería en el dispositivo (Job 7).
+
+// Rojo de «hay taps reales posibles»: `dryRun` apagado y alguna automatización
+// en `act`. Es una salvaguarda del spec (§S), no decoración.
+const BG_NORMAL = '#cc000000';
+const BG_ARMADO = '#ccff0000';
+
+// Espera entre ocultar el overlay y capturar. El contrato del plan pide >= 50
+// porque `captureScreen()` puede repetir frame durante ~16 ms; el margen extra
+// es para el compositor del dispositivo y no se nota al grabar.
+const MS_TRAS_OCULTAR = 80;
+
+// createOverlay(deps) -> {start, setStatus, onCommand, isRunning, isCancelled, release}
+function createOverlay(deps) {
+  const registrar = deps.log;
+  const settings = deps.settings;
+  const store = deps.store;
+  const storeFs = deps.storeFs;
+
+  // Capa repo del store. No está en la lista de `deps` del plan y no puede
+  // salir de aquí: `src/autojs/` no requiere `src/config/` (CLAUDE.md
+  // §Convenciones), así que la inyecta `main.js`. Ausente = solo hay capa
+  // device, que es lo que ve un móvil con el repo vacío.
+  const repoTargets = deps.repoTargets || {};
+
+  let burbuja = null;
+  let picker = null;
+  let deviceTargets = {};
+  let ejecutando = false;
+  let cancelado = false;
+  let ultimoEstado = null;
+  let estadoGrabacion = null;
+  let ultimoFrame = null;
+  const suscriptores = [];
+  const cola = [];
+  let trabajando = false;
+
+  // --- vistas --------------------------------------------------------------
+  //
+  // En AutoJS6 los ids del layout cuelgan de la ventana: `ventana.estado`,
+  // `ventana.record`. El doble de `floaty` del Job 0 no tiene vistas hijas y
+  // modela los handlers PLANOS sobre la ventana (`ventana.on(id, cb)`), así
+  // que el adaptador sabe hablar las dos formas. La rama del dispositivo es la
+  // primera; la segunda existe solo para que el doble sea utilizable, y se va
+  // en cuanto el doble tenga hijas (anotado en el PR para el Job 6).
+  function vistaDe(ventana, id) {
+    return ventana && ventana[id] ? ventana[id] : null;
+  }
+
+  function enlazar(ventana, id, cb) {
+    const vista = vistaDe(ventana, id);
+    if (vista) vista.on('click', cb);
+    else ventana.on(id, cb);
+  }
+
+  // Toda mutación de vistas pasa por aquí: un solo sitio que recordar.
+  function pintar(fn) {
+    ui.run(fn);
+  }
+
+  // --- modos: qué automatizaciones podrían pulsar de verdad ----------------
+  //
+  // El default `act` para un target sin `mode` es el mismo que fija
+  // `config-validate.effective`. Se repite aquí porque `src/autojs/` no puede
+  // requerir `src/core/` y la burbuja tiene que pintarse antes de que exista
+  // ningún `cfg` resuelto. Es la única política duplicada del módulo y está
+  // anotada en el PR.
+  function modoDe(target) {
+    return target && target.mode !== undefined ? target.mode : 'act';
+  }
+
+  function algunaEnAct() {
+    const todos = store.merge(repoTargets, deviceTargets);
+    return Object.keys(todos).some((id) => modoDe(todos[id]) === 'act');
+  }
+
+  function refrescarColor() {
+    if (!burbuja) return;
+    const armado = settings.dryRun === false && algunaEnAct();
+    pintar(() => {
+      const raiz = vistaDe(burbuja, 'raiz');
+      if (raiz) raiz.attr('bg', armado ? BG_ARMADO : BG_NORMAL);
+    });
+  }
+
+  // --- picker: la superficie que se come los toques ------------------------
+  //
+  // `setSize(-1, -1)` (pantalla completa) + `setTouchable(true)` y un listener
+  // que devuelve SIEMPRE `true` son, juntos, la salvaguarda «grabar nunca
+  // pulsa»: el picker recibe el toque y lo consume, así que el juego no ve
+  // ninguno mientras se graba. Nada en Node lo demuestra —los dobles no tienen
+  // juego debajo—; lo valida el owner en el móvil (Job 7), y lo que hay que
+  // mirar allí es exactamente esto: que tocar sobre el juego con el picker
+  // abierto no dispare nada en el juego.
+  function abrirPicker() {
+    picker = floaty.rawWindow(LAYOUT_PICKER);
+    picker.setSize(-1, -1);
+    picker.setTouchable(true);
+    picker.setPosition(0, 0);
+
+    const lienzo = vistaDe(picker, 'lienzo');
+    (lienzo || picker).setOnTouchListener(alTocar);
+    enlazar(picker, 'cancelar', () => { entra({ type: 'CANCEL' }); });
+
+    registrar('overlay: picker abierto (pantalla completa, consume los toques)');
+  }
+
+  function cerrarPicker() {
+    if (!picker) return;
+    const cerrando = picker;
+    picker = null;
+    estadoGrabacion = null;
+    pintar(() => { cerrando.close(); });
+    registrar('overlay: picker cerrado');
+  }
+
+  // Android llama al listener con `(view, event)`; el doble del Job 0 lo
+  // dispara con el evento solo. Se acepta cualquiera de las dos formas: el
+  // MotionEvent es el último argumento.
+  function alTocar(a, b) {
+    const bruto = b === undefined ? a : b;
+    const evento = traducirToque(bruto);
+    if (evento) entra(evento);
+    else registrar('overlay: toque ignorado (ni DOWN, ni MOVE, ni UP)');
+    // Consumir el toque SIEMPRE, incluso el que se ignora: devolver `false`
+    // aquí es lo único que dejaría pasar un toque al juego.
+    return true;
+  }
+
+  // --- la frontera: MotionEvent -> evento puro -----------------------------
+  //
+  // Lo único que cruza hacia la máquina es `{type, x, y}` con números. Un
+  // MotionEvent trae los datos como MÉTODOS (`getAction`, `getRawX`); el doble
+  // del Job 0, como campos. Se leen las dos formas aquí y solo aquí.
+  //
+  // `getRawX/getRawY` y no `getX/getY`: el rectángulo se graba en píxeles de
+  // PANTALLA, que es el sistema en el que luego se recorta la plantilla.
+  function traducirToque(bruto) {
+    if (!bruto) return null;
+
+    const accion = typeof bruto.getAction === 'function' ? bruto.getAction() : bruto.action;
+    const tipo = TIPOS_TOQUE[accion];
+    if (!tipo) return null;
+
+    const x = typeof bruto.getRawX === 'function' ? bruto.getRawX() : bruto.x;
+    const y = typeof bruto.getRawY === 'function' ? bruto.getRawY() : bruto.y;
+    if (typeof x !== 'number' || typeof y !== 'number') return null;
+
+    return { type: tipo, x: Math.round(x), y: Math.round(y) };
+  }
+
+  // --- la máquina ----------------------------------------------------------
+  //
+  // `entra` es el único sitio que llama a `recorder.step`. Corre en el hilo de
+  // la interfaz (viene de un handler): aquí solo se reduce y se ENCOLA; nada
+  // bloqueante. Las fases terminales cierran el picker antes de ejecutar los
+  // efectos, para que el `SHOW_OVERLAY` de la cancelación devuelva la burbuja
+  // y no reabra lo que se está cerrando.
+  function entra(evento) {
+    if (!estadoGrabacion) return;
+    const salida = deps.recorder.step(estadoGrabacion, evento);
+    estadoGrabacion = salida.state;
+
+    if (salida.state.phase === 'DONE' || salida.state.phase === 'CANCELLED') {
+      registrar(`overlay: grabación terminada en ${salida.state.phase}`);
+      cerrarPicker();
+    }
+
+    encolar(salida.effects);
+  }
+
+  function empezarGrabacion() {
+    if (picker) return;
+    estadoGrabacion = deps.recorder.init();
+    abrirPicker();
+    entra({ type: 'START' });
+  }
+
+  // --- worker: la cola de lo bloqueante ------------------------------------
+  //
+  // Un solo worker drenando una cola. Si ya hay uno dentro, encolar basta: un
+  // `threads.start` por efecto haría de la disciplina «nada bloqueante en el
+  // handler» una carrera de N hilos sobre las mismas vistas.
+  function encolar(efectos) {
+    if (!efectos || !efectos.length) return;
+    efectos.forEach((efecto) => { cola.push(efecto); });
+    arrancarWorker();
+  }
+
+  function arrancarWorker() {
+    if (trabajando) return;
+    trabajando = true;
+    threads.start(() => {
+      try {
+        while (cola.length) ejecutarEfecto(cola.shift());
+      } finally {
+        trabajando = false;
+      }
+    });
+  }
+
+  // --- visibilidad: idempotente, como pide el contrato ---------------------
+  //
+  // `floaty` no tiene show/hide: el tamaño ES la visibilidad. La burbuja
+  // vuelve a `wrap_content` (-2) y el picker a pantalla completa (-1).
+  let oculto = false;
+
+  function ocultar() {
+    if (oculto) return;
+    oculto = true;
+    pintar(() => {
+      if (picker) {
+        picker.setTouchable(false);
+        picker.setSize(0, 0);
+      }
+      if (burbuja) burbuja.setSize(0, 0);
+    });
+  }
+
+  function mostrar() {
+    if (!oculto) return;
+    oculto = false;
+    pintar(() => {
+      if (burbuja) burbuja.setSize(-2, -2);
+      if (picker) {
+        picker.setSize(-1, -1);
+        picker.setTouchable(true);
+      }
+    });
+  }
+
+  // --- captura -------------------------------------------------------------
+  //
+  // Corre en el worker, SIEMPRE después de un `HIDE_OVERLAY`: el orden lo fija
+  // la máquina (regla 3) y aquí solo se respeta. El `sleep` intermedio es la
+  // otra mitad de «el recorte nunca incluye el overlay»: la doc de AutoJS6
+  // avisa de que `captureScreen()` puede devolver el MISMO frame durante unos
+  // 16 ms, así que capturar justo después de ocultar devolvería el frame con
+  // la burbuja todavía dentro. El contrato pide >= 50; 80 deja margen para un
+  // compositor lento sin que se note al grabar.
+  function capturar() {
+    sleep(MS_TRAS_OCULTAR);
+    const frame = deps.screen.capture();
+
+    if (!frame) {
+      // Sin frame no hay nada que grabar. Lo que no puede pasar es quedarse
+      // aquí con el overlay oculto: el móvil se quedaría sin burbuja y sin
+      // picker, es decir, sin salida. `CANCEL` devuelve el `SHOW_OVERLAY`.
+      toast('No pude capturar la pantalla: inténtalo otra vez');
+      registrar('overlay: frame perdido al capturar, cancelando la grabación');
+      entra({ type: 'CANCEL' });
+      return;
+    }
+
+    ultimoFrame = frame;
+    entra({ type: 'CAPTURED', frame: { width: frame.width, height: frame.height } });
+  }
+
+  // --- el flujo del id ------------------------------------------------------
+  //
+  // Corre en el worker: `dialogs.*` bloquea, y bloquear el hilo de la interfaz
+  // cuelga la app en el móvil. La política de ids es del store (`resolveId`);
+  // aquí solo se traduce cada `status` al evento que la máquina espera.
+  //
+  //   repo-conflict  -> NAME_REJECTED. Un id del repo no se graba desde el
+  //                     móvil (§S). No se escribe NADA: el rechazo llega antes
+  //                     del self-test, que es quien toca el disco por primera vez.
+  //   device-exists  -> se confirma sobrescribir. Sin confirmar NO se cancela:
+  //                     se reintenta con un id nuevo sobre la UNIÓN de las dos
+  //                     capas, porque chocar con el repo sería el mismo problema.
+  //   free           -> adelante.
+  function pedirNombre() {
+    const texto = deps.prompts.ask('¿Cómo se llama esta automatización?', '');
+    if (texto === null || texto === undefined || String(texto).trim() === '') {
+      registrar('overlay: nombre vacío o cancelado, cancelando la grabación');
+      entra({ type: 'CANCEL' });
+      return;
+    }
+
+    const resuelto = store.resolveId(texto, repoTargets, deviceTargets);
+
+    if (resuelto.status === 'repo-conflict') {
+      registrar(`overlay: id '${resuelto.id}' ya está en el repo, rechazado`);
+      entra({ type: 'NAME_REJECTED', reason: 'repo-conflict' });
+      return;
+    }
+
+    if (resuelto.status === 'device-exists') {
+      if (!deps.prompts.confirm(`Ya tienes «${resuelto.id}» grabada. ¿La sustituyo?`)) {
+        const tomados = Object.keys(store.merge(repoTargets, deviceTargets));
+        const nuevo = store.uniqueId(resuelto.id, tomados);
+        registrar(`overlay: sin sustituir, se graba como '${nuevo}'`);
+        entra({ type: 'NAME', text: texto, id: nuevo });
+        return;
+      }
+    }
+
+    entra({ type: 'NAME', text: texto, id: resuelto.id });
+  }
+
+  // --- self-test y guardado -------------------------------------------------
+  //
+  // El self-test es la puerta: la plantilla recién recortada tiene que hacer
+  // match sobre el frame del que salió. Hasta que la pasa NO se persiste nada
+  // definitivo —guardar antes dejaría en disco una grabación que la puerta
+  // acaba de rechazar—, así que el PNG se escribe en una ruta temporal y solo
+  // `SAVE` lo mueve a `assets/templates/`.
+  //
+  // La ruta temporal lleva un contador y nunca se repite. `screen.match`
+  // cachea las plantillas POR RUTA (`screen.js`: `plantillas[ruta]`), así que
+  // reutilizar la ruta en un reintento compararía contra la plantilla del
+  // intento anterior y el self-test dejaría de medir lo que dice medir.
+  let intentos = 0;
+  let temporalEnCurso = null;
+
+  function selfTest(efecto) {
+    const entry = efecto.entry;
+    intentos += 1;
+    temporalEnCurso = `${entry.template}.${intentos}.tmp`;
+
+    deps.storeFs.saveTemplate(ultimoFrame, efecto.rect, temporalEnCurso);
+
+    const descriptor = { template: temporalEnCurso, threshold: entry.threshold };
+    const encontrado = deps.screen.match(ultimoFrame, descriptor, entry.region);
+    const similarity = encontrado ? encontrado.similarity : 0;
+    const ok = similarity >= entry.threshold;
+
+    registrar(`overlay: self-test ${ok ? 'OK' : 'FALLA'} (${similarity} / ${entry.threshold})`);
+    if (!ok) {
+      // «No conserva nada del intento» también en disco.
+      files.remove(temporalEnCurso);
+      temporalEnCurso = null;
+    }
+
+    entra({ type: 'SELFTEST', ok: ok, similarity: similarity });
+  }
+
+  // `SAVE` solo llega tras un self-test en verde. Mueve el PNG que dejó el
+  // self-test y persiste la capa device COMPLETA; el store en memoria se
+  // actualiza en el mismo paso, que es lo que hace que la burbuja y el panel
+  // vean lo grabado sin releer el JSON.
+  function guardar(efecto) {
+    const entry = efecto.entry;
+    const id = entry.task.targetId;
+
+    if (temporalEnCurso) {
+      files.move(temporalEnCurso, entry.template);
+      temporalEnCurso = null;
+    }
+
+    deviceTargets[id] = entry;
+    deps.storeFs.saveDevice(settings.deviceStorePath, deviceTargets);
+
+    registrar(`overlay: grabada '${id}' en modo ${entry.mode}`);
+    toast(`Grabada «${entry.name}»`);
+    refrescarColor();
+  }
+
+  function ejecutarEfecto(efecto) {
+    if (efecto.type === 'HIDE_OVERLAY') return ocultar();
+    if (efecto.type === 'SHOW_OVERLAY') return mostrar();
+    if (efecto.type === 'CAPTURE') return capturar();
+    if (efecto.type === 'ASK_VERIFY') {
+      const gone = deps.prompts.confirm('¿El disparador desaparece al pulsarlo?');
+      entra({ type: 'VERIFY', gone: gone === true });
+      return undefined;
+    }
+    if (efecto.type === 'ASK_NAME') return pedirNombre();
+    if (efecto.type === 'SELFTEST') return selfTest(efecto);
+    if (efecto.type === 'SAVE') return guardar(efecto);
+    // Interno, no viene de la máquina: lo encola el panel al conmutar un modo.
+    if (efecto.type === 'SAVE_DEVICE') {
+      deps.storeFs.saveDevice(settings.deviceStorePath, deviceTargets);
+      return undefined;
+    }
+    if (efecto.type === 'TOAST') {
+      toast(efecto.text);
+      registrar(`overlay: toast ${efecto.text}`);
+      return undefined;
+    }
+    registrar(`overlay: efecto sin ejecutor: ${efecto.type}`);
+    return undefined;
+  }
+
+  // --- panel ---------------------------------------------------------------
+  //
+  // El panel conmuta y avisa CRUDO: `onModeChange(id, fila)` con la fila que se
+  // tocó, no el modo nuevo. Calcularlo es de `store.toggleMode` —la única dueña
+  // de la transición, que es lo que hace que «acción encendida con detector
+  // apagado» no exista por construcción— y aplicarlo es de aquí, que es quien
+  // tiene el store. El panel no puede hacer ni una cosa ni la otra: vive en
+  // `src/autojs/` y no puede requerir `src/core/`.
+  let panelVista = null;
+  let panelVisible = false;
+
+  function filasDelPanel() {
+    const todos = store.merge(repoTargets, deviceTargets);
+    return Object.keys(todos).map((id) => {
+      const target = todos[id];
+      return {
+        id: id,
+        name: target.name === undefined ? id : target.name,
+        actionName: target.actionName === undefined ? settings.defaultActionName : target.actionName,
+        mode: modoDe(target),
+      };
+    });
+  }
+
+  function pintarPanel() {
+    if (!panelVista || !panelVisible) return;
+    const filas = filasDelPanel();
+    pintar(() => { panelVista.show(filas); });
+  }
+
+  function alternarPanel() {
+    if (!panelVista) panelVista = deps.panel({ onModeChange: alCambiarModo });
+    if (panelVisible) {
+      panelVisible = false;
+      pintar(() => { panelVista.hide(); });
+      return;
+    }
+    panelVisible = true;
+    pintarPanel();
+  }
+
+  function alCambiarModo(id, fila) {
+    const todos = store.merge(repoTargets, deviceTargets);
+    const nuevo = store.toggleMode(modoDe(todos[id]), fila);
+
+    // Un registro device es una capa de AJUSTES sobre el repo: se funde por
+    // campo, así que escribir solo `mode` deja intacto todo lo demás.
+    deviceTargets[id] = Object.assign({}, deviceTargets[id] || {}, { mode: nuevo });
+    registrar(`overlay: '${id}' pasa a ${nuevo}`);
+
+    pintarPanel();
+    refrescarColor();
+    // Persistir bloquea (`files.write`): al worker, como todo lo demás.
+    encolar([{ type: 'SAVE_DEVICE' }]);
+  }
+
+  // --- comandos ------------------------------------------------------------
+  //
+  // `onCommand` recibe el comando CRUDO. Lo que el overlay hace además por su
+  // cuenta es lo que solo él puede hacer: es dueño de las dos llaves que el
+  // watcher consulta (`isRunning`/`isCancelled`) y del interruptor maestro.
+  function onCommand(cb) {
+    suscriptores.push(cb);
+  }
+
+  function emitirComando(nombre) {
+    registrar(`overlay: comando ${nombre}`);
+    manejarComando(nombre);
+    suscriptores.forEach((cb) => { cb(nombre); });
+  }
+
+  function manejarComando(nombre) {
+    if (nombre === 'record') {
+      empezarGrabacion();
+      return;
+    }
+    if (nombre === 'run') {
+      // Rearmar es parte de ▶: si no, el run siguiente nacería ya cancelado y
+      // el watcher pararía en su primera vuelta por la regla 1.
+      ejecutando = true;
+      cancelado = false;
+      return;
+    }
+    if (nombre === 'stop') {
+      cancelado = true;
+      ejecutando = false;
+      return;
+    }
+    if (nombre === 'panel') {
+      alternarPanel();
+      return;
+    }
+    if (nombre === 'dryRun') {
+      settings.dryRun = !settings.dryRun;
+      registrar(`overlay: dryRun ${settings.dryRun ? 'encendido' : 'APAGADO'}`);
+      refrescarColor();
+    }
+  }
+
+  function isRunning() { return ejecutando; }
+  function isCancelled() { return cancelado; }
+
+  // --- estado de la burbuja ------------------------------------------------
+  //
+  // Descarta el texto igual al último: el watcher publica en cada transición y
+  // repintar por frame es trabajo del hilo de interfaz a cambio de nada.
+  function setStatus(texto) {
+    if (texto === ultimoEstado) return;
+    ultimoEstado = texto;
+    if (!burbuja) return;
+    pintar(() => {
+      const vista = vistaDe(burbuja, 'estado');
+      if (vista) vista.setText(texto);
+    });
+  }
+
+  // --- arranque ------------------------------------------------------------
+  //
+  // `floaty.window` LANZA sin permiso de superposición, así que comprobarlo es
+  // condición para crear nada. Denegado: se abren los ajustes UNA vez (es la
+  // única vía por la que el permiso puede llegar a concederse) y se sale con
+  // `false`. No se vuelve a comprobar: el usuario no ha tenido ocasión de
+  // tocar nada todavía, así que un segundo `checkPermission()` solo devolvería
+  // lo mismo, y encadenarlos es exactamente el reintento que §S prohíbe.
+  function crearBurbuja() {
+    burbuja = floaty.window(LAYOUT_BURBUJA);
+    burbuja.setPosition(0, 300);
+    burbuja.exitOnClose();
+    COMANDOS.forEach((nombre) => {
+      enlazar(burbuja, nombre, () => { emitirComando(nombre); });
+    });
+    registrar('overlay: burbuja creada');
+  }
+
+  function start() {
+    if (burbuja) return true;
+
+    if (!floaty.checkPermission()) {
+      floaty.requestPermission();
+      toast('Sin permiso de superposición: no puedo mostrar la burbuja');
+      registrar('overlay: permiso de superposición denegado, saliendo sin reintento');
+      return false;
+    }
+
+    // Carga única de la capa device. El store en memoria es la fuente de
+    // verdad del run; `store-fs` persiste como efecto y nadie relee el JSON.
+    deviceTargets = storeFs.loadDevice(settings.deviceStorePath) || {};
+
+    crearBurbuja();
+    refrescarColor();
+    return true;
+  }
+
+  function release() {
+    cerrarPicker();
+    if (panelVista && panelVisible) {
+      panelVisible = false;
+      pintar(() => { panelVista.hide(); });
+    }
+    if (burbuja) {
+      burbuja.close();
+      burbuja = null;
+    }
+    registrar('overlay: liberado');
+  }
+
+  return {
+    start: start,
+    setStatus: setStatus,
+    onCommand: onCommand,
+    isRunning: isRunning,
+    isCancelled: isCancelled,
+    release: release,
+  };
+}
+
+// Los cinco controles de la burbuja. El id del control ES el comando que
+// emite: una sola lista, y el layout no puede desalinearse del dispatch.
+const COMANDOS = ['record', 'run', 'stop', 'dryRun', 'panel'];
+
+// Acciones de MotionEvent que la máquina entiende. Los enteros son los de
+// `android.view.MotionEvent`; los nombres, la forma en que un doble puede
+// escribir lo mismo sin traerse Android a Node.
+// ACTION_CANCEL (3) NO está: aborta el gesto, y tratarlo como UP cerraría un
+// rectángulo que el usuario no llegó a soltar.
+const TIPOS_TOQUE = {
+  0: 'DOWN', 1: 'UP', 2: 'MOVE',
+  DOWN: 'DOWN', UP: 'UP', MOVE: 'MOVE',
+  ACTION_DOWN: 'DOWN', ACTION_UP: 'UP', ACTION_MOVE: 'MOVE',
+};
+
+// El picker: un lienzo a pantalla completa que se come los toques, con el
+// único control que puede quedar accesible mientras graba.
+const LAYOUT_PICKER = [
+  '<frame id="raiz">',
+  '<canvas id="lienzo" w="*" h="*"/>',
+  '<button id="cancelar" text="✕" layout_gravity="top|right"/>',
+  '</frame>',
+].join('');
+
+const LAYOUT_BURBUJA = [
+  '<vertical id="raiz" bg="#cc000000" padding="6">',
+  '<text id="estado" textSize="10sp" textColor="#ffffff"/>',
+  '<horizontal>',
+  '<button id="record" text="●"/>',
+  '<button id="run" text="▶"/>',
+  '<button id="stop" text="■"/>',
+  '<button id="dryRun" text="🛡"/>',
+  '<button id="panel" text="☰"/>',
+  '</horizontal>',
+  '</vertical>',
+].join('');
+
+module.exports = { createOverlay: createOverlay };
