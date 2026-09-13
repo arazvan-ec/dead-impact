@@ -8,11 +8,25 @@
 // (capa siguiente) mezcla settings ⊕ target ⊕ task y comprueba las invariantes
 // que dependen de los valores ya resueltos.
 
+// `sourceOf` es quien decide de qué capa viene un id, y es el mismo predicado
+// que usa el store: dos definiciones de «esto es del repo» se separarían en
+// cuanto una de las dos aprendiera algo (hoy, que una clave heredada del
+// prototipo no cuenta).
+const targetStore = require('./target-store');
+
 const SUFIJO_TEMPLATE = /@[0-9]+x[0-9]+\.png$/;
 const NOMBRES_STOPS = ['maxRuntimeMs', 'maxTaps', 'maxConsecutiveMisses'];
+// Los modos y su default los define `target-store`, que es quien gobierna la
+// transición: aquí se importan en vez de copiarse.
+const MODOS = targetStore.MODOS;
+const MODO_POR_DEFECTO = targetStore.MODO_POR_DEFECTO;
 
 function esNumero(valor) {
   return typeof valor === 'number' && isFinite(valor);
+}
+
+function objetoO(valor) {
+  return valor && typeof valor === 'object' ? valor : {};
 }
 
 function esNumeroPositivo(valor) {
@@ -31,21 +45,43 @@ function validarStops(stops, errors) {
   });
 }
 
-// Devuelve la baseResolution si es usable para comprobar límites de region, o
-// null si ya está mal (en cuyo caso el error propio ya se ha registrado).
-function validarBaseResolution(base, errors) {
+// `true` si las dos dimensiones sirven para comprobar límites; los errores
+// propios quedan registrados con el prefijo de la capa que la declara.
+function validarDimensiones(prefijo, base, errors) {
   if (!base || typeof base !== 'object') {
-    errors.push('settings.baseResolution debe ser un objeto {width, height}');
-    return null;
+    errors.push(prefijo + 'baseResolution debe ser un objeto {width, height}');
+    return false;
   }
   let usable = true;
   ['width', 'height'].forEach((dimension) => {
     if (!esNumeroPositivo(base[dimension])) {
-      errors.push('settings.baseResolution.' + dimension + ' debe ser un número > 0');
+      errors.push(prefijo + 'baseResolution.' + dimension + ' debe ser un número > 0');
       usable = false;
     }
   });
-  return usable ? base : null;
+  return usable;
+}
+
+// baseResolutionDe(settings, target) → {width, height}
+// La resolución en la que están expresadas las coordenadas de ESTE target: la
+// de settings con la del target encima, clave a clave. Con D4 cada
+// automatización trae la suya, y validar todas contra la de settings
+// rechazaría una grabación legítima hecha en un móvil de otra altura.
+//
+// Helper compartido a propósito: `validate` y `effective` tienen que resolverla
+// IGUAL. Dos copias de «cómo se combinan las capas» es la misma clase de
+// defecto que el merge por capas de `effective` ya vino a arreglar una vez —
+// una se queda atrás en silencio.
+function baseResolutionDe(settings, target) {
+  return Object.assign(
+    {},
+    objetoO(objetoO(settings).baseResolution),
+    objetoO(objetoO(target).baseResolution)
+  );
+}
+
+function dimensionesUsables(base) {
+  return esNumeroPositivo(base.width) && esNumeroPositivo(base.height);
 }
 
 function validarRegion(prefijo, region, base, errors) {
@@ -84,7 +120,57 @@ function validarOverrideOpcional(prefijo, nombre, valor, errors) {
   }
 }
 
-function validarTarget(id, target, base, errors) {
+// `null` = pulsar el punto del match; ausente es lo mismo. Un punto grabado se
+// mide contra la baseResolution del propio target, igual que la region.
+function validarTapAt(prefijo, tapAt, base, errors) {
+  if (tapAt === undefined || tapAt === null) return;
+  if (typeof tapAt !== 'object') {
+    errors.push(prefijo + 'tapAt debe ser null o {x, y}');
+    return;
+  }
+  let bienFormado = true;
+  ['x', 'y'].forEach((eje) => {
+    if (!esNumero(tapAt[eje]) || tapAt[eje] < 0) {
+      errors.push(prefijo + 'tapAt.' + eje + ' debe ser un número ≥ 0');
+      bienFormado = false;
+    }
+  });
+  if (!bienFormado || !base) return;
+  if (tapAt.x > base.width || tapAt.y > base.height) {
+    errors.push(prefijo + 'tapAt se sale de baseResolution (' + base.width + 'x' + base.height + ')');
+  }
+}
+
+// `fallback` es un campo de la capa REPO: obligatorio allí y PROHIBIDO en la
+// capa device. La asimetría es el contrato entero, y las dos mitades sostienen
+// salvaguardas distintas:
+//
+// - Prohibirlo en device devuelve a «por construcción» la salvaguarda mayor del
+//   spec. `merge` funde la capa device DENTRO de la capa target, así que para
+//   `effective` un registro device ya ES el target: sin esta prohibición, una
+//   grabación del móvil encendería el tap a ciegas por coordenadas sin tocar
+//   `targets.js` ni pasar por la calibración, y la salvaguarda pasaría a
+//   sostenerse por que nadie escriba eso a mano.
+// - Exigirlo en repo evita el aflojamiento contrario: un `falback:` mal escrito
+//   en `targets.js` pasando en silencio como «deshabilitado» dejaría sin
+//   fallback a una automatización ya calibrada.
+//
+// Se prohíbe el campo entero, no solo `enabled`: admitir el objeto con
+// `enabled: false` dejaría la puerta a medio cerrar.
+function validarFallbackPorCapa(prefijo, id, target, repoTargets, errors) {
+  const esDeRepo = repoTargets === undefined
+    || targetStore.sourceOf(id, repoTargets) === 'repo';
+  if (esDeRepo) {
+    validarFallback(prefijo, target.fallback, errors);
+    return;
+  }
+  if (target.fallback !== undefined) {
+    errors.push(prefijo + 'fallback es un campo de la capa repo y no puede declararse '
+      + 'en la capa device: habilitar el tap por coordenadas exige haberlas calibrado');
+  }
+}
+
+function validarTarget(id, target, settings, repoTargets, errors) {
   const prefijo = "target '" + id + "': ";
   if (!target || typeof target !== 'object') {
     errors.push(prefijo + 'debe ser un objeto');
@@ -96,30 +182,58 @@ function validarTarget(id, target, base, errors) {
   if (!esNumero(target.threshold) || target.threshold <= 0 || target.threshold > 1) {
     errors.push(prefijo + 'threshold debe ser un número en (0, 1]');
   }
-  validarRegion(prefijo, target.region, base, errors);
-  validarFallback(prefijo, target.fallback, errors);
+  if (target.mode !== undefined && MODOS.indexOf(target.mode) === -1) {
+    errors.push(prefijo + "mode debe ser 'off', 'detect' o 'act' si está presente");
+  }
+  // Si el target declara su propia baseResolution, la declara ENTERA: media
+  // resolución dejaría que la de settings tapase el hueco y la grabación se
+  // validaría contra una resolución que no es la del móvil en el que se hizo.
+  if (target.baseResolution !== undefined) {
+    validarDimensiones(prefijo, target.baseResolution, errors);
+  }
+  const base = baseResolutionDe(settings, target);
+  const contra = dimensionesUsables(base) ? base : null;
+  validarRegion(prefijo, target.region, contra, errors);
+  validarTapAt(prefijo, target.tapAt, contra, errors);
+  validarFallbackPorCapa(prefijo, id, target, repoTargets, errors);
   validarOverrideOpcional(prefijo, 'cooldownMs', target.cooldownMs, errors);
   validarOverrideOpcional(prefijo, 'fallbackAfterMisses', target.fallbackAfterMisses, errors);
 }
 
-// validate(settings, targets) → {ok: true} | {ok: false, errors: string[]}
-// Acumula TODOS los errores: al arrancar interesa la lista entera, no el primero.
-function validate(settings, targets) {
+// validate(settings, targets, repoTargets?)
+//   → {ok: true} | {ok: false, errors: string[], byId: {<id>: string[]}}
+//
+// Acumula TODOS los errores: al arrancar interesa la lista entera, no el
+// primero. `errors` es la lista plana de siempre; `byId` es la misma cosecha
+// agrupada por target, que es lo que permite poner UNA entrada en cuarentena en
+// vez de no arrancar. Los errores de `settings` no se le cuelgan a ningún id:
+// un fallo suyo no es una entrada descartable, y culpar a un target sería
+// culpar al inocente.
+//
+// `repoTargets` es el registro de la capa repo (`src/config/targets.js`).
+// Ausente ⇒ todo es repo, que es el comportamiento de antes de este spec y el
+// que mantiene en pie la llamada de dos argumentos del composition root.
+function validate(settings, targets, repoTargets) {
   const errors = [];
-  let base = null;
+  const byId = {};
   if (!settings || typeof settings !== 'object') {
     errors.push('settings debe ser un objeto');
   } else {
     validarStops(settings.stops, errors);
-    base = validarBaseResolution(settings.baseResolution, errors);
+    validarDimensiones('settings.', settings.baseResolution, errors);
     if (typeof settings.dryRun !== 'boolean') errors.push('settings.dryRun debe ser boolean');
   }
   if (!targets || typeof targets !== 'object') {
     errors.push('targets debe ser un objeto indexado por target-id');
   } else {
-    Object.keys(targets).forEach((id) => validarTarget(id, targets[id], base, errors));
+    Object.keys(targets).forEach((id) => {
+      const propios = [];
+      validarTarget(id, targets[id], settings, repoTargets, propios);
+      if (propios.length > 0) byId[id] = propios;
+      propios.forEach((error) => errors.push(error));
+    });
   }
-  return errors.length === 0 ? { ok: true } : { ok: false, errors: errors };
+  return errors.length === 0 ? { ok: true } : { ok: false, errors: errors, byId: byId };
 }
 
 // --- effective ------------------------------------------------------------
@@ -138,10 +252,6 @@ function copiarLlano(origen, excluir) {
     if (excluir.indexOf(clave) === -1) copia[clave] = origen[clave];
   });
   return copia;
-}
-
-function objetoO(valor) {
-  return valor && typeof valor === 'object' ? valor : {};
 }
 
 // effective(settings, target, task) → cfg
@@ -175,7 +285,32 @@ function effective(settings, target, task) {
   // podria encender el fallback sin tocar `targets.js` ni pasar por la
   // calibracion. Se rechaza en vez de ignorarse: ignorarlo en silencio es el
   // mismo defecto que este merge vino a arreglar.
-  cfg.fallback.enabled = objetoO(objetivo.fallback).enabled;
+  // `=== true` y no el valor a secas: `cfg.fallback.enabled` es la puerta que
+  // el runner consulta antes de un tap a ciegas, y tiene que ser un booleano de
+  // verdad. Una entrada grabada no lleva `fallback` y dejaria `undefined` ahi —
+  // falsy hoy, pero indistinguible de «nadie lo ha decidido»; y un `enabled`
+  // mal escrito (`'si'`) se colaria como encendido, dejando a `validate` como
+  // lo unico entre una config mal puesta y un tap real.
+  cfg.fallback.enabled = objetoO(objetivo.fallback).enabled === true;
+
+  // La misma resolucion que mide `validate`, resuelta por la MISMA funcion. La
+  // capa task entra encima por coherencia con el resto de claves anidadas.
+  cfg.baseResolution = Object.assign(
+    baseResolutionDe(ajustes, objetivo),
+    objetoO(tarea.baseResolution)
+  );
+
+  // `mode` ausente vale 'act', que es como se comportaban las automatizaciones
+  // antes de que existiera el campo. Se compara con `undefined` y no por
+  // falsy: 'off' es un valor, no la ausencia de uno, y resolverlo a 'act'
+  // encenderia algo que el owner apago a mano en el panel.
+  if (objetivo.mode === undefined) cfg.mode = MODO_POR_DEFECTO;
+
+  // El texto de la fila 2 del panel. Una entrada grabada no lo trae, y el
+  // default vive en settings bajo OTRO nombre, asi que no lo puede heredar el
+  // merge llano.
+  if (cfg.actionName === undefined) cfg.actionName = ajustes.defaultActionName;
+
   if (Array.isArray(cfg.region)) cfg.region = cfg.region.slice();
   cfg.targetId = objetivo.id;
 
