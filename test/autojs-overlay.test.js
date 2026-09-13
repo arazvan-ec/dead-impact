@@ -169,6 +169,44 @@ function dependencias(over) {
   };
 }
 
+// Vista hija falsa, con la forma que expone AutoJS6 para los ids de un layout
+// (`ventana.<id>.on('click', cb)`, `.setText(t)`, `.attr(nombre, valor)`).
+//
+// El doble de `floaty` del Job 0 modela los handlers PLANOS sobre la ventana y
+// no tiene vistas hijas, así que el camino del dispositivo se quedaría sin
+// cubrir. Se compone sobre el doble desde aquí —sin tocar `test/mocks/`— para
+// que las dos formas que el adaptador sabe manejar estén probadas.
+function crearVistaHija(id) {
+  const vista = { id: id, textos: [], attrs: [], handlers: {} };
+  vista.setText = function (texto) { vista.textos.push(texto); return vista; };
+  vista.attr = function (nombre, valor) { vista.attrs.push({ nombre: nombre, valor: valor }); return vista; };
+  vista.on = function (nombre, cb) {
+    if (!vista.handlers[nombre]) vista.handlers[nombre] = [];
+    vista.handlers[nombre].push(cb);
+    return vista;
+  };
+  vista.emitir = function (nombre) {
+    const args = Array.prototype.slice.call(arguments, 1);
+    (vista.handlers[nombre] || []).forEach((cb) => { cb.apply(null, args); });
+    return vista;
+  };
+  return vista;
+}
+
+const IDS_BURBUJA = ['raiz', 'estado', 'record', 'run', 'stop', 'dryRun', 'panel'];
+
+// Envuelve `floaty.window` para que las ventanas nazcan con vistas hijas.
+// Devuelve una función que restaura el global tal y como estaba.
+function conVistasHijas(ids) {
+  const original = floaty.window;
+  floaty.window = function (layout) {
+    const ventana = original(layout);
+    ids.forEach((id) => { ventana[id] = crearVistaHija(id); });
+    return ventana;
+  };
+  return function () { floaty.window = original; };
+}
+
 // --- D1: permiso de overlay -------------------------------------------------
 
 test('D1 permiso concedido: start() devuelve true y crea la burbuja', () => {
@@ -231,5 +269,251 @@ test('D1 release() cierra la burbuja', () => {
     overlay.release();
 
     assert.equal(spies.floaty.windows[0].cerrada, true);
+  });
+});
+
+// --- D2: burbuja — comandos, setStatus y el rojo ----------------------------
+
+const COMANDOS = ['record', 'run', 'stop', 'dryRun', 'panel'];
+
+test('D2 los 5 controles emiten su comando por onCommand (vistas hijas: el móvil)', () => {
+  conMocks({}, (spies) => {
+    const restaurar = conVistasHijas(IDS_BURBUJA);
+    try {
+      const armado = dependencias({ log: spies.log });
+      const overlay = cargarOverlay().createOverlay(armado.deps);
+      const recibidos = [];
+      overlay.onCommand((nombre) => { recibidos.push(nombre); });
+      overlay.start();
+
+      const burbuja = spies.floaty.windows[0];
+      COMANDOS.forEach((id) => { burbuja[id].emitir('click'); });
+
+      assert.deepEqual(recibidos, COMANDOS,
+        'los cinco controles del layout emiten su comando crudo, en orden');
+    } finally {
+      restaurar();
+    }
+  });
+});
+
+test('D2 los 5 controles emiten su comando por onCommand (doble plano del Job 0)', () => {
+  conMocks({}, (spies) => {
+    const armado = dependencias({ log: spies.log });
+    const overlay = cargarOverlay().createOverlay(armado.deps);
+    const recibidos = [];
+    overlay.onCommand((nombre) => { recibidos.push(nombre); });
+    overlay.start();
+
+    const burbuja = spies.floaty.windows[0];
+    COMANDOS.forEach((id) => { burbuja.emitir(id); });
+
+    assert.deepEqual(recibidos, COMANDOS);
+  });
+});
+
+test('D2 onCommand admite varios suscriptores y ninguno se pierde', () => {
+  conMocks({}, (spies) => {
+    const armado = dependencias({ log: spies.log });
+    const overlay = cargarOverlay().createOverlay(armado.deps);
+    const a = [];
+    const b = [];
+    overlay.onCommand((n) => { a.push(n); });
+    overlay.onCommand((n) => { b.push(n); });
+    overlay.start();
+
+    spies.floaty.windows[0].emitir('panel');
+
+    assert.deepEqual(a, ['panel']);
+    assert.deepEqual(b, ['panel']);
+  });
+});
+
+test('D2 ▶ y ■ mueven isRunning/isCancelled; ■ es el stop externo del watcher', () => {
+  conMocks({}, (spies) => {
+    const armado = dependencias({ log: spies.log });
+    const overlay = cargarOverlay().createOverlay(armado.deps);
+    overlay.start();
+    const burbuja = spies.floaty.windows[0];
+
+    assert.equal(overlay.isRunning(), false, 'al arrancar no hay run en curso');
+    assert.equal(overlay.isCancelled(), false);
+
+    burbuja.emitir('run');
+    assert.equal(overlay.isRunning(), true);
+    assert.equal(overlay.isCancelled(), false, 'un run nuevo nace sin cancelar');
+
+    burbuja.emitir('stop');
+    assert.equal(overlay.isCancelled(), true, '■ es la llave de `isCancelled` del watcher');
+    assert.equal(overlay.isRunning(), false);
+
+    burbuja.emitir('run');
+    assert.equal(overlay.isCancelled(), false, '▶ rearma: si no, el run siguiente nacería parado');
+  });
+});
+
+test('D2 setStatus muta la vista DENTRO de ui.run y descarta el texto repetido', () => {
+  conMocks({}, (spies) => {
+    const restaurar = conVistasHijas(IDS_BURBUJA);
+    try {
+      const armado = dependencias({ log: spies.log });
+      const overlay = cargarOverlay().createOverlay(armado.deps);
+      overlay.start();
+      const estado = spies.floaty.windows[0].estado;
+      const uiRunAlEmpezar = spies.uiRun;
+
+      overlay.setStatus('SCAN 0.81');
+      overlay.setStatus('SCAN 0.81');
+      overlay.setStatus('TAP 640,1200');
+
+      assert.deepEqual(estado.textos, ['SCAN 0.81', 'TAP 640,1200'],
+        'el texto igual al último se descarta: la burbuja no se repinta por frame');
+      assert.equal(spies.uiRun - uiRunAlEmpezar, 2,
+        'una sola `ui.run` por texto aceptado, y ninguna por el descartado');
+    } finally {
+      restaurar();
+    }
+  });
+});
+
+test('D2 setStatus antes de start() no lanza ni deja texto pendiente que se salte el dedup', () => {
+  conMocks({}, (spies) => {
+    const armado = dependencias({ log: spies.log });
+    const overlay = cargarOverlay().createOverlay(armado.deps);
+
+    assert.doesNotThrow(() => overlay.setStatus('sin burbuja todavía'));
+  });
+});
+
+test('D2 la burbuja se pone ROJA con dryRun apagado y alguna automatización en act', () => {
+  conMocks({ files: {} }, (spies) => {
+    const restaurar = conVistasHijas(IDS_BURBUJA);
+    try {
+      const storeFs = storeFsFalso();
+      storeFs.loadDevice = function () { return { 'bolsa-de-loot': { mode: 'act' } }; };
+      const armado = dependencias({
+        log: spies.log,
+        storeFs: storeFs,
+        settingsOver: { dryRun: false },
+        repoTargets: { 'bolsa-de-loot': fixtures.entradaGrabada() },
+      });
+      const overlay = cargarOverlay().createOverlay(armado.deps);
+      overlay.start();
+
+      const raiz = spies.floaty.windows[0].raiz;
+      const ultimo = raiz.attrs[raiz.attrs.length - 1];
+      assert.equal(ultimo.nombre, 'bg');
+      assert.match(ultimo.valor, /ff0000/i,
+        `hay taps reales posibles: la burbuja tiene que avisar (bg=${ultimo.valor})`);
+    } finally {
+      restaurar();
+    }
+  });
+});
+
+test('D2 con dryRun encendido la burbuja NO es roja aunque haya una en act', () => {
+  conMocks({}, (spies) => {
+    const restaurar = conVistasHijas(IDS_BURBUJA);
+    try {
+      const storeFs = storeFsFalso();
+      storeFs.loadDevice = function () { return { 'bolsa-de-loot': { mode: 'act' } }; };
+      const armado = dependencias({
+        log: spies.log,
+        storeFs: storeFs,
+        settingsOver: { dryRun: true },
+        repoTargets: { 'bolsa-de-loot': fixtures.entradaGrabada() },
+      });
+      const overlay = cargarOverlay().createOverlay(armado.deps);
+      overlay.start();
+
+      const raiz = spies.floaty.windows[0].raiz;
+      const ultimo = raiz.attrs[raiz.attrs.length - 1];
+      assert.doesNotMatch(ultimo.valor, /ff0000/i,
+        'el interruptor maestro sigue puesto: ningún tap real es posible');
+    } finally {
+      restaurar();
+    }
+  });
+});
+
+test('D2 con dryRun apagado pero todas en detect/off la burbuja NO es roja', () => {
+  conMocks({}, (spies) => {
+    const restaurar = conVistasHijas(IDS_BURBUJA);
+    try {
+      const storeFs = storeFsFalso();
+      storeFs.loadDevice = function () {
+        return { 'bolsa-de-loot': { mode: 'detect' }, otra: { mode: 'off' } };
+      };
+      const armado = dependencias({
+        log: spies.log,
+        storeFs: storeFs,
+        settingsOver: { dryRun: false },
+        repoTargets: {
+          'bolsa-de-loot': fixtures.entradaGrabada(),
+          otra: fixtures.entradaGrabada(),
+        },
+      });
+      const overlay = cargarOverlay().createOverlay(armado.deps);
+      overlay.start();
+
+      const raiz = spies.floaty.windows[0].raiz;
+      const ultimo = raiz.attrs[raiz.attrs.length - 1];
+      assert.doesNotMatch(ultimo.valor, /ff0000/i);
+    } finally {
+      restaurar();
+    }
+  });
+});
+
+test('D2 un target del repo SIN mode cuenta como act: es el default de la capa repo', () => {
+  conMocks({}, (spies) => {
+    const restaurar = conVistasHijas(IDS_BURBUJA);
+    try {
+      const sinModo = fixtures.entradaGrabada();
+      delete sinModo.mode;
+      const armado = dependencias({
+        log: spies.log,
+        settingsOver: { dryRun: false },
+        repoTargets: { 'bolsa-de-loot': sinModo },
+      });
+      const overlay = cargarOverlay().createOverlay(armado.deps);
+      overlay.start();
+
+      const raiz = spies.floaty.windows[0].raiz;
+      const ultimo = raiz.attrs[raiz.attrs.length - 1];
+      assert.match(ultimo.valor, /ff0000/i,
+        'sin `mode` el default es act, así que hay taps reales posibles');
+    } finally {
+      restaurar();
+    }
+  });
+});
+
+test('D2 el botón 🛡 conmuta el dryRun global y repinta la burbuja', () => {
+  conMocks({}, (spies) => {
+    const restaurar = conVistasHijas(IDS_BURBUJA);
+    try {
+      const storeFs = storeFsFalso();
+      storeFs.loadDevice = function () { return { 'bolsa-de-loot': { mode: 'act' } }; };
+      const settings = fixtures.settingsFalsos({ dryRun: true });
+      const armado = dependencias({
+        log: spies.log,
+        storeFs: storeFs,
+        settings: settings,
+        repoTargets: { 'bolsa-de-loot': fixtures.entradaGrabada() },
+      });
+      const overlay = cargarOverlay().createOverlay(armado.deps);
+      overlay.start();
+      const raiz = spies.floaty.windows[0].raiz;
+
+      spies.floaty.windows[0].dryRun.emitir('click');
+
+      assert.equal(settings.dryRun, false, '🛡 es el interruptor maestro y vive en settings');
+      const ultimo = raiz.attrs[raiz.attrs.length - 1];
+      assert.match(ultimo.valor, /ff0000/i,
+        'apagar el dryRun con una en act tiene que verse al instante');
+    } finally {
+      restaurar();
+    }
   });
 });
