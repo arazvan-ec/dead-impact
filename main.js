@@ -2,13 +2,20 @@
 
 // Entrypoint AutoJS6 y composition root: el ÚNICO fichero que requiere entre
 // directorios. La doc de AutoJS6 solo demuestra `require()` al mismo
-// directorio, así que los módulos de `src/core/` requieren solo hermanos y
-// todo lo demás llega inyectado desde aquí.
+// directorio, así que los módulos de `src/core/` requieren solo hermanos y todo
+// lo demás llega inyectado desde aquí.
 //
-// Aquí no hay lógica de automatización: se valida la config, se comprueba que
-// el dispositivo está listo, se resuelve la configuración efectiva UNA vez y
-// se arranca el bucle. Añadir una automatización nueva = otra entrada en
-// `targets.js` + su PNG + su fichero en `src/tasks/` + una línea en `TAREAS`.
+// Aquí no hay lógica de automatización. Lo que sí es suyo, y de nadie más, es
+// el CABLEADO: fundir las dos capas del store, validar lo fundido, poner en
+// cuarentena lo que no pase, resolver la config efectiva una vez por id y
+// arrancar el bucle que las vigila a todas.
+//
+// La interfaz por defecto es la burbuja (`overlay-config-mode`): el script
+// arranca, la pinta y se queda esperando. El bucle NO arranca solo — lo arranca
+// ▶ — y cuando arranca corre en un worker, porque bloquea durante minutos y el
+// hilo de la interfaz tiene que seguir atendiendo a la burbuja. Que el script
+// siga vivo después de que `main()` retorne es cosa de la ventana `floaty`:
+// `exitOnClose()` ata la vida del script a la burbuja.
 
 const settings = require('./src/config/settings');
 const targets = require('./src/config/targets');
@@ -16,35 +23,46 @@ const configValidate = require('./src/core/config-validate');
 const scaling = require('./src/core/scaling');
 const targetResolver = require('./src/core/target-resolver');
 const taskMachine = require('./src/core/task-machine');
-const runnerModule = require('./src/runner');
+const recorderMachine = require('./src/core/recorder-machine');
+const targetStore = require('./src/core/target-store');
+const watcherModule = require('./src/core/watcher');
 const env = require('./src/autojs/env');
 const screenModule = require('./src/autojs/screen');
 const tapper = require('./src/autojs/tapper');
+const overlayModule = require('./src/autojs/overlay');
+const panelModule = require('./src/autojs/panel');
+const prompts = require('./src/autojs/prompts');
+const storeFsModule = require('./src/autojs/store-fs');
 
-// Registro de tareas: el orden del array es el de ejecución.
+// Registro de tareas de la capa REPO. Una automatización grabada en el móvil no
+// tiene fichero aquí: lleva su task dentro de la entrada (DATA.md §Schema).
 const TAREAS = [require('./src/tasks/close-loot-bag')];
 
-// El runner emite entradas de log como OBJETOS con `kind` ('match', 'tap',
+// El watcher emite entradas de log como OBJETOS con `kind` ('match', 'tap',
 // 'verify', 'stop', 'heartbeat'); los adaptadores de `src/autojs/` emiten
 // strings ya formados. Formatear es cosa de este adaptador y de nadie más: la
 // forma estructurada es la que permite cambiar el destino del log (consola,
 // fichero, telemetría) sin tocar el bucle.
+//
+// El `id` va delante en todo lo que es de una automatización: con N a la vez, un
+// log sin id no dice de quién habla (nota 5 del PR del Stream C).
 function formatear(entrada) {
   if (typeof entrada === 'string') return entrada;
   if (!entrada || !entrada.kind) return String(entrada);
   const k = entrada.kind;
+  const quien = entrada.id ? `[${entrada.id}] ` : '';
   if (k === 'match') {
-    return `match: similarity ${entrada.similarity} en (${entrada.point.x}, ${entrada.point.y})`;
+    return `${quien}match: similarity ${entrada.similarity} en (${entrada.point.x}, ${entrada.point.y})`;
   }
   if (k === 'tap') {
-    const modo = entrada.dryRun ? 'DRY-RUN (no se toca la pantalla)' : 'REAL';
-    return `tap ${modo} [${entrada.source}] en (${entrada.tap.point.x}, ${entrada.tap.point.y})`
+    const modo = entrada.dryRun ? `SIMULADO (${entrada.suppressedBy})` : 'REAL';
+    return `${quien}tap ${modo} [${entrada.source}] en (${entrada.tap.point.x}, ${entrada.tap.point.y})`
       + ` durante ${entrada.tap.durationMs}ms`;
   }
   if (k === 'verify') {
-    return `verify: ${entrada.verify.ok ? 'ok' : 'ko'} (${entrada.verify.reason})`;
+    return `${quien}verify: ${entrada.verify.ok ? 'ok' : 'ko'} (${entrada.verify.reason})`;
   }
-  if (k === 'stop') return `stop: ${entrada.reason}`;
+  if (k === 'stop') return `${quien}stop: ${entrada.reason}`;
   if (k === 'heartbeat') {
     return `latido: ${entrada.frames} frames, ${entrada.taps} taps, ${entrada.misses} misses seguidos`;
   }
@@ -60,32 +78,117 @@ function avisar(mensaje) {
   console.log(mensaje);
 }
 
-// Resuelve la configuración efectiva de una tarea. El id entra por `target.id`
-// porque `targets.js` está indexado por él y `effective()` tiene que poder
-// comprobar que `task.targetId` coincide.
-function configDe(task) {
-  const target = targets[task.targetId];
-  if (!target) {
-    throw new Error(`la tarea apunta a un target que no existe en targets.js: '${task.targetId}'`);
+// El watcher publica un OBJETO de estado (nota 4 del PR del Stream C) y la
+// burbuja solo sabe enseñar texto: traducir es de aquí, igual que `formatear`.
+// Cabe una línea corta, así que se escoge lo que cambia: quién, en qué modo y
+// el dato del evento.
+function resumir(estado) {
+  const cabeza = `${estado.name || estado.id} · ${estado.mode}`;
+  if (estado.kind === 'tap') {
+    const como = estado.suppressedBy ? `simulado (${estado.suppressedBy})` : 'REAL';
+    return `${cabeza} · tap ${como} ${estado.taps}`;
   }
-  return configValidate.effective(settings, Object.assign({ id: task.targetId }, target), task);
+  if (estado.kind === 'match') return `${cabeza} · ve ${estado.similarity}`;
+  if (estado.kind === 'verify' && estado.verify) {
+    return `${cabeza} · verify ${estado.verify.ok ? 'ok' : estado.verify.reason}`;
+  }
+  if (estado.kind === 'stop') return `${cabeza} · parada: ${estado.reason}`;
+  return `${cabeza} · ${estado.phase}`;
 }
 
-function ejecutar(task, deviceRes, screen) {
-  const cfg = configDe(task);
-  // Se escala UNA vez, aquí: dentro del bucle serían dos multiplicaciones por
-  // frame para un valor que no cambia.
-  const regionDev = scaling.scaleRect(cfg.region, settings.baseResolution, deviceRes);
+// La task de una automatización: fichero propio si es del repo, embebida si la
+// grabó el móvil. Son la misma forma (`{targetId, verify, stops?}`), que es lo
+// que permite que el resto del cableado no distinga de dónde vino.
+function tareaDe(id, target) {
+  for (let i = 0; i < TAREAS.length; i += 1) {
+    if (TAREAS[i].targetId === id) return TAREAS[i];
+  }
+  return target && target.task ? target.task : null;
+}
 
-  registrar(`tarea '${task.targetId}': region ${regionDev.join(',')} del dispositivo`
-    + `, threshold ${cfg.threshold}, fallback ${cfg.fallback.enabled ? 'habilitado' : 'deshabilitado'}`);
+// Cuarentena por id: una entrada que no pasa `validate` —o cuyo `effective`
+// lanza— se queda FUERA del run y en `off`, y las demás arrancan. Impedir el
+// arranque entero dejaría al owner sin la única interfaz desde la que puede
+// desactivarla o volver a grabarla, que es justo lo que no puede pasar en un
+// móvil.
+function componer(fundido, deviceRes) {
+  const automatizaciones = [];
 
-  const runner = runnerModule.createRunner({
+  const validacion = configValidate.validate(settings, fundido, targets);
+  // `validate` devuelve `{ok: true}` a secas en verde: en verde no hay nada que
+  // poner en cuarentena (nota 1 del PR del Stream A).
+  const errores = validacion.byId || {};
+
+  Object.keys(fundido).forEach((id) => {
+    const target = fundido[id];
+
+    if (errores[id]) {
+      cuarentena(fundido, id, errores[id].join('; '));
+      return;
+    }
+
+    const task = tareaDe(id, target);
+    if (!task) {
+      cuarentena(fundido, id, 'no tiene task: ni fichero en src/tasks/ ni `task` embebida');
+      return;
+    }
+
+    let cfg;
+    try {
+      cfg = configValidate.effective(settings, Object.assign({ id: id }, target), task);
+    } catch (error) {
+      cuarentena(fundido, id, error.message);
+      return;
+    }
+
+    automatizaciones.push({
+      id: id,
+      cfg: cfg,
+      // Se escala UNA vez por id, aquí: dentro del bucle serían dos
+      // multiplicaciones por frame para un valor que no cambia. Y desde la
+      // baseResolution DE LA AUTOMATIZACIÓN, que en una grabada es la del móvil
+      // que la grabó y no tiene por qué ser la de settings (D4).
+      regionDev: scaling.scaleRect(cfg.region, cfg.baseResolution, deviceRes),
+    });
+  });
+
+  // Los errores que no son de ningún id (los de settings) no ponen en
+  // cuarentena a nadie: se avisan y el run sigue con lo que sí es válido.
+  if (validacion.ok !== true) {
+    validacion.errors.forEach((error) => { console.log(`  - ${error}`); });
+  }
+
+  return automatizaciones;
+}
+
+function cuarentena(fundido, id, motivo) {
+  fundido[id].mode = 'off';
+  avisar(`'${id}' en cuarentena: ${motivo}`);
+}
+
+// `enCurso` es el array VIVO de automatizaciones del run: lo vacía y lo rellena
+// este paso, y quien lo tiene (main) le aplica encima los cambios de modo del
+// panel. Devolverlo no serviría: el que escucha se suscribe una sola vez.
+function correr(overlay, screen, storeFs, deviceRes, enCurso) {
+  // La capa device se relee en cada arranque: entre un run y el siguiente puede
+  // haber una grabación nueva o un modo conmutado desde el panel, y los dos
+  // están ya en disco (`store-fs` persiste en el mismo paso).
+  const device = storeFs.loadDevice(settings.deviceStorePath);
+  const fundido = targetStore.merge(targets, device);
+  const automatizaciones = componer(fundido, deviceRes);
+
+  enCurso.length = 0;
+  automatizaciones.forEach((automatizacion) => { enCurso.push(automatizacion); });
+
+  if (automatizaciones.length === 0) {
+    avisar('no hay ninguna automatización utilizable: graba una con ●');
+    return null;
+  }
+
+  const watcher = watcherModule.createWatcher({
     machine: taskMachine,
     toTap: targetResolver.toTap,
-    cfg: cfg,
-    regionDev: regionDev,
-    baseRes: settings.baseResolution,
+    automations: automatizaciones,
     deviceRes: deviceRes,
     settings: settings,
     screen: screen,
@@ -94,46 +197,85 @@ function ejecutar(task, deviceRes, screen) {
     sleep: sleep,
     log: registrar,
     rng: Math.random,
+    // ■ de la burbuja: el único stop que no es de ninguna máquina.
+    isCancelled: overlay.isCancelled,
+    publish: function (estado) { overlay.setStatus(resumir(estado)); },
   });
-  return runner.run();
+
+  const resumen = watcher.run();
+  const ids = Object.keys(resumen.byId);
+  avisar(`parada por ${resumen.stop.reason} tras ${Math.round(resumen.elapsedMs / 1000)}s`
+    + ` (${ids.length} automatizaciones)`);
+  ids.forEach((id) => {
+    const suyo = resumen.byId[id];
+    registrar(`[${id}] ${suyo.detections} detecciones, ${suyo.taps} taps`
+      + `, ${suyo.misses} misses seguidos`);
+  });
+  return resumen;
 }
 
 function main() {
-  // Red de seguridad estática sobre TODO el registro, antes de tocar el
-  // dispositivo: una region fuera de la pantalla o un stop a 0 se ven aquí y
-  // no a mitad de un bucle de taps.
-  const validacion = configValidate.validate(settings, targets);
-  if (!validacion.ok) {
-    avisar(`Configuración inválida (${validacion.errors.length} errores): no arranco`);
-    validacion.errors.forEach((error) => console.log(`  - ${error}`));
-    return;
-  }
-
   // Accesibilidad + permiso de captura. null = el usuario denegó la captura:
   // salida limpia, sin reintento.
   const listo = env.ensureReady({ toast: toast, log: registrar });
   if (!listo) return;
 
+  const screen = screenModule.createScreen({ log: registrar });
+  const storeFs = storeFsModule.createStoreFs({ log: registrar });
+
+  // Una sola `screen` para todo el proceso: el grabador la usa para capturar y
+  // para el self-test, y el bucle para escanear. Sus plantillas se cachean por
+  // ruta y se sueltan en `release()`, así que partirla en dos las duplicaría.
+  const overlay = overlayModule.createOverlay({
+    recorder: recorderMachine,
+    store: targetStore,
+    storeFs: storeFs,
+    prompts: prompts,
+    screen: screen,
+    panel: panelModule.createPanel,
+    settings: settings,
+    log: registrar,
+    // La capa repo. `src/autojs/` no puede requerir `src/config/`, así que la
+    // inyecta el composition root (nota 2 del PR del Stream D).
+    repoTargets: targets,
+  });
+
+  if (!overlay.start()) return;
+
   if (settings.dryRun) avisar('dryRun: se registrarán los taps, no se tocará la pantalla');
 
-  const screen = screenModule.createScreen({ log: registrar });
-  try {
-    TAREAS.forEach((task) => {
-      let resumen;
-      try {
-        resumen = ejecutar(task, listo.deviceRes, screen);
-      } catch (error) {
-        avisar(`tarea '${task.targetId}': ${error.message}`);
-        return;
-      }
-      avisar(`'${task.targetId}': ${resumen.taps} taps, ${resumen.misses} misses seguidos`
-        + `, parada por ${resumen.stop.reason} tras ${Math.round(resumen.elapsedMs / 1000)}s`);
+  // El panel puede encender una automatización en mitad del run, y el watcher
+  // relee `cfg.mode` en cada vuelta precisamente por eso: este es el canal que
+  // une las dos cosas. Sin él, activar la acción desde el panel no haría nada
+  // hasta el ▶ siguiente — que es justo el paso 3 del Job 7.
+  const enCurso = [];
+  overlay.onModeChange((id, modo) => {
+    enCurso.forEach((automatizacion) => {
+      if (automatizacion.id === id) automatizacion.cfg.mode = modo;
     });
-  } finally {
-    // Las plantillas de `images.read()` sí se reciclan, y hay que hacerlo pase
-    // lo que pase: una excepción a mitad del bucle no debe dejarlas colgando.
-    screen.release();
-  }
+  });
+
+  let corriendo = false;
+  overlay.onCommand((nombre) => {
+    if (nombre !== 'run' || corriendo) return;
+    corriendo = true;
+    // El bucle bloquea durante minutos y este handler corre en el hilo de la
+    // interfaz: arrancarlo aquí dejaría la burbuja congelada, ■ incluido.
+    threads.start(() => {
+      try {
+        correr(overlay, screen, storeFs, listo.deviceRes, enCurso);
+      } catch (error) {
+        // Un error del bucle no se recupera desde la burbuja: lo que queda es
+        // cerrar limpio. Las plantillas cacheadas y las ventanas `floaty` son
+        // recursos del sistema, así que se sueltan pase lo que pase.
+        avisar(`el bucle se ha parado por un error: ${error.message}`);
+        screen.release();
+        overlay.release();
+      } finally {
+        corriendo = false;
+      }
+    });
+  });
 }
 
 main();

@@ -50,6 +50,11 @@ function createOverlay(deps) {
   let estadoGrabacion = null;
   let ultimoFrame = null;
   const suscriptores = [];
+  // Suscriptores al cambio de modo. Es un canal aparte del de comandos porque
+  // lleva datos (que id y a que modo) y porque quien lo necesita es el bucle,
+  // no la interfaz: el watcher relee `cfg.mode` en cada vuelta y sin este aviso
+  // el cfg que tiene en la mano no se entera de lo que toco el panel.
+  const suscriptoresModo = [];
   const cola = [];
   let trabajando = false;
 
@@ -475,6 +480,7 @@ function createOverlay(deps) {
 
     pintarPanel();
     refrescarColor();
+    suscriptoresModo.forEach((cb) => { cb(id, nuevo); });
     // Persistir bloquea (`files.write`): al worker, como todo lo demás.
     encolar([{ type: 'SAVE_DEVICE' }]);
   }
@@ -486,6 +492,10 @@ function createOverlay(deps) {
   // watcher consulta (`isRunning`/`isCancelled`) y del interruptor maestro.
   function onCommand(cb) {
     suscriptores.push(cb);
+  }
+
+  function onModeChange(cb) {
+    suscriptoresModo.push(cb);
   }
 
   function emitirComando(nombre) {
@@ -593,6 +603,7 @@ function createOverlay(deps) {
     start: start,
     setStatus: setStatus,
     onCommand: onCommand,
+    onModeChange: onModeChange,
     isRunning: isRunning,
     isCancelled: isCancelled,
     release: release,
