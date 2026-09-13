@@ -6,6 +6,8 @@
 .claude/agents/verifier.md
 .claude/flywheel/VERSION
 .claude/flywheel/bin/bash-allow.sh
+.claude/flywheel/bin/delegation-guard.sh
+.claude/flywheel/bin/delegation-record.sh
 .claude/flywheel/bin/gate.sh
 .claude/flywheel/bin/plan-route.sh
 .claude/flywheel/bin/read-prime.sh
