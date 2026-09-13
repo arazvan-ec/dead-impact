@@ -53,6 +53,11 @@ Al empezar una sesión para desarrollar una idea con flywheel:
   `device`, `sleep`, `toast`); `src/core/` es JS puro testeable en Node.
 - `main.js` es el composition root: único sitio con `require()` entre
   directorios (la doc de AutoJS6 solo garantiza requires al mismo directorio).
+- **Ningún nombre de nivel superior se repite** entre ficheros de `src/` y
+  `main.js`: AutoJS6 evalúa todos los módulos en un **único ámbito compartido**
+  (Node no, de ahí que la suite no lo viera). Un `const` repetido aborta el
+  arranque; una **función** repetida se sobrescribe en silencio y gana la última
+  cargada. Lo vigila `test/rhino-compat.test.js`.
 - Tests con `node --test` vía `bash run-tests.sh` (cero dependencias); es el
   success metric de los specs y el gate (`.claude/flywheel/gate.sh`).
 - Añadir automatización = 1 entrada en `src/config/targets.js` + 1 PNG en
