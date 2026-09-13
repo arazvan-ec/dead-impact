@@ -1118,3 +1118,154 @@ test('C9: el log del watcher solo usa los kinds que `formatear()` sabe despachar
     assert.equal(typeof entrada.id, 'string', JSON.stringify(entrada));
   });
 });
+
+// --- F2: el caso compuesto — módulos reales, no dobles ----------------------
+//
+// Todo lo de arriba doblaba la máquina y `toTap` para poder afirmar el
+// ARBITRAJE sin arrastrar la política. Este caso hace lo contrario: `effective`,
+// `task-machine` y `toTap` REALES sobre las dos clases de automatización que
+// van a convivir en el móvil —una del repo y una grabada con `tapAt`— porque el
+// escalado del tap grabado es justo lo que ningún doble puede equivocarse.
+//
+// Es el mismo cableado que hace `main.js` (F3): `effective` + `scaleRect` una
+// vez por id, y `cfg.baseResolution` —no la de settings— como `baseRes`.
+
+const configValidateReal = require('../src/core/config-validate');
+const taskMachineReal = require('../src/core/task-machine');
+const targetResolverReal = require('../src/core/target-resolver');
+const scalingReal = require('../src/core/scaling');
+const settingsDelRepo = require('../src/config/settings');
+const targetsDelRepo = require('../src/config/targets');
+const taskDelRepo = require('../src/tasks/close-loot-bag');
+
+// El móvil que graba NO es el que definió `settings.baseResolution`: 2340 de
+// alto contra 2400. Es lo que separa «se escaló» de «se escaló con la suya».
+const BASE_GRABADA = { width: 1080, height: 2340 };
+const DEVICE_F2 = { width: 1440, height: 3120 };
+const TAP_GRABADO = { x: 864, y: 1560 };
+
+// La entrada tal y como la deja el grabador (F1), con el modo ya en `act`
+// porque el owner la activó desde el panel.
+const GRABADA = {
+  template: 'assets/templates/bolsa-de-loot@1080x2340.png',
+  region: [648, 1320, 432, 480],
+  threshold: 0.85,
+  mode: 'act',
+  name: 'Bolsa de loot',
+  tapAt: TAP_GRABADO,
+  baseResolution: BASE_GRABADA,
+  task: { targetId: 'bolsa-de-loot', verify: 'target-gone' },
+};
+
+// El composition root en miniatura: `effective` una vez por id y la region
+// escalada desde la baseResolution EFECTIVA de esa automatización.
+function automatizacionReal(id, target, task, settings) {
+  const cfg = configValidateReal.effective(settings, Object.assign({ id: id }, target), task);
+  return {
+    id: id,
+    cfg: cfg,
+    regionDev: scalingReal.scaleRect(cfg.region, cfg.baseResolution, DEVICE_F2),
+  };
+}
+
+function observadas(mapa) {
+  const salida = {};
+  Object.keys(mapa).forEach((plantilla) => { salida[plantilla] = mapa[plantilla]; });
+  return salida;
+}
+
+function componerF2() {
+  const settings = Object.assign({}, settingsDelRepo, { dryRun: false });
+  return {
+    settings: settings,
+    automations: [
+      automatizacionReal('close-loot-bag', targetsDelRepo['close-loot-bag'], taskDelRepo, settings),
+      automatizacionReal('bolsa-de-loot', GRABADA, GRABADA.task, settings),
+    ],
+  };
+}
+
+test('F2: el tap de una grabada se escala desde SU baseResolution, no la de settings', () => {
+  const compuesto = componerF2();
+  let vueltas = 0;
+  const r = arrancar({
+    automations: compuesto.automations,
+    machine: taskMachineReal,
+    toTap: targetResolverReal.toTap,
+    deviceRes: DEVICE_F2,
+    // `arrancar` fusiona sobre `settingsFalsos`, que son los mismos valores de
+    // producción; lo que hace falta aquí es el gesto real.
+    settings: { dryRun: false },
+    guion: [
+      {
+        match: observadas({
+          'assets/templates/close-loot-bag@1080x2400.png': { point: { x: 500, y: 1200 }, similarity: 0.93 },
+          'assets/templates/bolsa-de-loot@1080x2340.png': { point: { x: 700, y: 1400 }, similarity: 0.91 },
+        }),
+      },
+      {
+        match: observadas({
+          'assets/templates/bolsa-de-loot@1080x2340.png': { point: { x: 700, y: 1400 }, similarity: 0.91 },
+        }),
+      },
+    ],
+    isCancelled: function () { vueltas += 1; return vueltas > 2; },
+  });
+
+  const taps = r.logs.filter((e) => e.kind === 'tap');
+  assert.deepEqual(taps.map((t) => t.id), ['close-loot-bag', 'bolsa-de-loot'],
+    'un TAP por frame: la segunda de `act` espera a la vuelta siguiente');
+
+  assert.deepEqual(taps[0].tap.point, { x: 500, y: 1200 },
+    'el punto del match ya viene en px nativos: escalarlo lo sacaría del botón');
+
+  // 864 * 1440/1080 = 1152 ; 1560 * 3120/2340 = 2080.
+  assert.deepEqual(taps[1].tap.point, { x: 1152, y: 2080 },
+    'el `tapAt` está escrito en la baseResolution del móvil que grabó');
+  assert.notEqual(
+    scalingReal.scalePoint(TAP_GRABADO, settingsDelRepo.baseResolution, DEVICE_F2).y,
+    taps[1].tap.point.y,
+    'con la baseResolution del proceso saldría otro punto: es el error que solo se ve en el móvil');
+});
+
+test('F2: la region de cada una se escala con su propia base, y el fallback grabado nace apagado', () => {
+  const compuesto = componerF2();
+  const [repo, grabada] = compuesto.automations;
+
+  assert.deepEqual(repo.regionDev, [864, 1716, 576, 624],
+    'la del repo se escala desde settings.baseResolution, que es la suya');
+  assert.deepEqual(grabada.regionDev, [864, 1760, 576, 640],
+    'la grabada, desde 1080x2340: la misma region da otros píxeles');
+
+  assert.equal(grabada.cfg.fallback.enabled, false,
+    'una grabada no trae `fallback`: `effective` deja un booleano, nunca undefined');
+  assert.equal(grabada.cfg.actionName, settingsDelRepo.defaultActionName,
+    '`actionName` no se persiste: lo hereda de settings');
+  assert.equal(grabada.cfg.mode, 'act');
+});
+
+test('F2: con la máquina real, el verify de una grabada con `tapAt` mira si el objetivo se fue', () => {
+  // La regresión que mata C1: con `tapAt` como tercer valor de `source`, el
+  // verify caía en la rama del fallback, pedía `state.noise` y devolvía
+  // `no-baseline` en TODOS los verify — un miss por tap hasta parar.
+  const compuesto = componerF2();
+  let vueltas = 0;
+  const r = arrancar({
+    automations: [compuesto.automations[1]],
+    machine: taskMachineReal,
+    toTap: targetResolverReal.toTap,
+    deviceRes: DEVICE_F2,
+    settings: { dryRun: false },
+    guion: [
+      { match: { point: { x: 700, y: 1400 }, similarity: 0.91 } },
+      { match: null },
+    ],
+    isCancelled: function () { vueltas += 1; return vueltas > 2; },
+  });
+
+  const verificados = r.logs.filter((e) => e.kind === 'verify');
+  assert.equal(verificados.length, 1);
+  assert.deepEqual(verificados[0].verify, { ok: true, reason: 'gone' },
+    'el tap grabado tiene evidencia como el del template: el criterio es que desaparezca');
+  assert.equal(r.resultado.byId['bolsa-de-loot'].misses, 0);
+});
