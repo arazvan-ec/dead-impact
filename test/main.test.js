@@ -67,6 +67,11 @@ function conMain(opciones, cuerpo) {
   // El bucle real para en su primera vuelta por la regla 2 (`now - startedAt >=
   // maxRuntimeMs`), que es la forma de conducirlo sin doblarlo: se muta el
   // `settings` YA cacheado, que es el mismo objeto que `main.js` tiene.
+  //
+  // Efecto colateral aprovechado: un `maxRuntimeMs` de 0 es además un settings
+  // INVÁLIDO (`settings.stops.maxRuntimeMs debe ser un número > 0`), así que
+  // cada escenario recorre también el camino del error que no es de ningún id.
+  // Su caso propio está abajo.
   settings.stops.maxRuntimeMs = 0;
 
   const registro = { escalados: [], watchers: [], liberadas: { screen: 0, overlay: 0 } };
@@ -232,5 +237,51 @@ test('F3 sin ninguna automatización utilizable se avisa y no se arranca el bucl
 
     assert.deepEqual(registro.watchers, []);
     assert.ok(spies.toasts.some((t) => /graba una/i.test(t)));
+  });
+});
+
+test('F3 un settings inválido se AVISA por toast, no solo por consola, y el run sigue', () => {
+  // Antes de este cableado, un settings inválido paraba el arranque entero con
+  // su aviso. Degradarlo a `console.log` habría cambiado «no arranco y te digo
+  // por qué» por «arranco raro y no te lo digo»: en el móvil nadie está mirando
+  // la consola de AutoJS6.
+  conMain({}, (spies, registro) => {
+    const deps = arrancarBucle(registro);
+
+    assert.ok(spies.toasts.some((t) => /settings inválidos/i.test(t)),
+      `el error de settings tiene que verse: ${spies.toasts.join(' | ')}`);
+    assert.equal(deps.automations.length, 2,
+      'y no pone en cuarentena a nadie: no es culpa de ninguna entrada');
+  });
+});
+
+test('F3 una entrada device que declara `fallback` queda en CUARENTENA', () => {
+  // La salvaguarda mayor del spec. `validate` decide la capa por el id, así que
+  // un registro device con el id de un target del REPO contaba como repo y su
+  // `fallback` pasaba el filtro: bastaba editar el JSON a mano para encender el
+  // tap a ciegas por coordenadas sin haberlas calibrado.
+  conMain({
+    store: { 'close-loot-bag': { fallback: { x: 999, y: 999, enabled: true } } },
+  }, (spies, registro) => {
+    registro.burbuja.emitir('run');
+
+    const deps = registro.watchers[registro.watchers.length - 1];
+    const ids = deps ? deps.automations.map((a) => a.id) : [];
+    assert.equal(ids.indexOf('close-loot-bag'), -1,
+      'la entrada manipulada no corre');
+    assert.ok(spies.toasts.some((t) => /fallback/i.test(t) && /cuarentena/i.test(t)),
+      `y se dice por qué: ${spies.toasts.join(' | ')}`);
+  });
+});
+
+test('F3 un run que termina normal NO suelta la burbuja ni las plantillas', () => {
+  // La otra mitad del caso de arriba: soltarlas en un `finally` cerraría la
+  // burbuja al primer ■, y con ella la única interfaz desde la que se vuelve a
+  // pulsar ▶ o se graba. Solo un error del bucle justifica cerrar.
+  conMain({}, (spies, registro) => {
+    arrancarBucle(registro);
+
+    assert.deepEqual(registro.liberadas, { screen: 0, overlay: 0 },
+      'el run ha terminado, pero la burbuja sigue siendo la interfaz');
   });
 });

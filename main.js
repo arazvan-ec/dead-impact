@@ -111,7 +111,7 @@ function tareaDe(id, target) {
 // arranque entero dejaría al owner sin la única interfaz desde la que puede
 // desactivarla o volver a grabarla, que es justo lo que no puede pasar en un
 // móvil.
-function componer(fundido, deviceRes) {
+function componer(fundido, device, deviceRes) {
   const automatizaciones = [];
 
   const validacion = configValidate.validate(settings, fundido, targets);
@@ -121,6 +121,17 @@ function componer(fundido, deviceRes) {
 
   Object.keys(fundido).forEach((id) => {
     const target = fundido[id];
+
+    // `fallback` es un campo de la capa repo y `merge` ya lo descarta de la
+    // device, así que a `validate` le llega limpio y no puede verlo. Mirar la
+    // capa CRUDA es lo único que convierte ese descarte en un aviso en vez de
+    // en un silencio, y sale caro callarse: quien lo escribió a mano estaba
+    // intentando encender el tap a ciegas sin calibrar.
+    if (device[id] && device[id].fallback !== undefined) {
+      cuarentena(fundido, id, 'declara `fallback` en data/targets.json, que es un campo'
+        + ' del repositorio: el tap por coordenadas exige haberlas calibrado');
+      return;
+    }
 
     if (errores[id]) {
       cuarentena(fundido, id, errores[id].join('; '));
@@ -152,10 +163,22 @@ function componer(fundido, deviceRes) {
     });
   });
 
-  // Los errores que no son de ningún id (los de settings) no ponen en
-  // cuarentena a nadie: se avisan y el run sigue con lo que sí es válido.
+  // Los errores que no son de ningún id son de `settings`, y no hay id que
+  // poner en cuarentena: el run sigue con lo que sí es válido. Pero se AVISAN
+  // por toast, no solo por consola — en el móvil nadie está mirando el log, y
+  // antes de este cableado un settings inválido paraba el arranque entero con
+  // su aviso. Degradarlo a `console.log` habría cambiado «no arranco y te digo
+  // por qué» por «arranco raro y no te lo digo».
   if (validacion.ok !== true) {
-    validacion.errors.forEach((error) => { console.log(`  - ${error}`); });
+    const deIds = {};
+    Object.keys(errores).forEach((id) => {
+      errores[id].forEach((error) => { deIds[error] = true; });
+    });
+    const deSettings = validacion.errors.filter((error) => !deIds[error]);
+    if (deSettings.length > 0) {
+      avisar(`settings inválidos (${deSettings.length}): arranco igual, revísalos`);
+      deSettings.forEach((error) => { console.log(`  - ${error}`); });
+    }
   }
 
   return automatizaciones;
@@ -175,7 +198,7 @@ function correr(overlay, screen, storeFs, deviceRes, enCurso) {
   // están ya en disco (`store-fs` persiste en el mismo paso).
   const device = storeFs.loadDevice(settings.deviceStorePath);
   const fundido = targetStore.merge(targets, device);
-  const automatizaciones = componer(fundido, deviceRes);
+  const automatizaciones = componer(fundido, device, deviceRes);
 
   enCurso.length = 0;
   automatizaciones.forEach((automatizacion) => { enCurso.push(automatizacion); });

@@ -20,8 +20,9 @@ por `/flywheel-run` (§Ideas futuras). El `**Status:**` del spec de cada idea (e
 - Spec: `.claude/flywheel/specs/overlay-config-mode.md` (firmado con A1 y A2;
   issue #13) — siguiente según su línea `**Status:**`.
 - Plan: `.claude/flywheel/specs/overlay-config-mode.plan.md` — aprobado al
-  mergear #35; jobs, issues y prompts de sesión en el epic #13. El siguiente es
-  el Job 0 (#27), que sale en dos PRs.
+  mergear #35; jobs, issues y prompts de sesión en el epic #13. Cuál es el
+  siguiente lo dice el `Status:` del spec y solo él: el que había escrito aquí
+  («el Job 0») llevaba cinco jobs caducado.
 
 ## Siguiente
 
@@ -37,6 +38,11 @@ ausente y `main.js` continúa con las demás tareas. Toda alta de
 
 - `close-loot-bag` — falta el PNG real, la `region`, las coordenadas de
   `fallback` y fijar el `threshold`. Es el Job 7 (#11).
+- `overlay-config-mode` — el código está entero y la suite lo cubre, pero lo que
+  ninguna suite en Node puede decidir es del Job 7 (#34): que el picker consuma
+  de verdad los toques del juego, que `floaty` exponga las vistas hijas como el
+  adaptador supone, que `files.move` exista, y grabar una automatización real
+  para fijar su `threshold`.
 
 ## Ideas futuras
 

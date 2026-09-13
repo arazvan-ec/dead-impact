@@ -84,7 +84,11 @@ aquí este puntero. Lo que sigue en esta sección no es el schema sino las tres
 cumplen:
 
 - **`fallback` es un campo de la capa repo.** Obligatorio en
-  `src/config/targets.js`, como hoy, y **prohibido** en `data/targets.json`;
+  `src/config/targets.js`, como hoy, y **prohibido** en `data/targets.json`
+  —lo descarta `merge` por construcción, y el composition root avisa de quien lo
+  declare: `validate` decide la capa por el ID, así que un registro device con
+  el id de un target del repo contaba como repo y su `fallback` pasaba entero
+  (revisión de seguridad del Job 6)—;
   ausente = deshabilitado, y `effective` deja
   `cfg.fallback.enabled = (target.fallback && target.fallback.enabled) === true`
   — un booleano de verdad, nunca `undefined`.
@@ -565,7 +569,7 @@ es del Job 6.
 | --- | --- | --- | --- | --- | --- |
 | F1 | `opus/high` | **La métrica del spec** (`overlay-config-mode.md` §Success metric — no se copia aquí: F6 evalúa contra el spec, y una copia que se ajustara al integrar dejaría a `/flywheel-verify` midiendo otra cosa). Deltas de este plan: los módulos reales sustituyen a los dobles de D1–D6, así que **F1 reescribe el guion de grabación de D3/D4, no lo amplía**; y dos asserts que vuelven comprobables dos salvaguardas que hoy son prosa — `press`/`tapper.tap` con **0 llamadas** en todo el recorrido («grabar nunca pulsa»), y las claves de la entrada serializada ⊆ el schema de DATA.md («solo geometría y nombres») | `test/autojs-overlay.test.js`, `src/autojs/overlay.js` | `node --test test/autojs-overlay.test.js` | TF |
 | F2 | `sonnet/medium` | Caso compuesto de watcher: `task-machine`, `toTap` y `effective` reales sobre un target del repo y uno grabado con `tapAt` → el tap del grabado sale escalado desde **su** `baseResolution` | `test/watcher.test.js` | `node --test test/watcher.test.js` | TF |
-| F3 | `opus/high` | `main.js`: burbuja por defecto; `merge(targets, storeFs.loadDevice())`; `validate(settings, merged, targets)` y **cuarentena por id** (una entrada inválida se pone en `off` con toast y log y el resto arranca: impedir el arranque dejaría al owner sin la interfaz desde la que desactivarla); task de `entry.task` para las grabadas y de `src/tasks/` para las del repo; `effective` + `scaleRect(cfg.region, cfg.baseResolution, deviceRes)` una vez por id; `run` = watcher; `■` → `isCancelled`; `try/finally` con `screen.release()` y `overlay.release()` | `main.js`, `test/main.test.js` | `node --test test/main.test.js`: con una entrada inválida y dos válidas, la inválida queda en `off` con su toast y **las otras dos arrancan**; `screen.release()` y `overlay.release()` una vez cada uno **también cuando el watcher lanza**; `scaleRect` una vez por id, no una por frame | TF |
+| F3 | `opus/high` | `main.js`: burbuja por defecto; `merge(targets, storeFs.loadDevice())`; `validate(settings, merged, targets)` y **cuarentena por id** (una entrada inválida se pone en `off` con toast y log y el resto arranca: impedir el arranque dejaría al owner sin la interfaz desde la que desactivarla); task de `entry.task` para las grabadas y de `src/tasks/` para las del repo; `effective` + `scaleRect(cfg.region, cfg.baseResolution, deviceRes)` una vez por id; `run` = watcher; `■` → `isCancelled`; `screen.release()` y `overlay.release()` **solo si el bucle lanza** — soltarlos en un `finally` cerraría la burbuja al primer ■, y con ella la única interfaz desde la que se vuelve a pulsar ▶ o se graba | `main.js`, `test/main.test.js` | `node --test test/main.test.js`: con una entrada inválida y dos válidas, la inválida queda en `off` con su toast y **las otras dos arrancan**; `screen.release()` y `overlay.release()` una vez cada uno cuando el watcher lanza **y ninguna de las dos cuando termina normal**; `scaleRect` una vez por id, no una por frame | TF |
 | F4 | `sonnet/medium` | Guardas sobre la config real: `data/targets.json` parsea, `validate(settings, merge(repo, device)).ok`, `dryRun === true`, los nuevos settings presentes y > 0 | `test/config.test.js` | `bash run-tests.sh` exit 0 | TF |
 | F5 | `haiku/low+delegate` | `docs/DEVICE-SETUP.md`: permiso de overlay, flujo de grabación paso a paso, panel y sus dos conmutadores, sync `data/` → repo | `docs/DEVICE-SETUP.md` | los cuatro epígrafes: `for k in overlay grabaci panel sync; do grep -qi "$k" docs/DEVICE-SETUP.md || exit 1; done` | — |
 | F5b | `sonnet/high` | `src/runner.js` deja de ser código muerto: `createRunner` pasa a envolver `createWatcher` con una automatización en `act`, `publish` no-op e `idleIntervalMs` inalcanzable. Tras F3 nada en producción lo requiere, y dejarlo con sus 20 tests vigilando un módulo que nadie llama es peor que borrarlo: parece mantenido. Así esos tests pasan a ser lo que este plan dice que son — la red del camino N=1 **sobre el bucle real** | `src/runner.js` | `node --test test/runner.test.js` sin tocar el fichero de test | — |
@@ -736,6 +740,32 @@ existen. Cada lado los había implementado bien por su cuenta.
    de verdad. Con la copia, la métrica habría seguido en verde contra una tabla
    que ya no fuera la del módulo que corre en el móvil.
 6. **Dos respaldos de presentación del panel** — ratificado.
+
+### Lo que encontró `/flywheel-review` (Job 6)
+
+Tres reviewers en paralelo sobre el diff de integración. Un hallazgo **High**,
+corregido antes de cerrar:
+
+- **El tap a ciegas SÍ se podía encender desde el móvil** — corregido.
+  `validate` decide la capa por el ID (`sourceOf`), no por de dónde vino el
+  campo, así que un registro de `data/targets.json` con el id de un target del
+  **repo** contaba como repo y su `fallback: {enabled: true}` pasaba en verde.
+  No era alcanzable desde el picker —que nunca escribe `fallback` y rechaza los
+  ids del repo— pero sí editando a mano el fichero, que es precisamente un
+  fichero del dispositivo. Ahora `merge` lo descarta por construcción y
+  `main.js` pone en cuarentena, con aviso, a quien lo declare.
+- **Un settings inválido se quedaba en `console.log`** (Medium) — corregido. El
+  cableado nuevo ya no para el arranque por un error que no es de ningún id, que
+  es lo correcto; lo que no vale es que además deje de verse, porque en el móvil
+  nadie está mirando la consola.
+- **`__proto__` como id en el JSON de la capa device** (Low) — corregido en
+  `merge`: no crea una entrada, cambia el prototipo y el registro desaparece del
+  fundido en silencio.
+- Dos Low de rendimiento quedan anotados y sin tocar, los dos latentes: la copia
+  de objeto por entrada de log del envoltorio del runner (hoy no corre en
+  producción) y los N `prev[id]` que retendría el watcher si varias
+  automatizaciones tuvieran `fallback` encendido a la vez — hoy imposible, con
+  un solo target de repo y la capa device sin fallback.
 
 ### Un contrato del repo que este job roza
 
