@@ -152,7 +152,11 @@ function createWatcher(deps) {
           stop: state.stop,
         };
       });
-      return { byId: byId, stop: { reason: reason }, elapsedMs: clock.now() - startedAt };
+      return {
+        byId: byId,
+        stop: { reason: reason },
+        elapsedMs: clock.now() - startedAt,
+      };
     }
 
     function totalDe(campo) {
@@ -177,7 +181,9 @@ function createWatcher(deps) {
 
       // Regla 2: cota global del run, distinta del `stops.maxRuntimeMs` que
       // cada cfg aplica a SU máquina y que solo apaga esa automatización.
-      if (now - startedAt >= settings.stops.maxRuntimeMs) return pararGlobal('maxRuntimeMs');
+      if (now - startedAt >= settings.stops.maxRuntimeMs) {
+        return pararGlobal('maxRuntimeMs');
+      }
 
       // Regla 3: dos reglas independientes y TOTALES, para que el caso mixto
       // —unas en `off`, el resto ya DONE— no se quede sin definir.
@@ -188,7 +194,9 @@ function createWatcher(deps) {
       // automatización, no el bucle; el bucle para cuando no queda ninguna
       // encendida por atender. Con todas en `off` no hay all-done: no ha
       // terminado nada, se espera a que el panel encienda alguna.
-      if (encendidas.length > 0 && habilitadas.length === 0) return pararGlobal('all-done');
+      if (encendidas.length > 0 && habilitadas.length === 0) {
+        return pararGlobal('all-done');
+      }
 
       // 3b: sin detectores encendidos no se captura pantalla (optimización del
       // spec): la captura es lo que domina el coste del frame.
@@ -235,7 +243,9 @@ function createWatcher(deps) {
             : null;
           prev[id] = cfg.fallback.enabled ? frame : null;
           event = { type: 'FRAME', match: match, diff: diff };
-          if (match) log({ kind: 'match', id: id, similarity: match.similarity, point: match.point });
+          if (match) {
+            log({ kind: 'match', id: id, similarity: match.similarity, point: match.point });
+          }
           // El predicado de hit es de la máquina: repetir aquí
           // `similarity >= cfg.threshold` pondría una segunda copia de una
           // política que `task-machine` declara suya.
@@ -290,7 +300,8 @@ function createWatcher(deps) {
               source: action.source,
               tap: tap,
             });
-            publicar(automation, now, 'tap', { tap: tap, suppressedBy: real ? null : motivo }, true);
+            const supresion = real ? null : motivo;
+            publicar(automation, now, 'tap', { tap: tap, suppressedBy: supresion }, true);
           } else if (action.type === 'SLEEP') {
             // Regla 8: un SLEEP es un VENCIMIENTO, no una espera. Dormir aquí
             // el máximo de lo emitido dejaría que la que acaba de pulsar
@@ -320,7 +331,12 @@ function createWatcher(deps) {
       // Latido: sin él, una sesión sin candidatos no dice nada en el log, que
       // es con lo que el owner calibra en el móvil.
       if (settings.logEveryFrames && frames % settings.logEveryFrames === 0) {
-        log({ kind: 'heartbeat', frames: frames, taps: totalDe('taps'), misses: totalDe('misses') });
+        log({
+          kind: 'heartbeat',
+          frames: frames,
+          taps: totalDe('taps'),
+          misses: totalDe('misses'),
+        });
       }
 
       // Regla 8: una sola llamada a `sleep` por vuelta. Si no queda ninguna
