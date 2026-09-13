@@ -243,3 +243,60 @@ test('resolveId: reintentar con uniqueId sobre la unión sale del choque', () =>
 test('resolveId: capas ausentes no rompen', () => {
   assert.deepEqual(resolveId('Bolsa de loot'), { id: 'bolsa-de-loot', status: 'free' });
 });
+
+// --- A3: toggleMode -------------------------------------------------------
+//
+// `toggleMode` es la ÚNICA dueña de la transición de modos, y la aplica quien
+// tiene el store (`overlay.js`), no el panel: `src/autojs/` no puede requerir
+// `src/core/`. Los estados inválidos —acción encendida con detector apagado—
+// no existen por construcción, no por validación posterior.
+
+const { toggleMode } = require('../src/core/target-store');
+
+const TRANSICIONES = [
+  // [modo actual, fila pulsada, modo resultante]
+  ['off', 'detector', 'detect'],
+  ['detect', 'detector', 'off'],
+  ['act', 'detector', 'off'],
+  ['act', 'action', 'detect'],
+  ['off', 'action', 'act'],
+  ['detect', 'action', 'act'],
+];
+
+TRANSICIONES.forEach((caso) => {
+  test(`toggleMode: ${caso[0]} + ${caso[1]} → ${caso[2]}`, () => {
+    assert.equal(toggleMode(caso[0], caso[1]), caso[2]);
+  });
+});
+
+test('toggleMode: apagar el detector apaga también la acción', () => {
+  // La salvaguarda que importa: con el detector apagado no hay match ni
+  // máquina, así que un `act` superviviente sería una acción encendida sobre
+  // un detector que no corre — el estado inválido que no debe existir.
+  assert.equal(toggleMode('act', 'detector'), 'off');
+});
+
+test('toggleMode: encender la acción enciende el detector', () => {
+  assert.notEqual(toggleMode('off', 'action'), 'off');
+  assert.equal(toggleMode('off', 'action'), 'act');
+});
+
+test('toggleMode: nunca devuelve un modo fuera de off/detect/act', () => {
+  const MODOS = ['off', 'detect', 'act'];
+  MODOS.forEach((modo) => {
+    ['detector', 'action'].forEach((fila) => {
+      assert.ok(MODOS.indexOf(toggleMode(modo, fila)) !== -1, `${modo} + ${fila}`);
+    });
+  });
+});
+
+test("toggleMode: un modo ausente vale 'act', igual que en effective()", () => {
+  // `mode` ausente ⇒ 'act' lo resuelve `effective`; si aquí valiera otra cosa,
+  // la fila que el panel pinta y la que el watcher ejecuta discreparían.
+  assert.equal(toggleMode(undefined, 'detector'), 'off');
+  assert.equal(toggleMode(undefined, 'action'), 'detect');
+});
+
+test('toggleMode: una fila desconocida no cambia el modo', () => {
+  assert.equal(toggleMode('detect', 'lo-que-sea'), 'detect');
+});

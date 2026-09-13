@@ -138,9 +138,38 @@ function resolveId(texto, repoTargets, deviceTargets) {
   return { id: id, status: status };
 }
 
+// --- modos ----------------------------------------------------------------
+
+const MODOS = ['off', 'detect', 'act'];
+
+// `mode` ausente vale 'act', la misma regla que aplica `effective()`. Si aquí
+// valiera otra cosa, la fila que pinta el panel y la que ejecuta el watcher
+// discreparían para la misma entrada.
+const MODO_POR_DEFECTO = 'act';
+
+// toggleMode(actual, fila) → modo
+// Única dueña de la transición de modos, y la aplica quien tiene el store
+// (`overlay.js`), no el panel: `src/autojs/` no puede requerir `src/core/`.
+//
+//   detector: off→detect ; detect|act→off   (apagar el detector apaga la acción)
+//   action:   act→detect ; off|detect→act   (encender la acción enciende el detector)
+//
+// Las dos implicaciones son la razón de que esto sea una función y no dos
+// booleanos independientes: «acción encendida con el detector apagado» no
+// existe por construcción, no por una validación posterior que alguien pueda
+// saltarse. Con el detector en `off` no hay match ni máquina, así que un `act`
+// superviviente sería una acción sobre un detector que no corre.
+function toggleMode(actual, fila) {
+  const modo = MODOS.indexOf(actual) === -1 ? MODO_POR_DEFECTO : actual;
+  if (fila === 'detector') return modo === 'off' ? 'detect' : 'off';
+  if (fila === 'action') return modo === 'act' ? 'detect' : 'act';
+  return modo;
+}
+
 module.exports = {
   merge: merge,
   sourceOf: sourceOf,
+  toggleMode: toggleMode,
   slugify: slugify,
   uniqueId: uniqueId,
   resolveId: resolveId,
