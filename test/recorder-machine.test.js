@@ -286,3 +286,143 @@ test('regla 4: ACTION y VERIFY no adelantan fases fuera de la suya', () => {
     assert.equal(machine.step(s, { type: 'VERIFY', gone: true }).state, s, `VERIFY en ${fase}`);
   });
 });
+
+// --- B4: regla 5, la entrada que se va a guardar ---------------------------
+
+// Guion completo desde IDLE hasta justo antes de `NAME`, con los numeros del
+// fixture `entradaGrabada`: rectangulo exacto [672, 1344, 384, 432] sobre un
+// frame de 1080x2400.
+function hastaElNombre(opciones) {
+  const o = opciones || {};
+  const desde = o.desde || [672, 1344];
+  const hasta = o.hasta || [1056, 1776];
+  let s = machine.init(settingsFalsos(o.settings));
+  s = machine.step(s, START).state;
+  s = machine.step(s, { type: 'DOWN', x: desde[0], y: desde[1] }).state;
+  s = machine.step(s, { type: 'MOVE', x: hasta[0], y: hasta[1] }).state;
+  s = machine.step(s, { type: 'UP', x: hasta[0], y: hasta[1] }).state;
+  s = machine.step(s, { type: 'CAPTURED', frame: o.frame || FRAME }).state;
+  s = machine.step(s, { type: 'ACTION', point: o.point === undefined ? null : o.point }).state;
+  s = machine.step(s, { type: 'VERIFY', gone: o.gone === undefined ? true : o.gone }).state;
+  assert.equal(s.phase, 'ASK_NAME', 'el guion llega a ASK_NAME');
+  return s;
+}
+
+const NAME = { type: 'NAME', text: 'Bolsa de loot', id: 'bolsa-de-loot' };
+
+test('regla 5: NAME construye EXACTAMENTE la entrada del contrato', () => {
+  // El fixture compartido es la entrada de ocho campos con sus numeros
+  // coherentes: si la maquina produce otra cosa, este deepEqual lo dice.
+  const r = machine.step(hastaElNombre(), NAME);
+  assert.deepEqual(r.state.entry, entradaGrabada());
+  assert.equal(r.state.phase, 'SAVING');
+});
+
+test('regla 5: NAME emite SOLO el self-test — nada se persiste todavia', () => {
+  // Este es el orden que la primera version del plan tenia MAL: persistir antes
+  // de la puerta que decide si la grabacion vale deja en disco una entrada que
+  // el self-test acaba de rechazar, y «nada se borra sin confirmacion» la
+  // convierte en basura permanente.
+  const r = machine.step(hastaElNombre(), NAME);
+  assert.equal(r.effects.length, 1);
+  assert.equal(r.effects[0].type, 'SELFTEST');
+  assert.equal(r.effects.filter((e) => e.type === 'SAVE').length, 0, 'ningun SAVE antes del self-test');
+});
+
+test('regla 5: el efecto SELFTEST lleva la entrada Y el rectangulo exacto', () => {
+  // Plantilla y region no son lo mismo: la plantilla es el rectangulo EXACTO
+  // (lo que se busca) y la region es ese rectangulo con margen (donde se
+  // busca). Si el adaptador solo recibiera la region, recortaria la plantilla
+  // con el margen dentro y el match se degradaria en el dispositivo.
+  const r = machine.step(hastaElNombre(), NAME);
+  assert.deepEqual(r.effects[0].rect, RECT);
+  assert.deepEqual(r.effects[0].entry, entradaGrabada());
+  assert.notDeepEqual(r.effects[0].rect, r.effects[0].entry.region, 'rect y region son dos cosas distintas');
+});
+
+test('regla 5: la region es el rectangulo con regionMarginPx, recortado a la pantalla', () => {
+  const casos = [
+    ['margen completo', [672, 1344], [1056, 1776], [648, 1320, 432, 480]],
+    ['pegado a la esquina superior izquierda', [0, 0], [100, 100], [0, 0, 124, 124]],
+    ['pegado a la esquina inferior derecha', [980, 2300], [1080, 2400], [956, 2276, 124, 124]],
+  ];
+  casos.forEach((caso) => {
+    const r = machine.step(hastaElNombre({ desde: caso[1], hasta: caso[2] }), NAME);
+    assert.deepEqual(r.state.entry.region, caso[3], `region ${caso[0]}`);
+  });
+});
+
+test('regla 5: regionMarginPx y defaultThreshold salen de settings', () => {
+  const s = hastaElNombre({ settings: { regionMarginPx: 50, defaultThreshold: 0.7 } });
+  const r = machine.step(s, NAME);
+  // Con margen 50 la region se sale por la derecha (622 + 484 > 1080) y el
+  // recorte la deja en 458 de ancho: el margen no puede empujarla fuera.
+  assert.deepEqual(r.state.entry.region, [622, 1294, 458, 532]);
+  assert.equal(r.state.entry.threshold, 0.7);
+});
+
+test('regla 5: la plantilla lleva el id y la baseResolution del frame capturado', () => {
+  const r = machine.step(
+    hastaElNombre({ frame: { width: 1440, height: 3200 } }),
+    { type: 'NAME', text: 'Cofre', id: 'cofre-2' }
+  );
+  assert.equal(r.state.entry.template, 'assets/templates/cofre-2@1440x3200.png');
+  assert.deepEqual(r.state.entry.baseResolution, { width: 1440, height: 3200 });
+  assert.equal(r.state.entry.name, 'Cofre');
+});
+
+test('A1-D2: toda automatizacion nace en detect, y la task lleva targetId y verify', () => {
+  // `mode: 'detect'` SIEMPRE: grabar nunca pulsa. Y `task.targetId` va aunque
+  // sea redundante, porque `effective` lanza si no coincide con el id.
+  [[true, 'target-gone'], [false, 'none']].forEach((caso) => {
+    const r = machine.step(hastaElNombre({ gone: caso[0] }), NAME);
+    assert.equal(r.state.entry.mode, 'detect', `gone ${caso[0]}`);
+    assert.deepEqual(r.state.entry.task, { targetId: 'bolsa-de-loot', verify: caso[1] });
+  });
+});
+
+test('regla 5: tapAt es el punto de la accion, o null para pulsar el disparador', () => {
+  const conPunto = machine.step(hastaElNombre({ point: { x: 864, y: 1560 } }), NAME);
+  assert.deepEqual(conPunto.state.entry, entradaGrabada({ tapAt: { x: 864, y: 1560 } }));
+  const sinPunto = machine.step(hastaElNombre({ point: null }), NAME);
+  assert.equal(sinPunto.state.entry.tapAt, null);
+});
+
+test('regla 5: la entrada no persiste actionName ni stops', () => {
+  const r = machine.step(hastaElNombre(), NAME);
+  const claves = Object.keys(r.state.entry).sort();
+  assert.deepEqual(claves, [
+    'baseResolution', 'mode', 'name', 'region', 'tapAt', 'task', 'template', 'threshold',
+  ]);
+  assert.deepEqual(Object.keys(r.state.entry.task).sort(), ['targetId', 'verify']);
+});
+
+test('regla 5: NAME_REJECTED se queda en ASK_NAME con TOAST y vuelve a preguntar', () => {
+  // Sin reabrir la pregunta la grabacion queda en un callejon sin salida: el
+  // adaptador solo ejecuta efectos, la politica no vive en el.
+  ['repo', 'device'].forEach((reason) => {
+    const s = hastaElNombre();
+    const r = machine.step(s, { type: 'NAME_REJECTED', reason: reason });
+    assert.equal(r.state.phase, 'ASK_NAME', `reason ${reason}`);
+    assert.equal(r.state.entry, null, `reason ${reason}: no construye entrada`);
+    assert.equal(r.effects[0].type, 'TOAST', `reason ${reason}`);
+    assert.deepEqual(r.effects[1], { type: 'ASK_NAME' }, `reason ${reason}`);
+    assert.equal(r.effects.length, 2, `reason ${reason}`);
+  });
+});
+
+test('regla 5: el TOAST distingue el id del repo del device sin confirmar', () => {
+  const s = hastaElNombre();
+  const repo = machine.step(s, { type: 'NAME_REJECTED', reason: 'repo' }).effects[0].text;
+  const device = machine.step(s, { type: 'NAME_REJECTED', reason: 'device' }).effects[0].text;
+  assert.ok(repo.length > 0 && device.length > 0);
+  assert.notEqual(repo, device, 'dos situaciones distintas, dos avisos distintos');
+});
+
+test('regla 5: tras un NAME_REJECTED el siguiente NAME construye la entrada igual', () => {
+  let s = hastaElNombre();
+  s = machine.step(s, { type: 'NAME_REJECTED', reason: 'device' }).state;
+  const r = machine.step(s, NAME);
+  assert.equal(r.state.phase, 'SAVING');
+  assert.deepEqual(r.state.entry, entradaGrabada());
+});

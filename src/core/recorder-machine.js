@@ -51,6 +51,44 @@ function recortar(rect, frame) {
   return [x, y, Math.max(x2 - x, 0), Math.max(y2 - y, 0)];
 }
 
+// Regla 5: el rectangulo con margen. La PLANTILLA es el rectangulo exacto (lo
+// que se busca); la REGION es este, con margen y recortada a pantalla (donde se
+// busca). No se confunden, y por eso los efectos llevan las dos cosas.
+function conMargen(rect, margen) {
+  return [rect[0] - margen, rect[1] - margen, rect[2] + 2 * margen, rect[3] + 2 * margen];
+}
+
+// Regla 5: la entrada que se persistira SI el self-test la aprueba. Ocho campos,
+// ninguno de mas: `actionName` y `stops` no se guardan porque `effective()` los
+// resuelve desde settings, y ningun flujo de este corte permite editarlos.
+function entradaDe(state, event) {
+  const settings = state.settings;
+  const base = { width: state.frame.width, height: state.frame.height };
+  return {
+    template: 'assets/templates/' + event.id + '@' + base.width + 'x' + base.height + '.png',
+    region: recortar(conMargen(state.rect, settings.regionMarginPx), state.frame),
+    threshold: settings.defaultThreshold,
+    // A1-D2: toda automatizacion nace en `detect`, SIEMPRE. Grabar nunca pulsa.
+    mode: 'detect',
+    name: event.text,
+    tapAt: state.actionPoint,
+    baseResolution: base,
+    // `targetId` va aunque parezca redundante: `effective` lanza si no coincide
+    // con el id del target, y sin el la task embebida no tendria la misma forma
+    // que un `src/tasks/<id>.js`.
+    task: { targetId: event.id, verify: state.verify },
+  };
+}
+
+// El id ya existe y la grabacion no puede seguir con ese nombre. Son dos
+// situaciones distintas y el aviso las separa: el id del repo no se puede
+// grabar en absoluto; el que ya esta en la capa device pide confirmacion.
+function avisoDeRechazo(reason) {
+  if (reason === 'repo') return 'Ese nombre ya lo usa una automatizacion del repositorio: elige otro';
+  if (reason === 'device') return 'Ya tienes una automatizacion con ese nombre: elige otro o confirma para reemplazarla';
+  return 'Ese nombre no se puede usar: elige otro';
+}
+
 // Fases terminales: absorben todo evento sin efectos, CANCEL incluido. Se
 // comprueba ANTES que la regla 1, o un CANCEL sobre una grabacion ya cerrada
 // volveria a pedir SHOW_OVERLAY.
@@ -168,6 +206,35 @@ function step(state, event) {
       state: conCambios(state, { phase: 'ASK_NAME', verify: event.gone ? 'target-gone' : 'none' }),
       effects: [{ type: 'ASK_NAME' }],
     };
+  }
+
+  if (state.phase === 'ASK_NAME') {
+    // Regla 5: `name` NO vive en el state — se fija y se consume en este mismo
+    // step. El `id` llega ya resuelto dentro del evento: la maquina no conoce
+    // el store.
+    //
+    // Se emite SOLO el self-test: nada se persiste todavia. Guardar antes de la
+    // puerta que decide si la grabacion vale dejaba en disco una entrada que el
+    // self-test acababa de rechazar, con su PNG, y «nada se borra sin
+    // confirmacion» la convertia en basura permanente; ademas el reintento con
+    // el mismo nombre chocaba consigo mismo.
+    if (event.type === 'NAME') {
+      const entry = entradaDe(state, event);
+      return {
+        state: conCambios(state, { phase: 'SAVING', entry: entry }),
+        effects: [{ type: 'SELFTEST', entry: entry, rect: state.rect }],
+      };
+    }
+
+    // El adaptador rechazo el id. Se avisa y se vuelve a preguntar: sin reabrir
+    // la pregunta la grabacion queda en un callejon sin salida, porque el
+    // adaptador solo ejecuta efectos y la politica no vive en el.
+    if (event.type === 'NAME_REJECTED') {
+      return {
+        state: state,
+        effects: [{ type: 'TOAST', text: avisoDeRechazo(event.reason) }, { type: 'ASK_NAME' }],
+      };
+    }
   }
 
   // Evento que no aplica en esta fase (o desconocido): se ignora.
