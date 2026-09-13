@@ -26,10 +26,22 @@ const BASE_RES = { width: 1080, height: 2400 };
 // cfg con la forma que produce `effective()`. El `id` viaja dentro porque es lo
 // que el composition root le pone (`Object.assign({id: id}, target)`), y es la
 // forma que tiene la máquina falsa de saber de quién es el state que recibe.
+function TPL(id) {
+  return 'assets/templates/' + id + '@1080x2400.png';
+}
+
+// Observación distinta por automatización en el mismo frame: la pantalla las
+// distingue por el descriptor, que es `{template}` y nada más.
+function porId(mapa) {
+  const salida = {};
+  Object.keys(mapa).forEach((id) => { salida[TPL(id)] = mapa[id]; });
+  return salida;
+}
+
 function cfg(id, extra) {
   const base = {
     id: id,
-    template: 'assets/templates/' + id + '@1080x2400.png',
+    template: TPL(id),
     region: [0, 0, 1080, 2400],
     threshold: 0.85,
     mode: 'act',
@@ -87,16 +99,70 @@ function maquinaFalsa(opciones) {
       const i = indices[id] === undefined ? 0 : indices[id];
       indices[id] = i + 1;
       const paso = i < guion.length ? guion[i] : null;
+      // Agotado el guion, todo son SLEEP de `scanIntervalMs`: el bucle nunca se
+      // queda sin datos y termina por un stop global.
       if (!paso) {
         return { state: state, actions: [{ type: 'SLEEP', ms: state.cfg.scanIntervalMs }] };
       }
-      return {
-        state: Object.assign({}, state, paso.cambios || {}),
-        actions: paso.actions || [],
-      };
+      return paso(state);
     },
   };
 }
+
+// Pasos de guion de la máquina falsa. Cada uno es `(state) → {state, actions}`,
+// como la máquina real: así los contadores avanzan de verdad y el watcher no
+// puede fingir que los lleva él.
+function TAP(x, y, extra) {
+  return function (state) {
+    return {
+      state: Object.assign({}, state, { taps: state.taps + 1, phase: 'COOLDOWN' }, extra || {}),
+      actions: [
+        { type: 'TAP', source: 'template', anchor: { x: x, y: y, space: 'device' } },
+        { type: 'SLEEP', ms: state.cfg.cooldownMs },
+      ],
+    };
+  };
+}
+
+function MISS() {
+  return function (state) {
+    return {
+      state: Object.assign({}, state, { misses: state.misses + 1 }),
+      actions: [{ type: 'SLEEP', ms: state.cfg.scanIntervalMs }],
+    };
+  };
+}
+
+function DORMIR(ms) {
+  return function (state) {
+    return { state: state, actions: [{ type: 'SLEEP', ms: ms }] };
+  };
+}
+
+function VERIFY(veredicto) {
+  return function (state) {
+    return {
+      state: Object.assign({}, state, {
+        phase: 'SCAN',
+        lastVerify: veredicto,
+        misses: veredicto.ok ? 0 : state.misses + 1,
+      }),
+      actions: [{ type: 'SLEEP', ms: state.cfg.scanIntervalMs }],
+    };
+  };
+}
+
+function PARAR(reason) {
+  return function (state) {
+    return {
+      state: Object.assign({}, state, { phase: 'DONE', stop: { reason: reason } }),
+      actions: [{ type: 'STOP', reason: reason }],
+    };
+  };
+}
+
+const HIT = { point: { x: 500, y: 1200 }, similarity: 0.93 };
+const FLOJO = { point: { x: 500, y: 1200 }, similarity: 0.5 };
 
 // Doble de `screen`: mismo guion que en `runner.test.js` — `null` = frame
 // perdido, `{match, diff}` = frame capturado con esa observación. Agotado el
@@ -119,10 +185,10 @@ function pantallaFalsa(guion) {
       const entrada = guion[img.__i];
       const observacion = entrada.match;
       if (observacion === undefined || observacion === null) return null;
-      // Un guion puede dar una observación distinta por id: `{match: {<id>: …}}`.
+      // El guion da la misma observación a todas, o una por id vía `porId()`.
       if (observacion.similarity !== undefined) return observacion;
-      const porId = observacion[target.__id];
-      return porId === undefined ? null : porId;
+      const suya = observacion[target.template];
+      return suya === undefined ? null : suya;
     },
     regionDiff: function (prev, img, region) {
       llamadas.regionDiff.push({ prev: prev, img: img, region: region });
@@ -314,4 +380,172 @@ test('C3: sin automatizaciones el bucle no revienta y para por su cota global', 
   assert.deepEqual(r.resultado.stop, { reason: 'maxRuntimeMs' });
   assert.deepEqual(r.resultado.byId, {});
   assert.equal(r.llamadas.capture, 0);
+});
+
+// --- C4: O.4, los tres modos en el mismo frame -----------------------------
+//
+// `off` → ni match ni máquina. `detect` y `act` corren la MISMA máquina
+// completa (A2-D1) y la única diferencia es si el gesto se ejecuta: en `detect`
+// el tap se calcula y se loguea sin ejecutarlo, que es el `dryRun` por
+// automatización que promete §R del spec.
+
+// Un frame, tres automatizaciones y parada justo después: `maxRuntimeMs` 800
+// coincide con el `cooldownMs` que dejan pendiente las que pulsan, así que la
+// segunda vuelta no llega a capturar.
+function tresModos(opciones) {
+  const o = opciones || {};
+  return arrancar({
+    automations: [
+      automatizacion('apagada', Object.assign({ mode: 'off' }, o.extraApagada || {})),
+      automatizacion('detectora', Object.assign({ mode: 'detect' }, o.extraDetectora || {})),
+      automatizacion('actuante', Object.assign({ mode: 'act' }, o.extraActuante || {})),
+    ],
+    machine: maquinaFalsa({
+      guiones: {
+        apagada: [TAP(10, 10)],
+        detectora: o.guionDetectora || [TAP(300, 400)],
+        actuante: o.guionActuante || [TAP(700, 800)],
+      },
+    }),
+    guion: [{ match: porId({ apagada: HIT, detectora: HIT, actuante: HIT }), diff: 0.4 }],
+    settings: Object.assign(
+      { dryRun: false, stops: { maxRuntimeMs: 800, maxTaps: 50, maxConsecutiveMisses: 30 } },
+      o.settings || {}
+    ),
+  });
+}
+
+test('C4 (O.4): con off/detect/act solo se hace match de dos, y la off ni pisa la maquina', () => {
+  const r = tresModos({});
+  assert.equal(r.llamadas.capture, 1, 'una sola captura para todas');
+  assert.equal(r.llamadas.match.length, 2, 'la `off` no paga el match, que es lo que domina el frame');
+  const plantillas = r.llamadas.match.map((ll) => ll.target.template);
+  assert.deepEqual(plantillas, [TPL('detectora'), TPL('actuante')], 'y en el orden del array');
+  assert.deepEqual(r.pasos.map((p) => p.id), ['detectora', 'actuante'], 'la `off` tampoco corre la maquina');
+});
+
+test('C4 (O.4): el tap real es SOLO de la de act; la de detect si avanza y cuenta deteccion', () => {
+  const r = tresModos({});
+  // El gesto: uno y solo uno.
+  assert.deepEqual(r.taps, [{ point: { x: 701, y: 802 }, durationMs: 99 }], 'solo pulsa la de act');
+  // Pero la de `detect` corrio la maquina completa y resolvio SU tap: es lo que
+  // el owner mira para calibrar antes de armar la accion (A2-D1, O.7.3).
+  const entradas = r.logs.filter((e) => e.kind === 'tap');
+  assert.equal(entradas.length, 2, 'las dos registran su tap resuelto');
+  const detect = entradas.filter((e) => e.id === 'detectora')[0];
+  assert.equal(detect.dryRun, true);
+  assert.equal(detect.suppressedBy, 'mode');
+  assert.deepEqual(detect.tap, { point: { x: 301, y: 402 }, durationMs: 99 }, 'dice DONDE pulsaria');
+  const act = entradas.filter((e) => e.id === 'actuante')[0];
+  assert.equal(act.dryRun, false);
+  assert.equal(act.suppressedBy, null);
+  // Y las dos suman su deteccion y su tap.
+  assert.equal(r.resultado.byId.detectora.detections, 1);
+  assert.equal(r.resultado.byId.detectora.taps, 1, 'la maquina avanzo igual (A2-D1)');
+  assert.equal(r.resultado.byId.actuante.detections, 1);
+  assert.equal(r.resultado.byId.actuante.taps, 1);
+  assert.deepEqual(r.resultado.byId.apagada, { taps: 0, misses: 0, detections: 0, stop: null });
+});
+
+test('C4: `detections` cuenta hits, no candidatos — y con el predicado de la maquina', () => {
+  const r = arrancar({
+    automations: [automatizacion('flojo', { mode: 'detect' }), automatizacion('bueno', { mode: 'detect' })],
+    machine: maquinaFalsa({ guiones: { flojo: [MISS()], bueno: [TAP(1, 2)] } }),
+    guion: [{ match: porId({ flojo: FLOJO, bueno: HIT }) }],
+    settings: { stops: { maxRuntimeMs: 400, maxTaps: 50, maxConsecutiveMisses: 30 } },
+  });
+  assert.equal(r.resultado.byId.flojo.detections, 0, 'por debajo del umbral no es deteccion');
+  assert.equal(r.resultado.byId.bueno.detections, 1);
+  // Un candidato flojo sí se registra en el log: es lo que el owner mira para
+  // decidir si baja el threshold.
+  const matches = r.logs.filter((e) => e.kind === 'match');
+  assert.deepEqual(matches.map((e) => e.id).sort(), ['bueno', 'flojo']);
+});
+
+test('C4: los contadores son independientes por id', () => {
+  const r = arrancar({
+    automations: [
+      automatizacion('pulsa', { mode: 'act' }),
+      automatizacion('falla', { mode: 'act' }),
+    ],
+    machine: maquinaFalsa({
+      guiones: {
+        pulsa: [TAP(700, 800), VERIFY({ ok: true, reason: 'gone' })],
+        falla: [MISS(), MISS()],
+      },
+    }),
+    guion: [{ match: porId({ pulsa: HIT }) }, { match: porId({ pulsa: HIT }) }],
+    settings: { dryRun: false, stops: { maxRuntimeMs: 1300, maxTaps: 50, maxConsecutiveMisses: 30 } },
+  });
+  assert.equal(r.resultado.byId.pulsa.taps, 1);
+  assert.equal(r.resultado.byId.pulsa.misses, 0);
+  assert.equal(r.resultado.byId.falla.taps, 0);
+  assert.equal(r.resultado.byId.falla.misses, 2, 'los misses de una no contaminan a la otra');
+  // `pulsa` ve UN solo frame con su objetivo: en el segundo esta en su
+  // `cooldownMs` (800) y no esta vencida, mientras `falla` sigue escaneando a
+  // 400. Es el ritmo por automatizacion en accion (A2-D4) y el motivo de que
+  // los contadores no puedan ser un agregado del bucle.
+  assert.equal(r.resultado.byId.pulsa.detections, 1);
+  assert.equal(r.resultado.byId.falla.detections, 0);
+});
+
+test('C4: `diff` y `prev` solo se pagan con fallback.enabled, y por id', () => {
+  const r = tresModos({
+    extraDetectora: { fallback: { enabled: true, x: 900, y: 300 } },
+  });
+  assert.equal(r.llamadas.regionDiff.length, 1, 'solo la que tiene el fallback habilitado paga el diff');
+  assert.equal(r.llamadas.regionDiff[0].prev, null, 'el primer frame no tiene anterior');
+  assert.deepEqual(r.llamadas.regionDiff[0].region, [0, 0, 1440, 3200], 'la region llega ya escalada');
+  const eventos = r.pasos.filter((p) => p.event.type === 'FRAME');
+  const detectora = eventos.filter((p) => p.id === 'detectora')[0];
+  const actuante = eventos.filter((p) => p.id === 'actuante')[0];
+  assert.equal(detectora.event.diff, 0.4, 'a la del fallback le llega la medida');
+  assert.equal(actuante.event.diff, null, 'a la otra no: sin fallback no hay verify que la necesite');
+});
+
+test('C4: `prev` se retiene por id y solo mientras el fallback esta habilitado', () => {
+  const r = arrancar({
+    automations: [automatizacion('con', { mode: 'act', fallback: { enabled: true, x: 900, y: 300 } })],
+    guion: [{ match: null, diff: 0.1 }, { match: null, diff: 0.2 }],
+    settings: { stops: { maxRuntimeMs: 800, maxTaps: 50, maxConsecutiveMisses: 30 } },
+  });
+  assert.equal(r.llamadas.regionDiff.length, 2);
+  assert.equal(r.llamadas.regionDiff[0].prev, null);
+  assert.deepEqual(r.llamadas.regionDiff[1].prev, { __i: 0 }, 'prev es el frame anterior DE ESA automatizacion');
+});
+
+test('C4: sin frame va TICK a cada vencida, en los dos modos (A2-D1)', () => {
+  const r = arrancar({
+    automations: [
+      automatizacion('detectora', { mode: 'detect' }),
+      automatizacion('actuante', { mode: 'act' }),
+      automatizacion('apagada', { mode: 'off' }),
+    ],
+    guion: [null],
+    settings: { stops: { maxRuntimeMs: 400, maxTaps: 50, maxConsecutiveMisses: 30 } },
+  });
+  assert.equal(r.llamadas.match.length, 0, 'sin frame no hay match que buscar');
+  assert.deepEqual(r.pasos.map((p) => p.id), ['detectora', 'actuante']);
+  r.pasos.forEach((p) => assert.deepEqual(p.event, { type: 'TICK' }, p.id));
+});
+
+test('C4: encender una `off` desde el panel en mitad del run la mete en la vuelta siguiente', () => {
+  // El store en memoria es la fuente de verdad del run y el panel escribe sobre
+  // el `cfg` que el watcher ya tiene: por eso el modo se relee en cada vuelta y
+  // no se congela al arrancar.
+  const dormida = automatizacion('dormida', { mode: 'off' });
+  let vueltas = 0;
+  const r = arrancar({
+    automations: [automatizacion('siempre', { mode: 'act' }), dormida],
+    guion: [{ match: HIT }, { match: HIT }, { match: HIT }],
+    settings: { stops: { maxRuntimeMs: 1200, maxTaps: 50, maxConsecutiveMisses: 30 } },
+    isCancelled: function () {
+      vueltas += 1;
+      if (vueltas === 2) dormida.cfg.mode = 'detect';
+      return false;
+    },
+  });
+  const suyos = r.pasos.filter((p) => p.id === 'dormida');
+  assert.equal(suyos.length, 2, 'entra a partir de la vuelta en la que el panel la enciende');
+  assert.equal(r.pasos.filter((p) => p.id === 'siempre').length, 3);
 });
