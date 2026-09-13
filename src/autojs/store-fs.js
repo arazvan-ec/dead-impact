@@ -15,7 +15,7 @@
 // campos ni resuelve modos. Validar es de `config-validate`, y fundir capas de
 // `target-store`.
 
-// createStoreFs({log}) -> {loadDevice}
+// createStoreFs({log}) -> {loadDevice, saveDevice}
 function createStoreFs(deps) {
   const registrar = deps.log;
 
@@ -56,8 +56,37 @@ function createStoreFs(deps) {
     return contenido;
   }
 
+  // saveDevice(ruta, targets) -> boolean
+  //
+  // Escribe el store COMPLETO a un temporal y lo mueve encima del destino: el
+  // destino nunca queda a medias, y una escritura interrumpida no se lleva por
+  // delante las entradas ya grabadas (que son trabajo del owner que todavía no
+  // está en git).
+  //
+  // El formato —dos espacios y un salto final— es funcional: el diff en git es
+  // lo que hace revisable el sync móvil → repo (spec D2). En una línea, el
+  // owner no puede ver qué grabó.
+  //
+  // Devuelve si el store quedó publicado. El contrato del plan no documenta
+  // valor de retorno y quien llama puede ignorarlo; un `files.move` que falla
+  // en silencio, en cambio, dejaría la grabación perdida sin más señal que el log.
+  function saveDevice(ruta, targets) {
+    const texto = `${JSON.stringify(targets, null, 2)}\n`;
+    const temporal = `${ruta}.tmp`;
+
+    files.write(temporal, texto);
+    if (!files.move(temporal, ruta)) {
+      registrar(`store-fs: no se pudo mover ${temporal} a ${ruta}, el store no se ha tocado`);
+      files.remove(temporal);
+      return false;
+    }
+
+    return true;
+  }
+
   return {
     loadDevice: loadDevice,
+    saveDevice: saveDevice,
   };
 }
 

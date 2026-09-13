@@ -129,3 +129,136 @@ test('loadDevice: la ruta relativa y la misma bajo `cwd()` son el mismo store', 
     );
   });
 });
+
+// --- saveDevice: nunca un write a medias -----------------------------------
+
+test('saveDevice: escribe COMPLETO a un temporal y lo mueve encima del destino', () => {
+  // La salvaguarda del spec no es «escribir bien», es que el destino no pueda
+  // quedar a medias: se publica con un movimiento, que es atómico en el FS.
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+    const targets = { 'bolsa-de-loot': fixtures.entradaGrabada() };
+
+    store.saveDevice(RUTA, targets);
+
+    assert.equal(spies.files.writes.length, 1, 'un solo write, y no al destino');
+    assert.notEqual(spies.files.writes[0].ruta, RUTA, 'el destino no se escribe directamente');
+    assert.deepEqual(spies.files.moves, [{ origen: spies.files.writes[0].ruta, destino: RUTA }]);
+    assert.equal(spies.files.contenido(RUTA), spies.files.writes[0].contenido);
+  });
+});
+
+test('saveDevice: el orden es escribir el temporal ANTES de moverlo', () => {
+  // Al revés —mover y luego escribir— el destino existiría vacío durante un
+  // instante, que es exactamente el estado a medias que esto evita.
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    store.saveDevice(RUTA, { 'bolsa-de-loot': fixtures.entradaGrabada() });
+
+    const secuencia = spies.eventos
+      .filter((evento) => evento.tipo === 'files.write' || evento.tipo === 'files.move')
+      .map((evento) => evento.tipo);
+    assert.deepEqual(secuencia, ['files.write', 'files.move']);
+  });
+});
+
+test('saveDevice: el temporal no sobrevive a un guardado correcto', () => {
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    store.saveDevice(RUTA, { 'bolsa-de-loot': fixtures.entradaGrabada() });
+
+    assert.deepEqual(spies.files.rutas(), ['/sdcard/dead-impact/data/targets.json']);
+  });
+});
+
+test('saveDevice: una entrada nueva no borra las anteriores', () => {
+  // El store se escribe entero en cada cambio, así que «no perder lo de antes»
+  // depende de que quien guarda parta de lo cargado. El round-trip es la prueba.
+  const previas = {
+    'bolsa-de-loot': fixtures.entradaGrabada(),
+    'cofre': fixtures.entradaGrabada({ name: 'Cofre', template: 'assets/templates/cofre@1080x2400.png' }),
+  };
+  const contenido = `${JSON.stringify(previas, null, 2)}\n`;
+
+  conMocks({ files: { 'data/targets.json': contenido } }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    const targets = store.loadDevice(RUTA);
+    targets['puerta'] = fixtures.entradaGrabada({ name: 'Puerta', mode: 'off' });
+    store.saveDevice(RUTA, targets);
+
+    const releido = store.loadDevice(RUTA);
+    assert.deepEqual(Object.keys(releido).sort(), ['bolsa-de-loot', 'cofre', 'puerta']);
+    assert.deepEqual(releido['bolsa-de-loot'], previas['bolsa-de-loot']);
+    assert.deepEqual(releido['cofre'], previas['cofre']);
+  });
+});
+
+test('saveDevice: formato con dos espacios y salto final — el diff en git es el contrato', () => {
+  // D2: el sync móvil → repo se revisa leyendo el diff. En una línea, el owner
+  // no puede ver qué grabó, así que el formato es funcional y no cosmético.
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+    const targets = { 'bolsa-de-loot': fixtures.entradaGrabada() };
+
+    store.saveDevice(RUTA, targets);
+
+    const texto = spies.files.contenido(RUTA);
+    assert.equal(texto, `${JSON.stringify(targets, null, 2)}\n`);
+    assert.ok(texto.endsWith('}\n'), 'tiene que terminar en un salto de línea');
+    assert.ok(texto.indexOf('\n  "bolsa-de-loot"') !== -1, 'indentado a dos espacios');
+  });
+});
+
+test('saveDevice → loadDevice: round-trip sin pérdida', () => {
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+    const targets = {
+      'bolsa-de-loot': fixtures.entradaGrabada(),
+      'cofre': fixtures.entradaGrabada({ name: 'Cofre', mode: 'act', tapAt: { x: 864, y: 1560 } }),
+    };
+
+    store.saveDevice(RUTA, targets);
+
+    assert.deepEqual(store.loadDevice(RUTA), targets);
+  });
+});
+
+test('saveDevice: un store vacío se guarda como {} y se relee como {}', () => {
+  // Es el estado inicial que el repo trackea: tiene que poder escribirse.
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    store.saveDevice(RUTA, {});
+
+    assert.equal(spies.files.contenido(RUTA), '{}\n');
+    assert.deepEqual(store.loadDevice(RUTA), {});
+  });
+});
+
+test('saveDevice: si el movimiento falla, el destino NO se toca y queda registrado', () => {
+  // `files.move` del doble devuelve false si el origen no está. Con el destino
+  // ya poblado, lo que se comprueba es lo que de verdad importa: un guardado
+  // fallido no se lleva por delante lo que ya había grabado el owner.
+  const previo = `${JSON.stringify({ 'bolsa-de-loot': fixtures.entradaGrabada() }, null, 2)}\n`;
+
+  conMocks({ files: { 'data/targets.json': previo } }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+    const moveReal = files.move;
+    files.move = function () { return false; };
+
+    let resultado;
+    try {
+      resultado = store.saveDevice(RUTA, { 'cofre': fixtures.entradaGrabada({ name: 'Cofre' }) });
+    } finally {
+      files.move = moveReal;
+    }
+
+    assert.equal(resultado, false, 'un guardado que no se publica no puede decir que sí');
+    assert.equal(spies.files.contenido(RUTA), previo, 'el destino sigue como estaba');
+    assert.equal(spies.logs.length, 1, 'un guardado perdido tiene que dejar rastro');
+    assert.equal(spies.files.removes.length, 1, 'el temporal no se queda por ahí');
+  });
+});
