@@ -906,3 +906,215 @@ test('C7: toTap recibe el ancla y el source tal y como los emite la maquina', ()
   assert.deepEqual(args.tapDurationMs, r.settings.tapDurationMs);
   assert.equal(typeof args.rng, 'function');
 });
+
+// --- C8: el ritmo es por automatización (regla 8, A2-D4) -------------------
+//
+// Un `SLEEP {ms}` de una máquina NO duerme el bucle: fija SU vencimiento. El
+// bucle duerme una sola vez por vuelta, hasta el vencimiento más próximo.
+//
+// La alternativa —dormir el MÁXIMO de lo emitido— deja que la que acaba de
+// pulsar (`cooldownMs` 800) frene a las que solo escanean (`scanIntervalMs`
+// 400), que pierden una vuelta cada vez. Con A2-D1 eso incluye a una en
+// `detect`, que solo observa: la misma fuga que A2-D2 cierra para el slot,
+// escapándose por el canal del ritmo.
+
+test('C8 regla 8: SLEEP 800 y SLEEP 400 → UNA llamada a sleep(400), no a sleep(800)', () => {
+  let vueltas = 0;
+  const r = arrancar({
+    automations: [automatizacion('acaba-de-pulsar'), automatizacion('solo-escanea')],
+    machine: maquinaFalsa({
+      guiones: {
+        'acaba-de-pulsar': [DORMIR(800)],
+        'solo-escanea': [DORMIR(400), DORMIR(400)],
+      },
+    }),
+    guion: [{ match: null }, { match: null }],
+    isCancelled: function () { vueltas += 1; return vueltas > 2; },
+  });
+  // Una sola llamada por vuelta y siempre al vencimiento mas PROXIMO: ninguna
+  // de 800, que es lo que daria dormir el maximo de lo emitido.
+  assert.deepEqual(r.sleeps, [400, 400]);
+  // La regresion que da el maximo: con sleep(800) la de 400 no se atiende hasta
+  // los 800 y pierde una vuelta cada vez.
+  const segundaVuelta = r.pasos.filter((p) => p.now === 400);
+  assert.deepEqual(segundaVuelta.map((p) => p.id), ['solo-escanea'],
+    'la segunda vuelta atiende SOLO a la vencida');
+  assert.equal(r.llamadas.match.length, 3, 'dos matches en el primer frame y UNO en el segundo');
+  assert.equal(r.llamadas.match[2].target.template, TPL('solo-escanea'));
+});
+
+test('C8 regla 8: el cooldownMs de una no retrasa el scanIntervalMs de otra a lo largo del run', () => {
+  // Cuatro vueltas: la que escanea a 400 tiene que entrar en todas; la que
+  // duerme 800, solo cuando le toca.
+  let vueltas = 0;
+  const r = arrancar({
+    automations: [automatizacion('lenta'), automatizacion('rapida')],
+    machine: maquinaFalsa({
+      guiones: {
+        lenta: [DORMIR(800), DORMIR(800)],
+        rapida: [DORMIR(400), DORMIR(400), DORMIR(400), DORMIR(400)],
+      },
+    }),
+    guion: [{ match: null }, { match: null }, { match: null }, { match: null }],
+    isCancelled: function () { vueltas += 1; return vueltas > 4; },
+  });
+  assert.deepEqual(r.sleeps, [400, 400, 400, 400], 'los vencimientos van cayendo, no se agregan');
+  assert.equal(r.pasos.filter((p) => p.id === 'rapida').length, 4, 'la rapida no pierde ninguna vuelta');
+  assert.equal(r.pasos.filter((p) => p.id === 'lenta').length, 2, 'la lenta entra a su ritmo');
+});
+
+test('C8 regla 8: una en detect tampoco marca el ritmo de las demas', () => {
+  // Es la misma fuga que A2-D2 cierra para el slot de tap, por el canal del
+  // ritmo: observar no puede hacer que otra pierda vueltas.
+  let vueltas = 0;
+  const r = arrancar({
+    automations: [
+      automatizacion('observadora', { mode: 'detect' }),
+      automatizacion('trabajadora', { mode: 'act' }),
+    ],
+    machine: maquinaFalsa({
+      guiones: {
+        observadora: [DORMIR(5000)],
+        trabajadora: [DORMIR(400), DORMIR(400), DORMIR(400)],
+      },
+    }),
+    guion: [{ match: null }, { match: null }, { match: null }],
+    isCancelled: function () { vueltas += 1; return vueltas > 3; },
+  });
+  assert.deepEqual(r.sleeps, [400, 400, 400]);
+  assert.equal(r.pasos.filter((p) => p.id === 'trabajadora').length, 3,
+    'la que trabaja mantiene su ritmo aunque la observadora duerma 5 s');
+});
+
+test('C8 regla 8: con un cooldownMs de 5000 el bucle despierta cada idleIntervalMs y atiende ■', () => {
+  let vueltas = 0;
+  const r = arrancar({
+    automations: [automatizacion('a')],
+    machine: maquinaFalsa({ guiones: { a: [DORMIR(5000)] } }),
+    guion: [{ match: null }],
+    settings: { idleIntervalMs: 1000, stops: { maxRuntimeMs: 600000, maxTaps: 50, maxConsecutiveMisses: 30 } },
+    isCancelled: function () { vueltas += 1; return vueltas > 3; },
+  });
+  assert.deepEqual(r.sleeps, [1000, 1000, 1000], 'la cota por idleIntervalMs, no un solo sleep de 5000');
+  assert.deepEqual(r.resultado.stop, { reason: 'user' });
+  assert.equal(r.resultado.elapsedMs, 3000);
+});
+
+// --- C8: regla 9, qué publica la burbuja y qué se limita -------------------
+
+test('C9 regla 9: una TRANSICION publica aunque caiga dentro de statusRefreshMs', () => {
+  // Al reves —limitar tambien las transiciones— el throttle se tragaria un TAP
+  // que cayera dentro de la ventana, y la burbuja no diria que se ha pulsado.
+  let vueltas = 0;
+  const r = arrancar({
+    automations: [automatizacion('a', { mode: 'detect' })],
+    machine: maquinaFalsa({ guiones: { a: [MISS(), TAP(700, 800)] } }),
+    guion: [{ match: HIT }, { match: HIT }],
+    settings: { statusRefreshMs: 1000 },
+    isCancelled: function () { vueltas += 1; return vueltas > 2; },
+  });
+  const kinds = r.publicados.map((e) => e.kind);
+  assert.equal(kinds.indexOf('tap') !== -1, true, 'el TAP publica');
+  const tap = r.publicados.filter((e) => e.kind === 'tap')[0];
+  assert.equal(tap.at, 400, 'y cae a los 400 ms, dentro de la ventana de 1000');
+  // El refresco que NO es transicion (la similarity) si se limita: el segundo
+  // frame tambien fue hit y no publico su match.
+  const matches = r.publicados.filter((e) => e.kind === 'match');
+  assert.deepEqual(matches.map((e) => e.at), [0], 'el refresco de similarity se limita a uno por ventana');
+  assert.equal(r.resultado.byId.a.detections, 2, 'aunque las dos detecciones SI se cuentan');
+});
+
+test('C9 regla 9: pasada la ventana, el refresco de similarity vuelve a publicar', () => {
+  let vueltas = 0;
+  const r = arrancar({
+    automations: [automatizacion('a', { mode: 'detect' })],
+    machine: maquinaFalsa({ guiones: { a: [MISS(), MISS(), MISS()] } }),
+    guion: [{ match: HIT }, { match: HIT }, { match: HIT }],
+    settings: { statusRefreshMs: 500, scanIntervalMs: 400 },
+    isCancelled: function () { vueltas += 1; return vueltas > 3; },
+  });
+  // Frames en 0, 400 y 800: el de 400 cae dentro de la ventana del de 0; el de
+  // 800 ya no.
+  assert.deepEqual(r.publicados.filter((e) => e.kind === 'match').map((e) => e.at), [0, 800]);
+});
+
+test('C9 regla 9: verify y stop publican, y el estado lleva lo que la burbuja enseña', () => {
+  let vueltas = 0;
+  const r = arrancar({
+    automations: [automatizacion('bolsa', { mode: 'act', name: 'Bolsa de loot' })],
+    machine: maquinaFalsa({
+      guiones: {
+        bolsa: [TAP(700, 800), VERIFY({ ok: true, reason: 'gone' }), PARAR('maxTaps')],
+      },
+    }),
+    guion: [{ match: HIT }, { match: null }, { match: null }],
+    settings: { dryRun: false },
+    isCancelled: function () { vueltas += 1; return vueltas > 3; },
+  });
+  const kinds = r.publicados.map((e) => e.kind);
+  ['tap', 'verify', 'stop'].forEach((kind) => {
+    assert.equal(kinds.indexOf(kind) !== -1, true, `falta la transicion ${kind}`);
+  });
+  // §R: la burbuja enseña la automatizacion detectada o pulsada, similarity,
+  // taps, misses y el motivo de stop. Todo eso tiene que venir en el estado.
+  const parada = r.publicados.filter((e) => e.kind === 'stop')[0];
+  assert.equal(parada.id, 'bolsa');
+  assert.equal(parada.name, 'Bolsa de loot');
+  assert.equal(parada.mode, 'act');
+  assert.equal(parada.reason, 'maxTaps');
+  assert.equal(parada.taps, 1);
+  assert.equal(parada.phase, 'DONE');
+  assert.deepEqual(parada.stop, { reason: 'maxTaps' });
+  const verify = r.publicados.filter((e) => e.kind === 'verify')[0];
+  assert.deepEqual(verify.verify, { ok: true, reason: 'gone' });
+});
+
+test('C9 regla 9: un cambio de MODO publica aunque no pase nada mas', () => {
+  const a = automatizacion('a', { mode: 'detect' });
+  let vueltas = 0;
+  const r = arrancar({
+    automations: [a],
+    machine: maquinaFalsa({ guiones: { a: [MISS(), MISS()] } }),
+    guion: [{ match: null }, { match: null }],
+    settings: { statusRefreshMs: 600000 },
+    isCancelled: function () {
+      vueltas += 1;
+      if (vueltas === 2) a.cfg.mode = 'act';
+      return vueltas > 2;
+    },
+  });
+  // Con `statusRefreshMs` enorme, lo unico que puede publicar es una
+  // transicion: aqui, que el owner ha armado la accion desde el panel.
+  assert.deepEqual(r.publicados.map((e) => e.kind), ['phase']);
+  assert.equal(r.publicados[0].mode, 'act');
+});
+
+test('C9: el log del watcher solo usa los kinds que `formatear()` sabe despachar', () => {
+  // Contrato fijado en la nota 5 de `close-loot-bag.plan.md`: inventar una
+  // entrada nueva deja el log del Job 7 —con el que el owner calibra— cayendo
+  // al `JSON.stringify` del default de `main.js:32-52`.
+  const CONOCIDOS = ['match', 'tap', 'verify', 'stop', 'heartbeat'];
+  let vueltas = 0;
+  const r = arrancar({
+    automations: [automatizacion('a'), automatizacion('b', { mode: 'detect' })],
+    machine: maquinaFalsa({
+      guiones: {
+        a: [TAP(700, 800), VERIFY({ ok: false, reason: 'visible' }), PARAR('maxTaps')],
+        b: [MISS(), TAP(1, 2), MISS()],
+      },
+    }),
+    guion: [{ match: HIT }, { match: HIT }, { match: HIT }],
+    settings: { dryRun: false, logEveryFrames: 2 },
+    isCancelled: function () { vueltas += 1; return vueltas > 3; },
+  });
+  assert.ok(r.logs.length > 0);
+  r.logs.forEach((entrada) => {
+    assert.equal(CONOCIDOS.indexOf(entrada.kind) !== -1, true, 'kind inventado: ' + entrada.kind);
+  });
+  assert.equal(r.logs.filter((e) => e.kind === 'heartbeat').length > 0, true, 'el latido tambien sale');
+  // Y toda entrada de automatizacion lleva su id: con N a la vez, un log sin id
+  // no dice de quien habla.
+  r.logs.filter((e) => e.kind !== 'heartbeat' && e.reason === undefined).forEach((entrada) => {
+    assert.equal(typeof entrada.id, 'string', JSON.stringify(entrada));
+  });
+});
