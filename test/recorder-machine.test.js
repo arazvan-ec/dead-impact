@@ -426,3 +426,137 @@ test('regla 5: tras un NAME_REJECTED el siguiente NAME construye la entrada igua
   assert.equal(r.state.phase, 'SAVING');
   assert.deepEqual(r.state.entry, entradaGrabada());
 });
+
+// --- B5: regla 6, la puerta del self-test, y pureza ------------------------
+
+// Reproduce un guion entero desde `init` congelando el state y el evento en
+// CADA paso: si `step` mutara su entrada, aqui lanzaria. Devuelve el state
+// final y TODOS los efectos del guion, en orden.
+function reproducir(eventos, over) {
+  let s = congelarProfundo(machine.init(settingsFalsos(over)));
+  const efectos = [];
+  eventos.forEach((evento, i) => {
+    const antes = JSON.stringify(s);
+    const r = machine.step(s, congelarProfundo(evento));
+    assert.equal(JSON.stringify(s), antes, `evento ${i} (${evento.type}): el state de entrada queda intacto`);
+    r.effects.forEach((efecto) => efectos.push(efecto));
+    s = congelarProfundo(r.state);
+  });
+  return { state: s, effects: efectos };
+}
+
+// El guion completo hasta el veredicto del self-test, que se pasa como ultimo
+// evento. Los numeros son los del fixture `entradaGrabada`.
+function guion(selftest) {
+  return [
+    START,
+    { type: 'DOWN', x: 672, y: 1344 },
+    { type: 'MOVE', x: 900, y: 1600 },
+    { type: 'UP', x: 1056, y: 1776 },
+    { type: 'CAPTURED', frame: FRAME },
+    { type: 'ACTION', point: null },
+    { type: 'VERIFY', gone: true },
+    NAME,
+    selftest,
+  ];
+}
+
+test('regla 6: SELFTEST en verde emite SAVE con la entrada y el rectangulo, y cierra en DONE', () => {
+  const r = reproducir(guion({ type: 'SELFTEST', ok: true, similarity: 0.97 }));
+  assert.equal(r.state.phase, 'DONE');
+  const guardados = r.effects.filter((e) => e.type === 'SAVE');
+  assert.equal(guardados.length, 1, 'exactamente un SAVE en todo el guion');
+  assert.deepEqual(guardados[0], { type: 'SAVE', entry: entradaGrabada(), rect: RECT });
+});
+
+test('B5: el guion feliz emite los efectos del contrato, en orden', () => {
+  const r = reproducir(guion({ type: 'SELFTEST', ok: true, similarity: 0.97 }));
+  assert.deepEqual(r.effects.map((e) => e.type), [
+    'HIDE_OVERLAY', 'CAPTURE', 'SHOW_OVERLAY', 'ASK_VERIFY', 'ASK_NAME', 'SELFTEST', 'SAVE',
+  ]);
+  // Cada HIDE_OVERLAY tiene su SHOW_OVERLAY, y el HIDE va primero.
+  assert.ok(
+    r.effects.map((e) => e.type).indexOf('HIDE_OVERLAY') < r.effects.map((e) => e.type).indexOf('CAPTURE'),
+    'se oculta la burbuja ANTES de capturar'
+  );
+});
+
+test('regla 6: SELFTEST en rojo vuelve a PICK_TRIGGER con TOAST y CERO SAVE en todo el guion', () => {
+  const r = reproducir(guion({ type: 'SELFTEST', ok: false, similarity: 0.42 }));
+  assert.equal(r.state.phase, 'PICK_TRIGGER');
+  assert.deepEqual(
+    r.effects.filter((e) => e.type === 'SAVE'),
+    [],
+    'el intento rechazado no deja NINGUN efecto de guardado'
+  );
+  assert.deepEqual(r.effects[r.effects.length - 1].type, 'TOAST');
+});
+
+test('regla 6: el intento rechazado no conserva nada — el reintento empieza limpio', () => {
+  const r = reproducir(guion({ type: 'SELFTEST', ok: false, similarity: 0.42 }));
+  assert.deepEqual(r.state, Object.assign(machine.init(settingsFalsos()), { phase: 'PICK_TRIGGER' }));
+});
+
+test('regla 6: el aviso del self-test fallido reporta la similarity medida', () => {
+  const uno = reproducir(guion({ type: 'SELFTEST', ok: false, similarity: 0.42 }));
+  const dos = reproducir(guion({ type: 'SELFTEST', ok: false, similarity: 0.71 }));
+  const textoUno = uno.effects[uno.effects.length - 1].text;
+  const textoDos = dos.effects[dos.effects.length - 1].text;
+  assert.ok(textoUno.length > 0 && textoDos.length > 0);
+  assert.notEqual(textoUno, textoDos, 'sin la medida el usuario no sabe cuanto le falta');
+});
+
+test('regla 6: tras un self-test fallido se puede regrabar entero y guardar', () => {
+  // El reintento es un guion completo mas, y esta vez si escribe.
+  const eventos = guion({ type: 'SELFTEST', ok: false, similarity: 0.42 })
+    .concat(guion({ type: 'SELFTEST', ok: true, similarity: 0.98 }).slice(1));
+  const r = reproducir(eventos);
+  assert.equal(r.state.phase, 'DONE');
+  assert.equal(r.effects.filter((e) => e.type === 'SAVE').length, 1);
+});
+
+test('regla 6: SELFTEST solo aplica en SAVING', () => {
+  FASES.filter((fase) => fase !== 'SAVING').forEach((fase) => {
+    const s = state({ phase: fase });
+    const r = machine.step(s, { type: 'SELFTEST', ok: true, similarity: 0.99 });
+    assert.equal(r.state, s, `SELFTEST en ${fase}`);
+    assert.deepEqual(r.effects, [], `SELFTEST en ${fase}`);
+  });
+});
+
+test('B5: cancelar en CUALQUIER punto del guion no deja ningun SAVE', () => {
+  const feliz = guion({ type: 'SELFTEST', ok: true, similarity: 0.97 });
+  feliz.forEach((_, corte) => {
+    const r = reproducir(feliz.slice(0, corte).concat([CANCEL]).concat(feliz.slice(corte)));
+    assert.equal(r.state.phase, 'CANCELLED', `cancelando antes del evento ${corte}`);
+    assert.deepEqual(
+      r.effects.filter((e) => e.type === 'SAVE'),
+      [],
+      `cancelando antes del evento ${corte}: sin guardado`
+    );
+  });
+});
+
+test('B5: step no muta el state ni con el state congelado recursivamente', () => {
+  // `reproducir` ya congela cada paso; aqui se barre cada evento contra cada
+  // fase, incluidas las combinaciones que no aplican.
+  const eventos = guion({ type: 'SELFTEST', ok: true, similarity: 0.9 }).concat([
+    { type: 'NAME_REJECTED', reason: 'repo' },
+    { type: 'SELFTEST', ok: false, similarity: 0.1 },
+    CANCEL,
+    { type: 'DESCONOCIDO' },
+  ]);
+  FASES.concat(['DONE', 'CANCELLED']).forEach((fase) => {
+    eventos.forEach((evento) => {
+      const s = congelarProfundo(state({
+        phase: fase, rect: RECT, frame: FRAME, origin: { x: 672, y: 1344 },
+        actionPoint: null, verify: 'target-gone', entry: entradaGrabada(),
+      }));
+      const antes = JSON.stringify(s);
+      const r = machine.step(s, congelarProfundo(evento));
+      assert.equal(JSON.stringify(s), antes, `${fase} / ${evento.type}: state intacto`);
+      assert.ok(typeof r.state.phase === 'string', `${fase} / ${evento.type}: devuelve un state usable`);
+      assert.ok(Array.isArray(r.effects), `${fase} / ${evento.type}: devuelve efectos`);
+    });
+  });
+});

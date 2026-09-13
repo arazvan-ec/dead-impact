@@ -89,6 +89,13 @@ function avisoDeRechazo(reason) {
   return 'Ese nombre no se puede usar: elige otro';
 }
 
+// Regla 6: el intento rechazado no conserva NADA. Como no se ha escrito nada
+// todavia, la frase es literal: se vuelve a `PICK_TRIGGER` con el state limpio
+// y el reintento con el mismo nombre no choca consigo mismo.
+function reintento(state) {
+  return conCambios(init(state.settings), { phase: 'PICK_TRIGGER' });
+}
+
 // Fases terminales: absorben todo evento sin efectos, CANCEL incluido. Se
 // comprueba ANTES que la regla 1, o un CANCEL sobre una grabacion ya cerrada
 // volveria a pedir SHOW_OVERLAY.
@@ -235,6 +242,27 @@ function step(state, event) {
         effects: [{ type: 'TOAST', text: avisoDeRechazo(event.reason) }, { type: 'ASK_NAME' }],
       };
     }
+  }
+
+  // Regla 6: la puerta que decide si la grabacion vale. Solo tras un self-test
+  // en VERDE se emite `SAVE`, con la entrada y el rectangulo exacto (el
+  // adaptador necesita los dos: la entry para el JSON, el rect para el PNG).
+  if (event.type === 'SELFTEST' && state.phase === 'SAVING') {
+    if (event.ok) {
+      return {
+        state: conCambios(state, { phase: 'DONE' }),
+        effects: [{ type: 'SAVE', entry: state.entry, rect: state.rect }],
+      };
+    }
+    return {
+      state: reintento(state),
+      effects: [{
+        type: 'TOAST',
+        // La medida va en el aviso: sin ella el usuario no sabe si le falta un
+        // pelo o si ha recuadrado otra cosa.
+        text: 'La plantilla no se reconoce a si misma (' + event.similarity + '): vuelve a recuadrar el disparador',
+      }],
+    };
   }
 
   // Evento que no aplica en esta fase (o desconocido): se ignora.
