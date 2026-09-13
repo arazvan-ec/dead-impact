@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# flywheel — PostToolUse: anota el hijo que SÍ se creó.
+# flywheel — PostToolUse hook: record the child that WAS created.
 #
-# La mitad escritora de `delegation-guard.sh`. Va en PostToolUse y no en
-# PreToolUse a propósito: en Pre el hijo todavía puede no crearse —el usuario
-# deniega, la llamada falla— y un contador que cuenta intenciones acusaría de
-# duplicado a un trabajo que nunca existió.
+# The writing half of `delegation-guard.sh`. It sits on PostToolUse and not on
+# PreToolUse deliberately: in Pre the child may still never exist — the user
+# denies, the call fails — and a counter of intentions would accuse a child that
+# never happened of being a duplicate. The counter has to count facts.
 #
-# El estado vive en el directorio temporal, por sesión padre. NO dentro de
-# `.claude/`: un contador ahí ensuciaría `git status` y acabaría commiteado.
-# Es efímero por diseño — se pierde al reiniciar, y perderlo solo significa
-# que el guardián deja de avisar, nunca que bloquee de más.
+# State lives in the system temp dir, keyed by parent session. NOT under the
+# project: a counter there would dirty `git status` and end up committed. It is
+# ephemeral by design — losing it only means the guard stops warning, never that
+# it blocks.
 
 INPUT="$(cat 2>/dev/null)"
 
@@ -21,40 +21,40 @@ esac
 command -v python3 >/dev/null 2>&1 || exit 0
 
 FW_HOOK_INPUT="${INPUT}" python3 - <<'PY' 2>/dev/null
-import json, os, re, sys, time, tempfile, hashlib
+import hashlib, json, os, re, sys, tempfile, time
 
 try:
     payload = json.loads(os.environ.get("FW_HOOK_INPUT", "") or "{}")
 except Exception:
     sys.exit(0)
 
-herramienta = payload.get("tool_name") or ""
-if not (herramienta.endswith("create_session") or herramienta in ("Agent", "Task")):
+tool = payload.get("tool_name") or ""
+if not (tool.endswith("create_session") or tool in ("Agent", "Task")):
     sys.exit(0)
 
-entrada = payload.get("tool_input") or {}
-if not isinstance(entrada, dict):
+tool_input = payload.get("tool_input") or {}
+if not isinstance(tool_input, dict):
     sys.exit(0)
 
-# Misma derivación que `delegation-guard.sh`.
-sesion = str(payload.get("session_id") or "sin-sesion")
-ruta = os.path.join(
+# Same derivation as `delegation-guard.sh`.
+parent = str(payload.get("session_id") or "no-session")
+path = os.path.join(
     tempfile.gettempdir(),
-    "flywheel-delegacion-" + hashlib.sha256(sesion.encode("utf-8")).hexdigest()[:16] + ".jsonl",
+    "flywheel-delegation-" + hashlib.sha256(parent.encode("utf-8")).hexdigest()[:16] + ".jsonl",
 )
 
-prompt = str(entrada.get("prompt") or "")
-fila = {
+prompt = str(tool_input.get("prompt") or "")
+row = {
     "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-    "tool": herramienta,
-    "modelo": (entrada.get("model") or "") or None,
-    "anclas": sorted(set(re.findall(r"#(\d+)", prompt)), key=int),
-    "titulo": str(entrada.get("title") or entrada.get("description") or "")[:120],
+    "tool": tool,
+    "model": (tool_input.get("model") or "") or None,
+    "anchors": sorted(set(re.findall(r"#(\d+)", prompt)), key=int),
+    "title": str(tool_input.get("title") or tool_input.get("description") or "")[:120],
 }
 
 try:
-    with open(ruta, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(fila, ensure_ascii=False) + "\n")
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 except Exception:
     pass
 PY
