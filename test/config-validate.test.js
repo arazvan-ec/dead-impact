@@ -336,3 +336,252 @@ test('effective: fallback.enabled solo puede venir del target, y declararlo fuer
   objetivo.fallback.enabled = true;
   assert.equal(effective(settingsValidos(), objetivo, taskValida()).fallback.enabled, true);
 });
+
+// --- A4: validate por capas (overlay-config-mode) --------------------------
+//
+// `validate` gana un tercer argumento, el registro de la capa REPO, y con él
+// deja de tratar todos los targets igual: los campos que solo puede declarar
+// el repo se exigen allí y se prohíben en la capa device. `repoTargets`
+// ausente ⇒ todo es repo, que es el comportamiento de antes de este spec.
+
+// Una entrada de la capa device: la que graba el móvil. No lleva `fallback`
+// —prohibido en esa capa— y trae los campos que añade este spec.
+function deviceValido() {
+  return {
+    template: 'assets/templates/d@1080x2400.png',
+    region: [648, 1320, 432, 480],
+    threshold: 0.85,
+    mode: 'detect',
+    name: 'Bolsa de loot',
+    tapAt: null,
+    baseResolution: { width: 1080, height: 2400 },
+    task: { targetId: 'd', verify: 'target-gone' },
+  };
+}
+
+// Como `validarCon`, pero con las dos capas: `t` (repo) y `d` (device).
+function validarPorCapas(mutar) {
+  const settings = settingsValidos();
+  const repo = targetsValidos();
+  const targets = { t: repo.t, d: deviceValido() };
+  if (mutar) mutar(settings, targets, repo);
+  return validate(settings, targets, repo);
+}
+
+test('validate: las dos capas juntas, cada una con sus campos → {ok: true}', () => {
+  assert.deepEqual(validarPorCapas(null), { ok: true });
+});
+
+// mode -------------------------------------------------------------------
+
+['off', 'detect', 'act'].forEach((modo) => {
+  test(`validate: mode '${modo}' es válido`, () => {
+    assert.deepEqual(validarPorCapas((s, t) => { t.d.mode = modo; }), { ok: true });
+  });
+});
+
+test('validate: mode ausente es válido (effective lo resuelve a act)', () => {
+  assert.deepEqual(validarPorCapas((s, t) => { delete t.d.mode; }), { ok: true });
+});
+
+test('validate: mode desconocido → error', () => {
+  assertError(validarPorCapas((s, t) => { t.d.mode = 'encendido'; }), 'mode');
+});
+
+test('validate: mode con un booleano → error (no es un modo, es otro tipo)', () => {
+  assertError(validarPorCapas((s, t) => { t.d.mode = true; }), 'mode');
+});
+
+// tapAt ------------------------------------------------------------------
+
+test('validate: tapAt null es válido (pulsar el punto del match)', () => {
+  assert.deepEqual(validarPorCapas((s, t) => { t.d.tapAt = null; }), { ok: true });
+});
+
+test('validate: tapAt ausente es válido', () => {
+  assert.deepEqual(validarPorCapas((s, t) => { delete t.d.tapAt; }), { ok: true });
+});
+
+test('validate: tapAt {x, y} dentro de la baseResolution es válido', () => {
+  assert.deepEqual(validarPorCapas((s, t) => { t.d.tapAt = { x: 864, y: 1560 }; }), { ok: true });
+});
+
+test('validate: tapAt fuera de la baseResolution del target → error', () => {
+  assertError(validarPorCapas((s, t) => { t.d.tapAt = { x: 864, y: 4000 }; }), 'tapAt');
+});
+
+test('validate: tapAt con una coordenada negativa → error', () => {
+  assertError(validarPorCapas((s, t) => { t.d.tapAt = { x: -1, y: 10 }; }), 'tapAt');
+});
+
+test('validate: tapAt no numérico → error', () => {
+  assertError(validarPorCapas((s, t) => { t.d.tapAt = { x: '864', y: 1560 }; }), 'tapAt');
+});
+
+test('validate: tapAt en el borde de la baseResolution es válido', () => {
+  assertError(validarPorCapas((s, t) => { t.d.tapAt = { x: 1081, y: 0 }; }), 'tapAt');
+  assert.deepEqual(validarPorCapas((s, t) => { t.d.tapAt = { x: 1080, y: 2400 }; }), { ok: true });
+});
+
+// baseResolution del target ----------------------------------------------
+
+test('validate: baseResolution del target ausente es válida (hereda la de settings)', () => {
+  assert.deepEqual(validarPorCapas((s, t) => { delete t.d.baseResolution; }), { ok: true });
+});
+
+['width', 'height'].forEach((dimension) => {
+  test(`validate: baseResolution.${dimension} del target ≤ 0 → error`, () => {
+    assertError(
+      validarPorCapas((s, t) => { t.d.baseResolution[dimension] = 0; }),
+      `baseResolution.${dimension}`
+    );
+  });
+});
+
+test('validate: el error de baseResolution del target lo identifica por su id', () => {
+  assertError(validarPorCapas((s, t) => { t.d.baseResolution.width = -1; }), "'d'");
+});
+
+// region contra la baseResolution EFECTIVA del target ---------------------
+
+test('validate: una grabación en un móvil más alto que el default es legítima', () => {
+  // D4: cada automatización trae su baseResolution. Validar todas contra la de
+  // settings (1080x2400) rechazaría una region perfectamente válida grabada en
+  // un móvil de otra altura — que es la única razón de `baseResolutionDe`.
+  assert.deepEqual(
+    validarPorCapas((s, t) => {
+      t.d.baseResolution = { width: 1080, height: 2412 };
+      t.d.region = [0, 2000, 1080, 412];
+    }),
+    { ok: true }
+  );
+});
+
+test('validate: una grabación en un móvil más bajo sigue siendo legítima', () => {
+  assert.deepEqual(
+    validarPorCapas((s, t) => {
+      t.d.baseResolution = { width: 1080, height: 2340 };
+      t.d.region = [0, 1900, 1080, 440];
+    }),
+    { ok: true }
+  );
+});
+
+test('validate: la region se mide contra la del target, no contra la de settings', () => {
+  // El reverso del caso anterior: un target MÁS BAJO que el default no puede
+  // colar una region que se le sale por abajo solo porque en settings cabría.
+  assertError(
+    validarPorCapas((s, t) => {
+      t.d.baseResolution = { width: 1080, height: 2340 };
+      t.d.region = [0, 2000, 1080, 380];
+    }),
+    'region'
+  );
+});
+
+test('validate: una baseResolution de target a medias → error (si está, entera)', () => {
+  // Media baseResolution es la peor de las tres opciones: el hueco lo taparía
+  // la de settings y la grabación se validaría contra una resolución que no es
+  // la del móvil en el que se hizo.
+  assertError(
+    validarPorCapas((s, t) => { t.d.baseResolution = { height: 2412 }; }),
+    'baseResolution.width'
+  );
+});
+
+// fallback: campo de la capa repo ----------------------------------------
+
+test('validate: fallback en un id que NO está en repoTargets → error', () => {
+  // Salvaguarda mayor: `merge` funde la capa device DENTRO de la capa target,
+  // así que para `effective` un registro device ya ES el target. Si la capa
+  // device pudiera declarar `fallback`, una grabación del móvil encendería el
+  // tap a ciegas por coordenadas sin tocar targets.js ni calibrar nada.
+  assertError(
+    validarPorCapas((s, t) => { t.d.fallback = { x: 10, y: 20, enabled: true }; }),
+    'fallback'
+  );
+});
+
+test('validate: el error nombra al id device que declaró el fallback', () => {
+  assertError(
+    validarPorCapas((s, t) => { t.d.fallback = { x: 10, y: 20, enabled: false }; }),
+    "'d'"
+  );
+});
+
+test('validate: fallback prohibido lo es aunque venga con enabled:false', () => {
+  // No es «solo enabled»: el campo entero es de la capa repo. Admitir el
+  // objeto con enabled:false dejaría la puerta a medio cerrar.
+  assertError(
+    validarPorCapas((s, t) => { t.d.fallback = { x: 10, y: 20, enabled: false }; }),
+    'fallback'
+  );
+});
+
+test('validate: fallback ausente en un id de repoTargets sigue siendo error', () => {
+  // La asimetría es el contrato: prohibido en device, OBLIGATORIO en repo. Un
+  // `falback:` mal escrito en targets.js no puede pasar en silencio como
+  // «deshabilitado» y dejar sin fallback a una automatización ya calibrada.
+  assertError(validarPorCapas((s, t) => { delete t.t.fallback; }), 'fallback');
+});
+
+test('validate: fallback del repo se sigue validando campo a campo', () => {
+  assertError(validarPorCapas((s, t) => { t.t.fallback.enabled = 0; }), 'fallback.enabled');
+  assertError(validarPorCapas((s, t) => { t.t.fallback.x = '10'; }), 'fallback.x');
+});
+
+test('validate: sin repoTargets todo es repo — el comportamiento de hoy', () => {
+  // Es lo que hace que `main.js` siga funcionando sin cambiar la llamada: dos
+  // argumentos ⇒ fallback obligatorio en todos, como antes de este spec.
+  const settings = settingsValidos();
+  const sinFallback = deviceValido();
+  assertError(validate(settings, { d: sinFallback }), 'fallback');
+});
+
+test('validate: con repoTargets vacío todo es device — el fallback se prohíbe', () => {
+  const settings = settingsValidos();
+  assertError(validate(settings, targetsValidos(), {}), 'fallback');
+});
+
+test('validate: una clave heredada del prototipo no convierte un id en repo', () => {
+  // `toString` existe en todo objeto por herencia, y los ids nacen de texto del
+  // usuario: leerlo como presente en la capa repo le exigiría `fallback` a una
+  // entrada device que tiene prohibido llevarlo — un id imposible de guardar.
+  const settings = settingsValidos();
+  assert.deepEqual(validate(settings, { toString: deviceValido() }, {}), { ok: true });
+  // Y como clave PROPIA sí es repo: el fallback vuelve a ser obligatorio.
+  assertError(validate(settings, { toString: deviceValido() }, { toString: {} }), 'fallback');
+});
+
+// byId --------------------------------------------------------------------
+
+test('validate: byId agrupa los errores por id y errors sigue siendo la lista plana', () => {
+  // `byId` es lo que permite poner UNA entrada en cuarentena en vez de no
+  // arrancar: sin él, la lista plana no dice a quién culpar.
+  const resultado = validarPorCapas((s, t) => {
+    t.d.mode = 'encendido';
+    t.d.threshold = 5;
+    t.t.threshold = 0;
+  });
+  assert.equal(resultado.ok, false);
+  assert.deepEqual(Object.keys(resultado.byId).sort(), ['d', 't']);
+  assert.equal(resultado.byId.d.length, 2, JSON.stringify(resultado.byId.d));
+  assert.equal(resultado.byId.t.length, 1, JSON.stringify(resultado.byId.t));
+  resultado.byId.d.concat(resultado.byId.t).forEach((error) => {
+    assert.ok(resultado.errors.indexOf(error) !== -1, `'${error}' no está en la lista plana`);
+  });
+});
+
+test('validate: byId solo lista los ids con errores, no todos los targets', () => {
+  const resultado = validarPorCapas((s, t) => { t.d.mode = 'encendido'; });
+  assert.deepEqual(Object.keys(resultado.byId), ['d']);
+});
+
+test('validate: un error de settings entra en errors y no se le cuelga a ningún id', () => {
+  // No se puede poner en cuarentena `settings`: un fallo suyo no es una entrada
+  // descartable, y colgárselo a un target culparía al inocente.
+  const resultado = validarPorCapas((s) => { s.dryRun = 'sí'; });
+  assert.equal(resultado.ok, false);
+  assert.deepEqual(resultado.byId, {});
+  assert.ok(resultado.errors.some((e) => e.indexOf('dryRun') !== -1));
+});
