@@ -1,12 +1,24 @@
 #!/usr/bin/env bash
 # flywheel — PreToolUse hook: no se abre trabajo delegado a ciegas.
 #
-# Dos familias de check, porque delegar mal cuesta de dos maneras distintas:
-# el TIER equivocado se paga en factura, y el CONTEXTO equivocado se paga en
-# que el hijo gasta su ventana averiguando lo que ya se sabía. `CLAUDE.md`
-# §Prompts de job lo dice desde el principio —«la sesión gasta su contexto
-# implementando, no averiguando cómo está el repo»— y hasta ahora no lo
-# comprobaba nada.
+# Tres familias de check, porque delegar mal cuesta de tres maneras y solo una
+# se ve:
+#   TIER     — el modelo equivocado se paga en factura (visible al mirarla).
+#   CONTEXTO — el hijo gasta su ventana averiguando lo que ya se sabía; no
+#              aparece en ninguna métrica, parece que tardó. `CLAUDE.md`
+#              §Prompts de job promete justo lo contrario desde su primera línea.
+#   ABANICO  — el hijo que no debía existir. Dos formas: el DUPLICADO (delegar
+#              otra vez algo que ya tiene hijo vivo) y el ANCHO (N sesiones
+#              consumen la misma cuota N veces más rápido).
+#
+# El duplicado no es hipotético: el 2026-09-13 esta sesión estuvo a punto de
+# relanzar el Job 2 cuando ese job ya había terminado y abierto su PR. Se evitó
+# por comprobarlo a mano, que es justo lo que un guardián no debe dejar al azar.
+#
+# El estado vive FUERA del repo (directorio temporal, por sesión padre): un
+# contador dentro de `.claude/` ensuciaría `git status` y acabaría commiteado.
+# Lo escribe `delegation-record.sh` en PostToolUse — solo cuenta lo que de
+# verdad se creó, no lo que se propuso y se denegó.
 #
 # El plan de un reparto trae una columna `Route` (<modelo>/<esfuerzo>) por
 # tarea, y `route-tiers.txt` es su autoridad. Pero crear una sesión hija o un
@@ -101,6 +113,56 @@ if prompt.strip():
             "puntero a él — y una copia diverge en cuanto se edite la fuente"
         )
 
+# --- abanico: ¿este hijo debía existir? -------------------------------
+# El registro lo escribe el hook PostToolUse, así que aquí solo se lee.
+import re as _re
+
+UMBRAL_ANCHO = 4   # se pregunta desde el cuarto hijo de esta sesión
+
+# Misma derivación que `delegation-record.sh`: si las dos discreparan, el
+# guardián leería un fichero que nadie escribe y no avisaría nunca.
+import tempfile, hashlib
+sesion = str(payload.get("session_id") or "sin-sesion")
+ruta_estado = os.path.join(
+    tempfile.gettempdir(),
+    "flywheel-delegacion-" + hashlib.sha256(sesion.encode("utf-8")).hexdigest()[:16] + ".jsonl",
+)
+
+registro = []
+if os.path.exists(ruta_estado):
+    try:
+        with open(ruta_estado, encoding="utf-8") as fh:
+            for linea in fh:
+                linea = linea.strip()
+                if linea:
+                    registro.append(json.loads(linea))
+    except Exception:
+        registro = []
+
+anclas_ahora = set(_re.findall(r"#(\d+)", prompt))
+anclas_previas = set()
+for fila in registro:
+    for a in (fila.get("anclas") or []):
+        anclas_previas.add(str(a))
+
+repetidas = sorted(anclas_ahora & anclas_previas, key=int)
+if repetidas:
+    lista = ", ".join("#" + a for a in repetidas)
+    avisos.append(
+        f"ya abriste un hijo en esta sesión para {lista}. Si es un "
+        "RELANZAMIENTO deliberado, antes comprueba qué dejó el anterior "
+        "(rama, PR, comentarios): el 2026-09-13 un relanzamiento así habría "
+        "tirado un PR ya terminado. Si no lo es, es trabajo duplicado"
+    )
+
+if len(registro) + 1 >= UMBRAL_ANCHO:
+    avisos.append(
+        f"con este van {len(registro) + 1} hijos abiertos desde esta sesión. "
+        "N sesiones en paralelo consumen la MISMA cuota N veces más rápido, y "
+        "eso no se ve hasta que el límite corta. Si el reparto del plan los "
+        "pide, adelante; si es un abanico que ha ido creciendo, para"
+    )
+
 if not faltan and not avisos:
     sys.exit(0)
 
@@ -122,7 +184,10 @@ if faltan:
     )
 
 for aviso in avisos:
-    partes.append(f"CONTEXTO — el prompt {aviso}.")
+    # Los de contexto hablan del prompt; los de abanico, de la sesión.
+    etiqueta = "ABANICO" if aviso.startswith(("ya abriste", "con este van")) else "CONTEXTO"
+    sujeto = "" if etiqueta == "ABANICO" else "el prompt "
+    partes.append(f"{etiqueta} — {sujeto}{aviso}.")
 
 partes.append(
     "Lo que hace que un contexto sea el justo, en este orden: (1) ANCLA, el "
