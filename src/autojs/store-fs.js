@@ -15,7 +15,7 @@
 // campos ni resuelve modos. Validar es de `config-validate`, y fundir capas de
 // `target-store`.
 
-// createStoreFs({log}) -> {loadDevice, saveDevice}
+// createStoreFs({log}) -> {loadDevice, saveDevice, saveTemplate}
 function createStoreFs(deps) {
   const registrar = deps.log;
 
@@ -84,9 +84,36 @@ function createStoreFs(deps) {
     return true;
   }
 
+  // saveTemplate(frame, rect, ruta)
+  //
+  // `rect` es el rectángulo EXACTO del arrastre, `[x, y, w, h]` en píxeles
+  // nativos —la misma forma que `region` en `targets.js`—, y se guarda tal
+  // cual: la plantilla es el recorte exacto, el margen es cosa de `region`.
+  function saveTemplate(frame, rect, ruta) {
+    const x = Math.round(rect[0]);
+    const y = Math.round(rect[1]);
+    const ancho = Math.round(rect[2]);
+    const alto = Math.round(rect[3]);
+
+    const recorte = images.clip(frame, x, y, ancho, alto);
+    try {
+      images.save(recorte, ruta, 'png', 100);
+    } finally {
+      // El recorte es una imagen NUEVA y se recicla aquí, pase lo que pase con
+      // el guardado. El frame de `captureScreen()` no se recicla JAMÁS (lo dice
+      // la doc de AutoJS6, y es la fuga que close-loot-bag dejó documentada):
+      // comparar identidades es la red que impide llevárselo por delante si
+      // `clip` llegara a devolver la misma imagen.
+      if (recorte && recorte !== frame) recorte.recycle();
+    }
+
+    registrar(`store-fs: plantilla guardada ${ruta} (${ancho}x${alto})`);
+  }
+
   return {
     loadDevice: loadDevice,
     saveDevice: saveDevice,
+    saveTemplate: saveTemplate,
   };
 }
 

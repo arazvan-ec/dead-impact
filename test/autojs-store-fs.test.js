@@ -262,3 +262,118 @@ test('saveDevice: si el movimiento falla, el destino NO se toca y queda registra
     assert.equal(spies.files.removes.length, 1, 'el temporal no se queda por ahí');
   });
 });
+
+// --- saveTemplate: el recorte se recicla; el frame, JAMÁS -------------------
+
+// `images.clip` crea una imagen NUEVA. El doble, sin override, devuelve el
+// mismo objeto que se le pasa, así que un recorte de verdad hay que pedirlo:
+// con el default, «reciclar el recorte» y «reciclar el frame» serían la misma
+// llamada y el test no distinguiría el acierto del error que busca.
+function conRecorte(frame, recorte, cuerpo) {
+  conMocks({
+    captureScreen: () => frame,
+    clip: () => recorte,
+  }, cuerpo);
+}
+
+const RECT = [672, 1344, 384, 432];
+const RUTA_PNG = 'assets/templates/bolsa-de-loot@1080x2400.png';
+
+test('saveTemplate: recorta el rectángulo EXACTO y lo guarda como png de calidad 100', () => {
+  const frame = mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+  const recorte = mocks.crearImagen({ width: 384, height: 432, nombre: 'recorte' });
+
+  conRecorte(frame, recorte, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    store.saveTemplate(frame, RECT, RUTA_PNG);
+
+    assert.equal(spies.images.clip.length, 1);
+    assert.deepEqual(spies.images.clip[0], { img: frame, x: 672, y: 1344, w: 384, h: 432 });
+    assert.equal(spies.images.save.length, 1);
+    assert.deepEqual(spies.images.save[0], {
+      img: recorte, ruta: RUTA_PNG, formato: 'png', calidad: 100,
+    });
+  });
+});
+
+test('saveTemplate: recicla el recorte UNA vez y no toca el frame', () => {
+  // La fuga que close-loot-bag dejó documentada: el Image de `captureScreen()`
+  // no se recicla nunca, y en Node no se nota porque nada se queda sin memoria.
+  const frame = mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+  const recorte = mocks.crearImagen({ width: 384, height: 432, nombre: 'recorte' });
+
+  conRecorte(frame, recorte, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    store.saveTemplate(frame, RECT, RUTA_PNG);
+
+    assert.equal(recorte.recycleCount, 1, 'el recorte se recicla exactamente una vez');
+    assert.equal(frame.recycled, false, 'el frame de captureScreen NO se recicla jamás');
+    assert.equal(frame.recycleCount, 0);
+  });
+});
+
+test('saveTemplate: si `clip` devolviera el propio frame, no se recicla nada', () => {
+  // Red de seguridad de la regla anterior: reciclar «el recorte» solo es seguro
+  // mientras el recorte sea otra imagen. Es justo lo que hace el doble por
+  // defecto, y lo que dejaría el frame reciclado a mitad de grabación.
+  const frame = mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+
+  conMocks({ clip: (img) => img }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    store.saveTemplate(frame, RECT, RUTA_PNG);
+
+    assert.equal(frame.recycled, false);
+    assert.equal(frame.recycleCount, 0);
+  });
+});
+
+test('saveTemplate: el recorte se recicla aunque `images.save` lance', () => {
+  const frame = mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+  const recorte = mocks.crearImagen({ width: 384, height: 432, nombre: 'recorte' });
+
+  conMocks({
+    clip: () => recorte,
+    save: () => { throw new Error('sin espacio en disco'); },
+  }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    assert.throws(() => store.saveTemplate(frame, RECT, RUTA_PNG), /sin espacio/);
+    assert.equal(recorte.recycleCount, 1, 'el recorte no se queda colgado');
+    assert.equal(frame.recycled, false);
+  });
+});
+
+test('saveTemplate: tras guardar, el fichero EXISTE para el resto del sistema', () => {
+  // `images.save` alimenta el mismo FS en memoria que `files`: es lo que hace
+  // afirmable que el self-test posterior tiene una plantilla que leer.
+  const frame = mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+  const recorte = mocks.crearImagen({ width: 384, height: 432, nombre: 'recorte' });
+
+  conRecorte(frame, recorte, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    assert.equal(files.exists(RUTA_PNG), false);
+    store.saveTemplate(frame, RECT, RUTA_PNG);
+
+    assert.equal(files.exists(RUTA_PNG), true);
+    assert.equal(spies.logs.length, 1, 'guardar una plantilla deja rastro');
+  });
+});
+
+test('saveTemplate: un rectángulo con decimales se redondea a píxeles enteros', () => {
+  // El rectángulo llega de un arrastre sobre el picker; `images.clip` trabaja
+  // en píxeles y un decimal se traduciría en un recorte desplazado.
+  const frame = mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+  const recorte = mocks.crearImagen({ width: 384, height: 432, nombre: 'recorte' });
+
+  conRecorte(frame, recorte, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    store.saveTemplate(frame, [671.6, 1343.4, 384.2, 431.5], RUTA_PNG);
+
+    assert.deepEqual(spies.images.clip[0], { img: frame, x: 672, y: 1343, w: 384, h: 432 });
+  });
+});
