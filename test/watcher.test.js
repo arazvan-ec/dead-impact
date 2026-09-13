@@ -634,3 +634,155 @@ test('C5: una que acaba de pararse deja de contar para las vueltas en vacio', ()
   assert.equal(r.llamadas.capture, 1);
   assert.deepEqual(r.sleeps, [], 'no duerme esperando a una maquina que ya esta DONE');
 });
+
+// --- C6: un TAP por frame, y quién consume el slot -------------------------
+//
+// El slot existe para que no colisionen dos gestos reales. Lo consumen SOLO las
+// de `act` —lo gaste o no el `dryRun` global, para que `dryRun` siga siendo una
+// simulación fiel—, y una en `detect` nunca lo consume (A2-D2): observar no
+// puede dejar sin pulsar a otra que sí está trabajando.
+//
+// `isCancelled` corta tras la primera vuelta en estos casos: lo que se observa
+// es el arbitraje DENTRO de un frame, y una segunda vuelta lo enturbiaría.
+
+function unaVuelta() {
+  let vueltas = 0;
+  return function () {
+    vueltas += 1;
+    return vueltas > 1;
+  };
+}
+
+test('C6: dos en act que emiten TAP el mismo frame → un solo tapper.tap', () => {
+  const r = arrancar({
+    automations: [automatizacion('primera'), automatizacion('segunda')],
+    machine: maquinaFalsa({ guiones: { primera: [TAP(700, 800)], segunda: [TAP(900, 1000)] } }),
+    guion: [{ match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: unaVuelta(),
+  });
+  assert.deepEqual(r.taps, [{ point: { x: 701, y: 802 }, durationMs: 99 }], 'gana la primera del array');
+  assert.equal(r.logs.filter((e) => e.kind === 'tap').length, 1, 'y solo se registra ese');
+});
+
+test('C6: a la segunda de act se le DESCARTA la salida entera, no «el state menos el tap»', () => {
+  // `step` es puro, asi que descartar es exacto. Aplicar la mitad —el state si,
+  // el gesto no— dejaria `taps` subiendo sin que nadie pulse y los contadores
+  // derivando sin que nada falle.
+  const r = arrancar({
+    automations: [automatizacion('primera'), automatizacion('segunda')],
+    machine: maquinaFalsa({
+      guiones: { primera: [TAP(700, 800)], segunda: [TAP(900, 1000, { misses: 7 })] },
+    }),
+    guion: [{ match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: unaVuelta(),
+  });
+  assert.equal(r.pasos.filter((p) => p.id === 'segunda').length, 1, 'su step SI se llamo');
+  assert.deepEqual(r.resultado.byId.segunda, { taps: 0, misses: 0, detections: 1, stop: null },
+    'pero de su salida no se aplico nada: ni el tap ni el resto del state');
+});
+
+test('C6: la que perdio el slot sigue vencida y lo intenta en la vuelta siguiente', () => {
+  let vueltas = 0;
+  const r = arrancar({
+    automations: [automatizacion('primera'), automatizacion('segunda')],
+    machine: maquinaFalsa({
+      guiones: { primera: [TAP(700, 800)], segunda: [TAP(900, 1000), TAP(900, 1000)] },
+    }),
+    guion: [{ match: HIT }, { match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: function () { vueltas += 1; return vueltas > 2; },
+  });
+  // La primera se fue a su `cooldownMs`; la segunda nunca aplico su SLEEP, asi
+  // que sigue vencida y el frame siguiente es suyo.
+  assert.deepEqual(r.taps, [
+    { point: { x: 701, y: 802 }, durationMs: 99 },
+    { point: { x: 901, y: 1002 }, durationMs: 99 },
+  ]);
+  assert.equal(r.resultado.byId.segunda.taps, 1, 'no se pierde el tap: se pospone un frame');
+});
+
+test('C6 (A2-D2): una en detect NO consume el slot — la de act pulsa igual', () => {
+  // El orden es deliberado: la de `detect` va PRIMERA. Si consumiese el slot,
+  // la de `act` —la que de verdad esta trabajando— se quedaria sin pulsar solo
+  // porque alguien estaba mirando.
+  const r = arrancar({
+    automations: [
+      automatizacion('observadora', { mode: 'detect' }),
+      automatizacion('trabajadora', { mode: 'act' }),
+    ],
+    machine: maquinaFalsa({ guiones: { observadora: [TAP(300, 400)], trabajadora: [TAP(700, 800)] } }),
+    guion: [{ match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: unaVuelta(),
+  });
+  assert.deepEqual(r.taps, [{ point: { x: 701, y: 802 }, durationMs: 99 }], 'la de act pulsa');
+  // Y la de `detect` SI avanza su state: corre la maquina completa (A2-D1).
+  assert.equal(r.resultado.byId.observadora.taps, 1, 'la observadora avanza su state');
+  const entradas = r.logs.filter((e) => e.kind === 'tap');
+  assert.deepEqual(entradas.map((e) => e.id), ['observadora', 'trabajadora']);
+  assert.deepEqual(entradas.map((e) => e.dryRun), [true, false]);
+});
+
+test('C6 (A2-D2): dos en detect y una en act — ninguna observadora toca el slot', () => {
+  const r = arrancar({
+    automations: [
+      automatizacion('mira1', { mode: 'detect' }),
+      automatizacion('mira2', { mode: 'detect' }),
+      automatizacion('trabaja', { mode: 'act' }),
+    ],
+    machine: maquinaFalsa({
+      guiones: { mira1: [TAP(100, 100)], mira2: [TAP(200, 200)], trabaja: [TAP(700, 800)] },
+    }),
+    guion: [{ match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: unaVuelta(),
+  });
+  assert.deepEqual(r.taps, [{ point: { x: 701, y: 802 }, durationMs: 99 }]);
+  assert.equal(r.resultado.byId.mira1.taps, 1);
+  assert.equal(r.resultado.byId.mira2.taps, 1);
+  assert.equal(r.logs.filter((e) => e.kind === 'tap').length, 3, 'las tres resuelven y registran su tap');
+});
+
+test('C6: con el dryRun GLOBAL puesto, dos en act siguen dando UN solo tap resuelto', () => {
+  // El slot lo consume la primera lo ejecute o no el `dryRun`: si no, el log de
+  // una pasada en dryRun enseñaria dos taps donde en real solo habria uno, y
+  // `dryRun` dejaria de ser una simulacion fiel de lo que pasaria sin el.
+  const r = arrancar({
+    automations: [automatizacion('primera'), automatizacion('segunda')],
+    machine: maquinaFalsa({ guiones: { primera: [TAP(700, 800)], segunda: [TAP(900, 1000)] } }),
+    guion: [{ match: HIT }],
+    settings: { dryRun: true },
+    isCancelled: unaVuelta(),
+  });
+  assert.deepEqual(r.taps, [], 'el dryRun global no deja pasar ningun gesto');
+  const entradas = r.logs.filter((e) => e.kind === 'tap');
+  assert.equal(entradas.length, 1, 'UN tap resuelto, no dos');
+  assert.equal(entradas[0].id, 'primera');
+  assert.equal(r.resultado.byId.segunda.taps, 0);
+});
+
+test('C6: el slot se renueva en cada frame', () => {
+  let vueltas = 0;
+  const r = arrancar({
+    automations: [automatizacion('a')],
+    machine: maquinaFalsa({ guiones: { a: [TAP(700, 800), TAP(700, 800)] } }),
+    guion: [{ match: HIT }, { match: HIT }],
+    settings: { dryRun: false, cooldownMs: 800 },
+    isCancelled: function () { vueltas += 1; return vueltas > 2; },
+  });
+  assert.equal(r.taps.length, 2, 'un tap por frame, no un tap por run');
+});
+
+test('C6: una que no emite TAP nunca gasta el slot', () => {
+  const r = arrancar({
+    automations: [automatizacion('escanea'), automatizacion('pulsa')],
+    machine: maquinaFalsa({ guiones: { escanea: [MISS()], pulsa: [TAP(700, 800)] } }),
+    guion: [{ match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: unaVuelta(),
+  });
+  assert.deepEqual(r.taps, [{ point: { x: 701, y: 802 }, durationMs: 99 }]);
+  assert.equal(r.resultado.byId.escanea.misses, 1, 'y la que escanea avanza normal');
+});
