@@ -18,7 +18,7 @@
 
 // Copia superficial del state con los campos indicados sobrescritos: `step`
 // jamas muta su entrada.
-function conCambios(state, cambios) {
+function conCambiosRec(state, cambios) {
   const salida = {};
   Object.keys(state).forEach((clave) => {
     salida[clave] = state[clave];
@@ -43,7 +43,7 @@ function normalizar(origen, punto) {
 // Regla 4: recorta `[x, y, w, h]` a los limites del frame capturado. La region
 // y la plantilla salen de aqui, asi que un rectangulo que se sale de pantalla
 // degradaria el match en el dispositivo sin que ningun test lo viera.
-function recortar(rect, frame) {
+function recortarAPantalla(rect, frame) {
   const x = Math.max(rect[0], 0);
   const y = Math.max(rect[1], 0);
   const x2 = Math.min(rect[0] + rect[2], frame.width);
@@ -66,7 +66,7 @@ function entradaDe(state, event) {
   const base = { width: state.frame.width, height: state.frame.height };
   return {
     template: 'assets/templates/' + event.id + '@' + base.width + 'x' + base.height + '.png',
-    region: recortar(conMargen(state.rect, settings.regionMarginPx), state.frame),
+    region: recortarAPantalla(conMargen(state.rect, settings.regionMarginPx), state.frame),
     threshold: settings.defaultThreshold,
     // A1-D2: toda automatizacion nace en `detect`, SIEMPRE. Grabar nunca pulsa.
     mode: 'detect',
@@ -93,7 +93,7 @@ function avisoDeRechazo(reason) {
 // todavia, la frase es literal: se vuelve a `PICK_TRIGGER` con el state limpio
 // y el reintento con el mismo nombre no choca consigo mismo.
 function reintento(state) {
-  return conCambios(init(state.settings), { phase: 'PICK_TRIGGER' });
+  return conCambiosRec(initRecorder(state.settings), { phase: 'PICK_TRIGGER' });
 }
 
 // Fases terminales: absorben todo evento sin efectos, CANCEL incluido. Se
@@ -103,7 +103,7 @@ function esTerminal(phase) {
   return phase === 'DONE' || phase === 'CANCELLED';
 }
 
-function init(settings) {
+function initRecorder(settings) {
   return {
     settings: settings,
     phase: 'IDLE',
@@ -129,7 +129,7 @@ function ignorar(state) {
   return { state: state, effects: [] };
 }
 
-function step(state, event) {
+function stepRecorder(state, event) {
   // Regla 1: DONE y CANCELLED absorben eventos sin efectos.
   if (esTerminal(state.phase)) return ignorar(state);
 
@@ -137,13 +137,13 @@ function step(state, event) {
   // devuelve la burbuja, que el picker habia podido ocultar.
   if (event.type === 'CANCEL') {
     return {
-      state: conCambios(state, { phase: 'CANCELLED' }),
+      state: conCambiosRec(state, { phase: 'CANCELLED' }),
       effects: [{ type: 'SHOW_OVERLAY' }],
     };
   }
 
   if (event.type === 'START' && state.phase === 'IDLE') {
-    return { state: conCambios(state, { phase: 'PICK_TRIGGER' }), effects: [] };
+    return { state: conCambiosRec(state, { phase: 'PICK_TRIGGER' }), effects: [] };
   }
 
   // Reglas 2-3: el arrastre que delimita el disparador. Solo en PICK_TRIGGER, y
@@ -153,7 +153,7 @@ function step(state, event) {
 
     if (event.type === 'DOWN') {
       return {
-        state: conCambios(state, { origin: punto, rect: normalizar(punto, punto) }),
+        state: conCambiosRec(state, { origin: punto, rect: normalizar(punto, punto) }),
         effects: [],
       };
     }
@@ -163,13 +163,13 @@ function step(state, event) {
 
       // MOVE solo actualiza la vista previa que dibuja el picker: no hay efecto
       // para redibujar, el overlay lee `state.rect`.
-      if (event.type === 'MOVE') return { state: conCambios(state, { rect: rect }), effects: [] };
+      if (event.type === 'MOVE') return { state: conCambiosRec(state, { rect: rect }), effects: [] };
 
       // Regla 2: un lado por debajo del minimo NO es un arrastre, es un toque
       // suelto. Se avisa y se vuelve a empezar limpio, sin capturar nada.
       if (rect[2] < state.settings.minRectPx || rect[3] < state.settings.minRectPx) {
         return {
-          state: conCambios(state, { origin: null, rect: null }),
+          state: conCambiosRec(state, { origin: null, rect: null }),
           effects: [{ type: 'TOAST', text: 'Arrastra un recuadro mas grande sobre lo que quieres detectar' }],
         };
       }
@@ -178,7 +178,7 @@ function step(state, event) {
       // nunca incluye el overlay». Invertirlo mete la burbuja dentro del PNG y
       // no se descubre hasta el movil.
       return {
-        state: conCambios(state, { phase: 'CAPTURING', rect: rect, origin: null }),
+        state: conCambiosRec(state, { phase: 'CAPTURING', rect: rect, origin: null }),
         effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }],
       };
     }
@@ -189,10 +189,10 @@ function step(state, event) {
   // devuelve el picker, que PICK_ACTION necesita para consumir el toque.
   if (event.type === 'CAPTURED' && state.phase === 'CAPTURING') {
     return {
-      state: conCambios(state, {
+      state: conCambiosRec(state, {
         phase: 'PICK_ACTION',
         frame: event.frame,
-        rect: recortar(state.rect, event.frame),
+        rect: recortarAPantalla(state.rect, event.frame),
       }),
       effects: [{ type: 'SHOW_OVERLAY' }],
     };
@@ -201,7 +201,7 @@ function step(state, event) {
   // `point: null` = pulsar el propio disparador, es decir el punto del match.
   if (event.type === 'ACTION' && state.phase === 'PICK_ACTION') {
     return {
-      state: conCambios(state, { phase: 'ASK_VERIFY', actionPoint: event.point }),
+      state: conCambiosRec(state, { phase: 'ASK_VERIFY', actionPoint: event.point }),
       effects: [{ type: 'ASK_VERIFY' }],
     };
   }
@@ -210,7 +210,7 @@ function step(state, event) {
   // usuario: «el disparador desaparece tras pulsar?».
   if (event.type === 'VERIFY' && state.phase === 'ASK_VERIFY') {
     return {
-      state: conCambios(state, { phase: 'ASK_NAME', verify: event.gone ? 'target-gone' : 'none' }),
+      state: conCambiosRec(state, { phase: 'ASK_NAME', verify: event.gone ? 'target-gone' : 'none' }),
       effects: [{ type: 'ASK_NAME' }],
     };
   }
@@ -228,7 +228,7 @@ function step(state, event) {
     if (event.type === 'NAME') {
       const entry = entradaDe(state, event);
       return {
-        state: conCambios(state, { phase: 'SAVING', entry: entry }),
+        state: conCambiosRec(state, { phase: 'SAVING', entry: entry }),
         effects: [{ type: 'SELFTEST', entry: entry, rect: state.rect }],
       };
     }
@@ -250,7 +250,7 @@ function step(state, event) {
   if (event.type === 'SELFTEST' && state.phase === 'SAVING') {
     if (event.ok) {
       return {
-        state: conCambios(state, { phase: 'DONE' }),
+        state: conCambiosRec(state, { phase: 'DONE' }),
         effects: [{ type: 'SAVE', entry: state.entry, rect: state.rect }],
       };
     }
@@ -269,4 +269,4 @@ function step(state, event) {
   return ignorar(state);
 }
 
-module.exports = { init: init, step: step };
+module.exports = { init: initRecorder, step: stepRecorder };

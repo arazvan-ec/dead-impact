@@ -167,3 +167,66 @@ test('el codigo que corre en el movil cumple la norma de sintaxis de Rhino', () 
   });
   assert.deepEqual(infracciones, [], `sintaxis no soportada por Rhino:\n${infracciones.join('\n')}`);
 });
+
+// --- Ámbito compartido: los nombres de nivel superior tienen que ser únicos ---
+//
+// AutoJS6 carga los módulos con jvm-npm, que NO les da ámbito propio: los
+// cuerpos se evalúan todos en uno compartido. Node sí se lo da, así que la
+// suite entera puede estar verde y el móvil no arrancar.
+//
+// Comprobado en dispositivo el 2026-09-13: `const targetStore` declarado en
+// main.js:27 y en config-validate.js:15 dio «TypeError: redeclaración de
+// variable ("const targetStore" existe)» cargando main.js:22 — antes de que la
+// línea 27 llegara a ejecutarse, que es lo que delata que el ámbito es común.
+//
+// El `const` duplicado al menos avisa. La función duplicada NO: se sobrescribe
+// callada y gana la última en cargarse. `recortar` eran dos funciones sin nada
+// que ver —recortar un rectángulo a la pantalla (recorder-machine) y truncar un
+// id (target-store)— y ganaba la del id por cargarse después, así que el
+// grabador dejaba de recortar a los bordes de la pantalla sin que nada fallara.
+// Por eso la regla cubre const, let, var, function y class, y no solo lo que
+// revienta.
+const DECLARACION = /^(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)/;
+
+// Nivel superior = columna 0. Lo anidado va indentado y tiene su propio ámbito
+// dentro de la función que lo contiene, así que no colisiona entre ficheros.
+function nombresDeNivelSuperior(fuente) {
+  const nombres = [];
+  soloCodigo(fuente).split('\n').forEach((linea, indice) => {
+    const encontrado = DECLARACION.exec(linea);
+    if (encontrado) nombres.push({ nombre: encontrado[1], linea: indice + 1 });
+  });
+  return nombres;
+}
+
+test('el detector de nombres solo mira el nivel superior', () => {
+  const fuente = [
+    'const visible = 1;',
+    'function visibleF() {',
+    '  const anidado = 2;',
+    '  function anidadaF() {}',
+    '}',
+    '// const enComentario = 3;',
+    'const texto = "const enTexto = 4;";',
+  ].join('\n');
+  const nombres = nombresDeNivelSuperior(fuente).map((d) => d.nombre);
+  assert.deepEqual(nombres, ['visible', 'visibleF', 'texto']);
+});
+
+test('ningún nombre de nivel superior se declara en dos ficheros del móvil', () => {
+  const ficheros = ficherosJs(RAIZ_SRC);
+  ficheros.push(ENTRYPOINT);
+  const porNombre = new Map();
+  ficheros.forEach((fichero) => {
+    const relativo = path.relative(RAIZ, fichero);
+    nombresDeNivelSuperior(fs.readFileSync(fichero, 'utf8')).forEach((declarado) => {
+      if (!porNombre.has(declarado.nombre)) porNombre.set(declarado.nombre, []);
+      porNombre.get(declarado.nombre).push(`${relativo}:${declarado.linea}`);
+    });
+  });
+  const colisiones = [];
+  porNombre.forEach((sitios, nombre) => {
+    if (sitios.length > 1) colisiones.push(`${nombre} — ${sitios.join('  ')}`);
+  });
+  assert.deepEqual(colisiones, [], `nombres declarados en más de un fichero (en el móvil comparten ámbito):\n${colisiones.join('\n')}`);
+});

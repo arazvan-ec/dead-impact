@@ -18,14 +18,14 @@ const SUFIJO_TEMPLATE = /@[0-9]+x[0-9]+\.png$/;
 const NOMBRES_STOPS = ['maxRuntimeMs', 'maxTaps', 'maxConsecutiveMisses'];
 // Los modos y su default los define `target-store`, que es quien gobierna la
 // transición: aquí se importan en vez de copiarse.
-const MODOS = targetStore.MODOS;
-const MODO_POR_DEFECTO = targetStore.MODO_POR_DEFECTO;
+const MODOS_STORE = targetStore.MODOS;
+const MODO_POR_DEFECTO_STORE = targetStore.MODO_POR_DEFECTO;
 
 function esNumero(valor) {
   return typeof valor === 'number' && isFinite(valor);
 }
 
-function objetoO(valor) {
+function objetoOCfg(valor) {
   return valor && typeof valor === 'object' ? valor : {};
 }
 
@@ -75,8 +75,8 @@ function validarDimensiones(prefijo, base, errors) {
 function baseResolutionDe(settings, target) {
   return Object.assign(
     {},
-    objetoO(objetoO(settings).baseResolution),
-    objetoO(objetoO(target).baseResolution)
+    objetoOCfg(objetoOCfg(settings).baseResolution),
+    objetoOCfg(objetoOCfg(target).baseResolution)
   );
 }
 
@@ -182,7 +182,7 @@ function validarTarget(id, target, settings, repoTargets, errors) {
   if (!esNumero(target.threshold) || target.threshold <= 0 || target.threshold > 1) {
     errors.push(prefijo + 'threshold debe ser un número en (0, 1]');
   }
-  if (target.mode !== undefined && MODOS.indexOf(target.mode) === -1) {
+  if (target.mode !== undefined && MODOS_STORE.indexOf(target.mode) === -1) {
     errors.push(prefijo + "mode debe ser 'off', 'detect' o 'act' si está presente");
   }
   // Si el target declara su propia baseResolution, la declara ENTERA: media
@@ -261,9 +261,9 @@ function copiarLlano(origen, excluir) {
 // `task.targetId === id` y `targets.js` está indexado por él, así que el
 // composition root pasa `Object.assign({id: id}, targets[id])`.
 function effective(settings, target, task) {
-  const ajustes = objetoO(settings);
-  const objetivo = objetoO(target);
-  const tarea = objetoO(task);
+  const ajustes = objetoOCfg(settings);
+  const objetivo = objetoOCfg(target);
+  const tarea = objetoOCfg(task);
 
   const cfg = {};
   Object.assign(cfg, copiarLlano(ajustes, CLAVES_ANIDADAS));
@@ -275,7 +275,7 @@ function effective(settings, target, task) {
   // en silencio un override de otra: el que lo escribe ve su valor en el
   // fichero y otro distinto en ejecucion, sin ningun error que lo delate.
   CLAVES_ANIDADAS.forEach((clave) => {
-    cfg[clave] = Object.assign({}, objetoO(ajustes[clave]), objetoO(objetivo[clave]), objetoO(tarea[clave]));
+    cfg[clave] = Object.assign({}, objetoOCfg(ajustes[clave]), objetoOCfg(objetivo[clave]), objetoOCfg(tarea[clave]));
   });
   // Excepcion deliberada: `fallback.enabled` NO se mezcla, solo puede venir del
   // target. Es la salvaguarda mayor del spec — habilitar el tap a ciegas por
@@ -291,20 +291,20 @@ function effective(settings, target, task) {
   // falsy hoy, pero indistinguible de «nadie lo ha decidido»; y un `enabled`
   // mal escrito (`'si'`) se colaria como encendido, dejando a `validate` como
   // lo unico entre una config mal puesta y un tap real.
-  cfg.fallback.enabled = objetoO(objetivo.fallback).enabled === true;
+  cfg.fallback.enabled = objetoOCfg(objetivo.fallback).enabled === true;
 
   // La misma resolucion que mide `validate`, resuelta por la MISMA funcion. La
   // capa task entra encima por coherencia con el resto de claves anidadas.
   cfg.baseResolution = Object.assign(
     baseResolutionDe(ajustes, objetivo),
-    objetoO(tarea.baseResolution)
+    objetoOCfg(tarea.baseResolution)
   );
 
   // `mode` ausente vale 'act', que es como se comportaban las automatizaciones
   // antes de que existiera el campo. Se compara con `undefined` y no por
   // falsy: 'off' es un valor, no la ausencia de uno, y resolverlo a 'act'
   // encenderia algo que el owner apago a mano en el panel.
-  if (objetivo.mode === undefined) cfg.mode = MODO_POR_DEFECTO;
+  if (objetivo.mode === undefined) cfg.mode = MODO_POR_DEFECTO_STORE;
 
   // El texto de la fila 2 del panel. Una entrada grabada no lo trae, y el
   // default vive en settings bajo OTRO nombre, asi que no lo puede heredar el
@@ -316,7 +316,7 @@ function effective(settings, target, task) {
 
   const errors = [];
   ['settings', 'task'].forEach((capa) => {
-    const declarada = capa === 'settings' ? objetoO(ajustes.fallback) : objetoO(tarea.fallback);
+    const declarada = capa === 'settings' ? objetoOCfg(ajustes.fallback) : objetoOCfg(tarea.fallback);
     if (declarada.enabled !== undefined) {
       errors.push('fallback.enabled solo puede declararse en el target (lo declara la capa '
         + capa + '): habilitar el tap por coordenadas exige haberlas calibrado en el dispositivo');

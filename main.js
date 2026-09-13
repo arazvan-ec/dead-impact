@@ -20,11 +20,11 @@
 const settings = require('./src/config/settings');
 const targets = require('./src/config/targets');
 const configValidate = require('./src/core/config-validate');
-const scaling = require('./src/core/scaling');
+const scalingModule = require('./src/core/scaling');
 const targetResolver = require('./src/core/target-resolver');
 const taskMachine = require('./src/core/task-machine');
 const recorderMachine = require('./src/core/recorder-machine');
-const targetStore = require('./src/core/target-store');
+const targetStoreModule = require('./src/core/target-store');
 const watcherModule = require('./src/core/watcher');
 const env = require('./src/autojs/env');
 const screenModule = require('./src/autojs/screen');
@@ -159,7 +159,7 @@ function componer(fundido, device, deviceRes) {
       // multiplicaciones por frame para un valor que no cambia. Y desde la
       // baseResolution DE LA AUTOMATIZACIÓN, que en una grabada es la del móvil
       // que la grabó y no tiene por qué ser la de settings (D4).
-      regionDev: scaling.scaleRect(cfg.region, cfg.baseResolution, deviceRes),
+      regionDev: scalingModule.scaleRect(cfg.region, cfg.baseResolution, deviceRes),
     });
   });
 
@@ -197,7 +197,7 @@ function correr(overlay, screen, storeFs, deviceRes, enCurso) {
   // haber una grabación nueva o un modo conmutado desde el panel, y los dos
   // están ya en disco (`store-fs` persiste en el mismo paso).
   const device = storeFs.loadDevice(settings.deviceStorePath);
-  const fundido = targetStore.merge(targets, device);
+  const fundido = targetStoreModule.merge(targets, device);
   const automatizaciones = componer(fundido, device, deviceRes);
 
   enCurso.length = 0;
@@ -251,7 +251,7 @@ function main() {
   // ruta y se sueltan en `release()`, así que partirla en dos las duplicaría.
   const overlay = overlayModule.createOverlay({
     recorder: recorderMachine,
-    store: targetStore,
+    store: targetStoreModule,
     storeFs: storeFs,
     prompts: prompts,
     screen: screen,

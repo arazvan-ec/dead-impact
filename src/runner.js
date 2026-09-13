@@ -23,7 +23,7 @@
 // garantiza requires al mismo directorio) sigue en pie donde importa. Si algún
 // día el camino N=1 vuelve a producción, lo que hay que hacer es inyectar el
 // watcher desde el composition root, no mover el fichero.
-const watcherModule = require('./core/watcher');
+const watcherCore = require('./core/watcher');
 
 // El id es interno: el watcher lleva contadores y logs por automatización y
 // aquí solo hay una, así que nunca sale a la superficie.
@@ -81,7 +81,7 @@ function createRunner(deps) {
     return deps.log(salida);
   }
 
-  const watcher = watcherModule.createWatcher({
+  const watcher = watcherCore.createWatcher({
     machine: deps.machine,
     toTap: deps.toTap,
     automations: [{ id: UNICA, cfg: cfgUnica, regionDev: deps.regionDev }],

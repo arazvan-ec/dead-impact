@@ -107,7 +107,7 @@ function colapsar(texto) {
 
 // Recorta a `MAX_ID` sin dejar el guion colgando que deja un corte a mitad de
 // separador: `abc-def-` no casa con la forma del id.
-function recortar(id) {
+function recortarId(id) {
   return id.length <= MAX_ID ? id : id.slice(0, MAX_ID).replace(/-$/, '');
 }
 
@@ -125,7 +125,7 @@ function slugify(texto) {
     const plano = acento === -1 ? caracter : PLANOS.charAt(acento);
     salida += ALFANUMERICO.test(plano) ? plano : '-';
   }
-  return recortar(colapsar(salida));
+  return recortarId(colapsar(salida));
 }
 
 // `tomados` llega como el mapa de la unión (`merge`) o como lista de ids: el
