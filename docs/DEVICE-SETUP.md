@@ -76,6 +76,36 @@ Vías cómodas para copiar: cable USB, la extensión de VS Code para AutoJS6
 
 Comprobación: AutoJS6 lista el proyecto y lo abre sin error de sintaxis.
 
+### Arráncalo como proyecto, no como script suelto
+
+Esto no es un detalle de comodidad: **es la diferencia entre que arranque y que
+no**. AutoJS6 ejecuta un `.js` suelto copiándolo a
+`cache/tmp-scripts/tmp-<n>.js`, y desde ahí `require('./src/config/settings')`
+apunta al directorio temporal, donde no hay ningún `src/`. El error es
+
+```
+Can't resolve relative module ID "./src/config/settings"
+when require() is used outside of a module
+```
+
+y lo delata la **ruta del stack**: si nombra `cache/tmp-scripts/`, no es un bug
+del código, es que no se arrancó como proyecto. Abrir `main.js` en el editor y
+darle a ▶ es justo eso.
+
+Dos cosas tienen que cumplirse para que AutoJS6 lo trate como proyecto:
+
+1. **`project.json` en la raíz de la carpeta que abres.** El ZIP de GitHub
+   descomprime a `dead-impact-main/`, y si se descomprime dentro de otra carpeta
+   queda `dead-impact-main/dead-impact-main/` — la de fuera no tiene
+   `project.json` y AutoJS6 la ve como una carpeta normal. La buena es la de
+   dentro.
+2. **Dentro de la carpeta de scripts de AutoJS6**, no en `Download/`. La ruta
+   exacta la dice la app; no la adivines.
+
+No hace falta «Nuevo proyecto»: esa pantalla **sobrescribe** el `project.json`
+que el repo ya trae. Si una carpeta con su `project.json` no aparece como
+proyecto, el problema es la ubicación o el anidamiento, no que falte crearlo.
+
 ## 6. Primer arranque en `dryRun`
 
 `dryRun: true` es el default de `src/config/settings.js`. Antes de tocar nada,
@@ -227,6 +257,8 @@ seguridad: no los subas hasta que una pasada corta haya salido limpia.
 | «'<id>' en cuarentena: …» | Esa entrada no pasa la validación y se queda fuera del run; las demás arrancan igual. Mira el motivo en el toast. |
 | Toast «Sin permiso de captura» y fin | Permiso denegado; relanza y concédelo (no reintenta a propósito). |
 | «plantilla ausente: …» | El PNG no está en el móvil o la ruta del target no coincide. |
+| `Can't resolve relative module ID "./src/…"` | Se está ejecutando como script suelto desde `cache/tmp-scripts/`, no como proyecto (paso 5). |
+| «redeclaración de variable ("const X" existe)» | Dos ficheros declaran `X` en el nivel superior. En AutoJS6 los módulos comparten ámbito; lo vigila `test/rhino-compat.test.js`. |
 | Nunca aparece `similarity` en el log | El mejor candidato queda por debajo del suelo 0.5: plantilla reescalada o de otra resolución. |
 | Tap desplazado respecto al elemento | Coordenadas de `fallback`/`region` escritas en otra `baseResolution`, o plantilla de otra resolución. |
 | El fallback nunca verifica («no-baseline») | Aún no hay muestras de ruido suficientes; deja correr más frames antes de juzgarlo. |
