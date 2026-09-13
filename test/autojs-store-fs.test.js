@@ -1,0 +1,379 @@
+'use strict';
+
+// `src/autojs/store-fs.js` toca globals de AutoJS6 (`files`, `images`): en Node
+// solo se ejecuta con los globals falsos de `test/mocks/autojs-globals.js`.
+//
+// El FS del doble se comporta como el del móvil en lo que aquí importa:
+// `files.read` de un fichero ausente LANZA, y una ruta relativa y la misma bajo
+// `files.cwd()` son EL MISMO fichero. Las dos cosas están cubiertas abajo
+// porque son justo las que hacen fácil implementar mal `loadDevice`.
+//
+// Corre en Node 22: la norma de `test/rhino-compat.test.js` es para `src/` y
+// `main.js`, no para `test/`.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const mocks = require('./mocks/autojs-globals.js');
+const fixtures = require('./fixtures.js');
+
+const RUTA_STORE_FS = path.join(__dirname, '..', 'src', 'autojs', 'store-fs.js');
+
+function cargarStoreFs() {
+  delete require.cache[require.resolve(RUTA_STORE_FS)];
+  return require(RUTA_STORE_FS);
+}
+
+function conMocks(overrides, cuerpo) {
+  const spies = mocks.install(overrides);
+  try {
+    cuerpo(spies);
+  } finally {
+    mocks.uninstall();
+  }
+}
+
+// La ruta de la capa device tal y como la declara `settings.deviceStorePath`:
+// relativa, que es la forma en la que la recibirá el adaptador en el móvil.
+const RUTA = 'data/targets.json';
+
+// --- loadDevice: el fichero no existe --------------------------------------
+
+test('loadDevice: un fichero que no existe es un store vacío, no un error', () => {
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    assert.deepEqual(store.loadDevice(RUTA), {});
+  });
+});
+
+test('loadDevice: el fichero ausente se detecta sin dejar que `files.read` lance', () => {
+  // El doble lanza en `read` si el fichero no está, igual que el móvil. Que
+  // este caso no lance es la mitad del contrato; la otra mitad es que no se
+  // llegue a leer a ciegas, que es lo que lo hace robusto y no casual.
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    assert.doesNotThrow(() => store.loadDevice(RUTA));
+    assert.deepEqual(spies.files.exists, [RUTA], 'tiene que preguntar por exists');
+  });
+});
+
+// --- loadDevice: contenido que no sirve ------------------------------------
+
+test('loadDevice: JSON inválido devuelve {} y lo registra, sin lanzar', () => {
+  const roto = '{"bolsa-de-loot": {"mode": "detect"';
+  conMocks({ files: { 'data/targets.json': roto } }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    let cargado;
+    assert.doesNotThrow(() => { cargado = store.loadDevice(RUTA); });
+    assert.deepEqual(cargado, {});
+    assert.equal(spies.logs.length, 1, 'un JSON roto tiene que dejar rastro');
+    assert.match(spies.logs[0], /data\/targets\.json/);
+  });
+});
+
+test('loadDevice: un texto que NO es un objeto devuelve {} y lo registra', () => {
+  // `JSON.parse` acepta estos cuatro sin rechistar, y los cuatro dejarían al
+  // resto del sistema iterando sobre algo que no es un mapa de targets.
+  const noObjetos = ['null', '[]', '42', '"bolsa-de-loot"', 'true'];
+
+  noObjetos.forEach((texto) => {
+    conMocks({ files: { 'data/targets.json': texto } }, (spies) => {
+      const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+      let cargado;
+      assert.doesNotThrow(() => { cargado = store.loadDevice(RUTA); }, `no debe lanzar con ${texto}`);
+      assert.deepEqual(cargado, {}, `${texto} no es un mapa de targets`);
+      assert.equal(spies.logs.length, 1, `${texto} tiene que dejar rastro`);
+    });
+  });
+});
+
+test('loadDevice: un fichero vacío no lanza y devuelve {}', () => {
+  conMocks({ files: { 'data/targets.json': '' } }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    assert.deepEqual(store.loadDevice(RUTA), {});
+  });
+});
+
+// --- loadDevice: el camino bueno -------------------------------------------
+
+test('loadDevice: un store válido se devuelve entero, con todos sus campos', () => {
+  const entrada = fixtures.entradaGrabada();
+  const contenido = JSON.stringify({ 'bolsa-de-loot': entrada }, null, 2);
+
+  conMocks({ files: { 'data/targets.json': contenido } }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    assert.deepEqual(store.loadDevice(RUTA), { 'bolsa-de-loot': entrada });
+    assert.deepEqual(spies.logs, [], 'el camino bueno no registra nada');
+  });
+});
+
+test('loadDevice: la ruta relativa y la misma bajo `cwd()` son el mismo store', () => {
+  // El móvil resuelve lo relativo contra `files.cwd()`. Que el adaptador no
+  // normalice por su cuenta es lo que hace que `settings.deviceStorePath` y una
+  // ruta absoluta apunten a la misma entrada, y no a dos stores distintos.
+  const entrada = fixtures.entradaGrabada();
+  const contenido = JSON.stringify({ 'bolsa-de-loot': entrada }, null, 2);
+
+  conMocks({ cwd: '/sdcard/dead-impact', files: { 'data/targets.json': contenido } }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    assert.deepEqual(
+      store.loadDevice('/sdcard/dead-impact/data/targets.json'),
+      store.loadDevice(RUTA),
+    );
+  });
+});
+
+// --- saveDevice: nunca un write a medias -----------------------------------
+
+test('saveDevice: escribe COMPLETO a un temporal y lo mueve encima del destino', () => {
+  // La salvaguarda del spec no es «escribir bien», es que el destino no pueda
+  // quedar a medias: se publica con un movimiento, que es atómico en el FS.
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+    const targets = { 'bolsa-de-loot': fixtures.entradaGrabada() };
+
+    store.saveDevice(RUTA, targets);
+
+    assert.equal(spies.files.writes.length, 1, 'un solo write, y no al destino');
+    assert.notEqual(spies.files.writes[0].ruta, RUTA, 'el destino no se escribe directamente');
+    assert.deepEqual(spies.files.moves, [{ origen: spies.files.writes[0].ruta, destino: RUTA }]);
+    assert.equal(spies.files.contenido(RUTA), spies.files.writes[0].contenido);
+  });
+});
+
+test('saveDevice: el orden es escribir el temporal ANTES de moverlo', () => {
+  // Al revés —mover y luego escribir— el destino existiría vacío durante un
+  // instante, que es exactamente el estado a medias que esto evita.
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    store.saveDevice(RUTA, { 'bolsa-de-loot': fixtures.entradaGrabada() });
+
+    const secuencia = spies.eventos
+      .filter((evento) => evento.tipo === 'files.write' || evento.tipo === 'files.move')
+      .map((evento) => evento.tipo);
+    assert.deepEqual(secuencia, ['files.write', 'files.move']);
+  });
+});
+
+test('saveDevice: el temporal no sobrevive a un guardado correcto', () => {
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    store.saveDevice(RUTA, { 'bolsa-de-loot': fixtures.entradaGrabada() });
+
+    assert.deepEqual(spies.files.rutas(), ['/sdcard/dead-impact/data/targets.json']);
+  });
+});
+
+test('saveDevice: una entrada nueva no borra las anteriores', () => {
+  // El store se escribe entero en cada cambio, así que «no perder lo de antes»
+  // depende de que quien guarda parta de lo cargado. El round-trip es la prueba.
+  const previas = {
+    'bolsa-de-loot': fixtures.entradaGrabada(),
+    'cofre': fixtures.entradaGrabada({ name: 'Cofre', template: 'assets/templates/cofre@1080x2400.png' }),
+  };
+  const contenido = `${JSON.stringify(previas, null, 2)}\n`;
+
+  conMocks({ files: { 'data/targets.json': contenido } }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    const targets = store.loadDevice(RUTA);
+    targets['puerta'] = fixtures.entradaGrabada({ name: 'Puerta', mode: 'off' });
+    store.saveDevice(RUTA, targets);
+
+    const releido = store.loadDevice(RUTA);
+    assert.deepEqual(Object.keys(releido).sort(), ['bolsa-de-loot', 'cofre', 'puerta']);
+    assert.deepEqual(releido['bolsa-de-loot'], previas['bolsa-de-loot']);
+    assert.deepEqual(releido['cofre'], previas['cofre']);
+  });
+});
+
+test('saveDevice: formato con dos espacios y salto final — el diff en git es el contrato', () => {
+  // D2: el sync móvil → repo se revisa leyendo el diff. En una línea, el owner
+  // no puede ver qué grabó, así que el formato es funcional y no cosmético.
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+    const targets = { 'bolsa-de-loot': fixtures.entradaGrabada() };
+
+    store.saveDevice(RUTA, targets);
+
+    const texto = spies.files.contenido(RUTA);
+    assert.equal(texto, `${JSON.stringify(targets, null, 2)}\n`);
+    assert.ok(texto.endsWith('}\n'), 'tiene que terminar en un salto de línea');
+    assert.ok(texto.indexOf('\n  "bolsa-de-loot"') !== -1, 'indentado a dos espacios');
+  });
+});
+
+test('saveDevice → loadDevice: round-trip sin pérdida', () => {
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+    const targets = {
+      'bolsa-de-loot': fixtures.entradaGrabada(),
+      'cofre': fixtures.entradaGrabada({ name: 'Cofre', mode: 'act', tapAt: { x: 864, y: 1560 } }),
+    };
+
+    store.saveDevice(RUTA, targets);
+
+    assert.deepEqual(store.loadDevice(RUTA), targets);
+  });
+});
+
+test('saveDevice: un store vacío se guarda como {} y se relee como {}', () => {
+  // Es el estado inicial que el repo trackea: tiene que poder escribirse.
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    store.saveDevice(RUTA, {});
+
+    assert.equal(spies.files.contenido(RUTA), '{}\n');
+    assert.deepEqual(store.loadDevice(RUTA), {});
+  });
+});
+
+test('saveDevice: si el movimiento falla, el destino NO se toca y queda registrado', () => {
+  // `files.move` del doble devuelve false si el origen no está. Con el destino
+  // ya poblado, lo que se comprueba es lo que de verdad importa: un guardado
+  // fallido no se lleva por delante lo que ya había grabado el owner.
+  const previo = `${JSON.stringify({ 'bolsa-de-loot': fixtures.entradaGrabada() }, null, 2)}\n`;
+
+  conMocks({ files: { 'data/targets.json': previo } }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+    const moveReal = files.move;
+    files.move = function () { return false; };
+
+    let resultado;
+    try {
+      resultado = store.saveDevice(RUTA, { 'cofre': fixtures.entradaGrabada({ name: 'Cofre' }) });
+    } finally {
+      files.move = moveReal;
+    }
+
+    assert.equal(resultado, false, 'un guardado que no se publica no puede decir que sí');
+    assert.equal(spies.files.contenido(RUTA), previo, 'el destino sigue como estaba');
+    assert.equal(spies.logs.length, 1, 'un guardado perdido tiene que dejar rastro');
+    assert.equal(spies.files.removes.length, 1, 'el temporal no se queda por ahí');
+  });
+});
+
+// --- saveTemplate: el recorte se recicla; el frame, JAMÁS -------------------
+
+// `images.clip` crea una imagen NUEVA. El doble, sin override, devuelve el
+// mismo objeto que se le pasa, así que un recorte de verdad hay que pedirlo:
+// con el default, «reciclar el recorte» y «reciclar el frame» serían la misma
+// llamada y el test no distinguiría el acierto del error que busca.
+function conRecorte(frame, recorte, cuerpo) {
+  conMocks({
+    captureScreen: () => frame,
+    clip: () => recorte,
+  }, cuerpo);
+}
+
+const RECT = [672, 1344, 384, 432];
+const RUTA_PNG = 'assets/templates/bolsa-de-loot@1080x2400.png';
+
+test('saveTemplate: recorta el rectángulo EXACTO y lo guarda como png de calidad 100', () => {
+  const frame = mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+  const recorte = mocks.crearImagen({ width: 384, height: 432, nombre: 'recorte' });
+
+  conRecorte(frame, recorte, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    store.saveTemplate(frame, RECT, RUTA_PNG);
+
+    assert.equal(spies.images.clip.length, 1);
+    assert.deepEqual(spies.images.clip[0], { img: frame, x: 672, y: 1344, w: 384, h: 432 });
+    assert.equal(spies.images.save.length, 1);
+    assert.deepEqual(spies.images.save[0], {
+      img: recorte, ruta: RUTA_PNG, formato: 'png', calidad: 100,
+    });
+  });
+});
+
+test('saveTemplate: recicla el recorte UNA vez y no toca el frame', () => {
+  // La fuga que close-loot-bag dejó documentada: el Image de `captureScreen()`
+  // no se recicla nunca, y en Node no se nota porque nada se queda sin memoria.
+  const frame = mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+  const recorte = mocks.crearImagen({ width: 384, height: 432, nombre: 'recorte' });
+
+  conRecorte(frame, recorte, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    store.saveTemplate(frame, RECT, RUTA_PNG);
+
+    assert.equal(recorte.recycleCount, 1, 'el recorte se recicla exactamente una vez');
+    assert.equal(frame.recycled, false, 'el frame de captureScreen NO se recicla jamás');
+    assert.equal(frame.recycleCount, 0);
+  });
+});
+
+test('saveTemplate: si `clip` devolviera el propio frame, no se recicla nada', () => {
+  // Red de seguridad de la regla anterior: reciclar «el recorte» solo es seguro
+  // mientras el recorte sea otra imagen. Es justo lo que hace el doble por
+  // defecto, y lo que dejaría el frame reciclado a mitad de grabación.
+  const frame = mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+
+  conMocks({ clip: (img) => img }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    store.saveTemplate(frame, RECT, RUTA_PNG);
+
+    assert.equal(frame.recycled, false);
+    assert.equal(frame.recycleCount, 0);
+  });
+});
+
+test('saveTemplate: el recorte se recicla aunque `images.save` lance', () => {
+  const frame = mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+  const recorte = mocks.crearImagen({ width: 384, height: 432, nombre: 'recorte' });
+
+  conMocks({
+    clip: () => recorte,
+    save: () => { throw new Error('sin espacio en disco'); },
+  }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    assert.throws(() => store.saveTemplate(frame, RECT, RUTA_PNG), /sin espacio/);
+    assert.equal(recorte.recycleCount, 1, 'el recorte no se queda colgado');
+    assert.equal(frame.recycled, false);
+  });
+});
+
+test('saveTemplate: tras guardar, el fichero EXISTE para el resto del sistema', () => {
+  // `images.save` alimenta el mismo FS en memoria que `files`: es lo que hace
+  // afirmable que el self-test posterior tiene una plantilla que leer.
+  const frame = mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+  const recorte = mocks.crearImagen({ width: 384, height: 432, nombre: 'recorte' });
+
+  conRecorte(frame, recorte, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    assert.equal(files.exists(RUTA_PNG), false);
+    store.saveTemplate(frame, RECT, RUTA_PNG);
+
+    assert.equal(files.exists(RUTA_PNG), true);
+    assert.equal(spies.logs.length, 1, 'guardar una plantilla deja rastro');
+  });
+});
+
+test('saveTemplate: un rectángulo con decimales se redondea a píxeles enteros', () => {
+  // El rectángulo llega de un arrastre sobre el picker; `images.clip` trabaja
+  // en píxeles y un decimal se traduciría en un recorte desplazado.
+  const frame = mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+  const recorte = mocks.crearImagen({ width: 384, height: 432, nombre: 'recorte' });
+
+  conRecorte(frame, recorte, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    store.saveTemplate(frame, [671.6, 1343.4, 384.2, 431.5], RUTA_PNG);
+
+    assert.deepEqual(spies.images.clip[0], { img: frame, x: 672, y: 1343, w: 384, h: 432 });
+  });
+});
