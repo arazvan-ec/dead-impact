@@ -32,6 +32,41 @@ referencian en vez de duplicar los campos.
   se heredan, y `maxConsecutiveMisses` sigue teniendo que quedar por encima del
   `fallbackAfterMisses` efectivo.
 - `.claude/flywheel/runs/<slug>/<fecha>.jsonl` — telemetría de ejecuciones.
+- `data/targets.json` — **capa device** del store de targets: la que escribe el
+  móvil al grabar (`overlay-config-mode`). Mismo mapa `{ "<id>": <registro> }` y
+  **misma forma de registro** que `src/config/targets.js`, que es la **capa
+  repo**. Las dos se funden por campo sobre la unión de ids:
+
+  ```js
+  effective[id] = Object.assign({}, repo[id], device[id])   // para TODO id de la unión
+  ```
+
+  Que las dos capas tengan la misma forma es lo que hace que un registro device
+  con un id del repo sea, por construcción, una capa de ajustes (`{mode}` hoy,
+  `threshold` mañana): no hay distinción completo/parcial ni whitelist de campos.
+  El repo trackea el fichero (inicialmente `{}`), y su ruta la declara
+  `settings.deviceStorePath`.
+
+  Campos que `overlay-config-mode` añade al registro, sobre los que ya lista
+  `src/config/targets.js` (`template`, `region`, `threshold`, `fallback?`):
+
+  ```js
+  { mode: 'off' | 'detect' | 'act',      // ausente ⇒ 'act' (lo resuelve effective)
+    name: 'Bolsa de loot',               // fila «Detectar <name>»
+    actionName: 'Pulsar automáticamente',// default en settings; fila 2
+    tapAt: {x, y} | null,                // null = pulsar el punto del match
+    baseResolution: {width, height},     // la del móvil AL GRABAR (D4)
+    task: { verify: 'target-gone'|'none', stops?: {} } }  // task embebida
+  ```
+
+  `task` embebida es la misma forma que un fichero de `src/tasks/<id>.js`: una
+  automatización grabada no tiene fichero propio, así que lleva su task dentro.
+
+  `fallback` es un campo **de la capa repo**: obligatorio en
+  `src/config/targets.js` y **prohibido** aquí. El porqué —y las otras dos
+  reglas que el plan fija sobre este schema, sobre `region` y `threshold`— vive
+  en `overlay-config-mode.plan.md` §Contratos entre streams → Store, que es
+  quien las decide; este fichero describe la forma, no la política.
 
 ## Conventions
 
@@ -40,3 +75,39 @@ referencian en vez de duplicar los campos.
 - Prohibido borrar plantillas PNG o entradas de `targets.js` sin confirmación
   humana explícita.
 - Timestamps en ISO 8601 UTC en telemetría.
+
+### Sync móvil → repo (capa device)
+
+`data/targets.json` se escribe en el proyecto del móvil (`files.cwd()`) y los
+PNGs de sus plantillas en `assets/templates/`. El sync es en un solo sentido
+—del móvil al repo— y es una **copia de ficheros, no una exportación**: las dos
+capas ya tienen la misma forma, así que no hay nada que convertir.
+
+1. Copiar del móvil `data/targets.json` y los `assets/templates/<id>@<WxH>.png`
+   que haya grabado.
+2. `git diff` muestra entonces **exactamente lo grabado**, entrada a entrada:
+   es para lo que el repo trackea el fichero con `{}` en vez de ignorarlo.
+3. Según §Access, el write **aterriza al commitear**. Hasta ese commit la copia
+   del móvil está «staged» y no es dato del repo — el móvil sigue siendo la
+   fuente de verdad de su propia capa.
+
+`store-fs` persiste el fichero **completo**, a temporal + `files.move`, con
+`JSON.stringify(…, null, 2) + '\n'`: nunca un write a medias, y el formato es
+el que hace legible este diff.
+
+### Promoción device → repo (opcional)
+
+Una automatización grabada **funciona indefinidamente desde la capa device**: no
+hay que promocionarla. Promocionar es pasarla a la capa repo —una entrada en
+`src/config/targets.js` y su fichero en `src/tasks/`— y se hace con el proceso
+`add-tap-task`, que es el alta de siempre.
+
+Se gana lo que solo tiene la capa repo: `fallback` por coordenadas (prohibido en
+device) y una task con fichero propio. Ambas capas comparten el **mismo espacio
+de ids** y la misma forma de id (regla 1 de `add-tap-task`, kebab-case 3–32), y
+por eso la promoción es reescribir la misma clave en la otra capa.
+
+Ojo al orden que impone la clave de idempotencia de arriba: una vez el id existe
+en las dos capas, el registro device **pisa campo a campo** al del repo. Tras
+promocionar, la entrada device o se borra —con la confirmación humana que exige
+la convención de borrado— o se deja a propósito como capa de ajustes del móvil.

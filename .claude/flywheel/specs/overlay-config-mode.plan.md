@@ -77,22 +77,11 @@ src/config/targets.js = { "<id>": <registro> }     # capa repo (git)
 effective[id] = Object.assign({}, repo[id], device[id])   # para TODO id de la unión
 ```
 
-Campos que este spec añade al registro. El canónico del schema persistido es
-`DATA.md`: la tarea 0.2 **mueve** este bloque allí y deja aquí el puntero más las
-tres reglas de abajo. Hasta que 0.2 aterrice, ésta es la única copia escrita, y
-por eso está aquí y no en dos sitios:
-
-```js
-{ // …los de close-loot-bag: template, region, threshold, fallback? …
-  mode: 'off' | 'detect' | 'act',      // ausente ⇒ 'act' (lo resuelve effective)
-  name: 'Bolsa de loot',               // fila «Detectar <name>»
-  actionName: 'Pulsar automáticamente',// default en settings; fila 2
-  tapAt: {x, y} | null,                // null = pulsar el punto del match
-  baseResolution: {width, height},     // la del móvil AL GRABAR (D4)
-  task: { verify: 'target-gone'|'none', stops?: {} } }  // task embebida
-```
-
-Reglas que este plan fija sobre el schema, y que hoy no se cumplen:
+Los **campos** que este spec añade al registro viven en `DATA.md` §Schema, que
+es el canónico del schema persistido: la tarea 0.2 movió el bloque allí y dejó
+aquí este puntero. Lo que sigue en esta sección no es el schema sino las tres
+**reglas** que este plan fija sobre él —política, no forma—, y que hoy no se
+cumplen:
 
 - **`fallback` es un campo de la capa repo.** Obligatorio en
   `src/config/targets.js`, como hoy, y **prohibido** en `data/targets.json`;
