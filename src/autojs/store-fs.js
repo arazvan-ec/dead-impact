@@ -1,0 +1,64 @@
+'use strict';
+
+// Adaptador de persistencia de la capa device del store: el ÚNICO dueño del
+// texto JSON de `data/targets.json`. Parsea, serializa, escribe y guarda las
+// plantillas recortadas. En Node solo se ejecuta con los globals falsos de
+// `test/mocks/autojs-globals.js`.
+//
+// Por qué el texto JSON vive aquí y no en `src/core/target-store.js`: los
+// adaptadores no pueden requerir `src/core/` (`CLAUDE.md` §Convenciones, solo
+// `main.js` requiere entre directorios). Partir «parsear» de «leer» obligaría
+// a reimplementar una de las dos mitades, así que el fichero —texto incluido—
+// es de quien lo toca.
+//
+// Aquí tampoco hay política: `loadDevice` devuelve lo que haya, no valida
+// campos ni resuelve modos. Validar es de `config-validate`, y fundir capas de
+// `target-store`.
+
+// createStoreFs({log}) -> {loadDevice}
+function createStoreFs(deps) {
+  const registrar = deps.log;
+
+  // loadDevice(ruta) -> targets
+  //
+  // NUNCA lanza. Lo que hay en este fichero lo escribió el propio móvil: si un
+  // JSON a medias impidiera arrancar, se perdería también la interfaz desde la
+  // que se arreglaría. Todo lo que no sea un mapa de targets es un store vacío
+  // y una línea de log.
+  function loadDevice(ruta) {
+    let texto;
+    try {
+      // `files.read` de un fichero ausente LANZA (igual que en el móvil), así
+      // que el caso normal —la primera ejecución, sin nada grabado— se decide
+      // por `exists` y no por la excepción.
+      if (!files.exists(ruta)) return {};
+      texto = files.read(ruta);
+    } catch (error) {
+      registrar(`store-fs: no se pudo leer ${ruta}, se ignora (${error})`);
+      return {};
+    }
+
+    let contenido;
+    try {
+      contenido = JSON.parse(texto);
+    } catch (error) {
+      registrar(`store-fs: JSON inválido en ${ruta}, se ignora (${error})`);
+      return {};
+    }
+
+    // `null` y los arrays también son `typeof 'object'`, y los dos dejarían al
+    // resto del sistema iterando sobre algo que no es un mapa por id.
+    if (!contenido || typeof contenido !== 'object' || Array.isArray(contenido)) {
+      registrar(`store-fs: ${ruta} no contiene un objeto de targets, se ignora`);
+      return {};
+    }
+
+    return contenido;
+  }
+
+  return {
+    loadDevice: loadDevice,
+  };
+}
+
+module.exports = { createStoreFs: createStoreFs };
