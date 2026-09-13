@@ -176,7 +176,7 @@ function createOverlay(deps) {
   // y no reabra lo que se está cerrando.
   function entra(evento) {
     if (!estadoGrabacion) return;
-    const salida = deps.recorder.step(estadoGrabacion, evento);
+    const salida = deps.recorder.step(estadoGrabacion, comoLoEsperaLaMaquina(evento));
     estadoGrabacion = salida.state;
 
     if (salida.state.phase === 'DONE' || salida.state.phase === 'CANCELLED') {
@@ -187,9 +187,30 @@ function createOverlay(deps) {
     encolar(salida.effects);
   }
 
+  // En `PICK_ACTION` el toque ya no delimita nada: elige DONDE pulsar, y la
+  // maquina espera ahi su propio evento (`ACTION`), no el `UP` crudo del
+  // arrastre. Traducirlo es de este lado, que es el unico que sabe en que fase
+  // esta la grabacion.
+  //
+  // Un toque DENTRO del rectangulo del disparador vale `point: null`, que es
+  // «pulsar el propio disparador» (el punto del match). No es un atajo: un
+  // `tapAt` fijo se queda donde estaba el objetivo al grabar, asi que para el
+  // disparador mismo el punto del match es la unica respuesta que lo sigue.
+  function comoLoEsperaLaMaquina(evento) {
+    if (evento.type !== 'UP' || estadoGrabacion.phase !== 'PICK_ACTION') return evento;
+    const rect = estadoGrabacion.rect;
+    const dentro = !!rect
+      && evento.x >= rect[0] && evento.x <= rect[0] + rect[2]
+      && evento.y >= rect[1] && evento.y <= rect[1] + rect[3];
+    return { type: 'ACTION', point: dentro ? null : { x: evento.x, y: evento.y } };
+  }
+
   function empezarGrabacion() {
     if (picker) return;
-    estadoGrabacion = deps.recorder.init();
+    // La maquina lee `minRectPx`, `regionMarginPx` y `defaultThreshold` de su
+    // propio state: los settings entran en `init`, no por un tercer argumento
+    // de `step` (nota 1 del PR del Stream B).
+    estadoGrabacion = deps.recorder.init(settings);
     abrirPicker();
     entra({ type: 'START' });
   }
@@ -299,7 +320,9 @@ function createOverlay(deps) {
 
     if (resuelto.status === 'repo-conflict') {
       registrar(`overlay: id '${resuelto.id}' ya está en el repo, rechazado`);
-      entra({ type: 'NAME_REJECTED', reason: 'repo-conflict' });
+      // `reason` es el vocabulario de la maquina ('repo' | 'device'), no el
+      // `status` del store: es quien redacta el aviso a partir de el.
+      entra({ type: 'NAME_REJECTED', reason: 'repo' });
       return;
     }
 
