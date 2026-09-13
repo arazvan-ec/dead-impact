@@ -192,12 +192,38 @@ Tres cosas se deciden, y ninguna tiene el mismo canal:
 - **Esfuerzo** — **no es parámetro de ninguna de las dos herramientas**. Viaja en
   el prompt del hijo, que luego hace `/model <tier> <esfuerzo>`. Si no se dice,
   no se cumple.
-- **Contexto** — lo que se le pasa. Se le da **el puntero y lo que el puntero no
-  puede saber**, nunca una copia: el contrato vive en su issue (§Prompts de job)
-  y pegarlo en el arranque crea una copia que diverge en cuanto se edite. Lo que
-  sí se añade es lo posterior a que ese prompt se escribiera —qué se ha mergeado
-  ya, qué cifra de su §2 ha caducado— y los comentarios del issue, que es donde
-  la coordinadora corrige sin tocar un contrato publicado.
+- **Contexto** — lo que se le pasa. No es un ajuste más: es lo que decide si el
+  hijo **trabaja o investiga**, que es la promesa que §Prompts de job hace desde
+  su primera línea. Tiene cuatro partes y su propia sección, abajo.
 
 Heredar el modelo es legítimo **cuando es deliberado**: un job cuyo paso más
 arriesgado es `opus/high` quiere Opus. Lo que no vale es no haberlo decidido.
+
+#### El contexto justo: ancla, delta, colisiones, trampas
+
+Un contexto mal dado no se ve en la factura, se ve en que el hijo tarda el doble
+y llega con peor criterio. Las cuatro partes, en este orden, y ninguna es
+opcional por defecto:
+
+1. **Ancla** — el puntero a su contrato, **nunca una copia**. El contrato vive
+   en su issue; pegarlo en el arranque crea una copia que diverge en cuanto
+   alguien edite el issue, y son N+1 copias con N hijos. Se apunta al issue *y a
+   sus comentarios*: ahí es donde la coordinadora corrige sin tocar un contrato
+   ya publicado. Sin ancla el hijo adivina, y una sesión lanzada por API **no
+   tiene canal de vuelta** para preguntar (ver el límite conocido de arriba).
+2. **Delta** — lo posterior a que ese contrato se escribiera, que el hijo no
+   puede deducir: qué se ha mergeado ya, qué cifra de su §2 ha caducado. Un
+   prompt de job dice «el PR 0-a ya dejó…» en futuro anticipado; al lanzarlo de
+   verdad hay que confirmarle que ya es presente, o irá a comprobarlo.
+3. **Colisiones** — quién más corre a la vez y **qué ficheros no son suyos**. Con
+   streams en paralelo, pisar el fichero de otro es el fallo más caro del
+   reparto, y el hijo no puede verlo desde dentro: solo lo sabe quien reparte.
+4. **Trampas** — lo que el trabajo de aguas arriba ya aprendió y este hijo
+   repetiría. Es lo único de las cuatro que no está escrito en ninguna parte que
+   él pueda leer: vive en el PR del job anterior, y si no se lo pasas lo
+   redescubre pagándolo.
+
+Lo mecánico de esto lo mira `route-guard.sh` —que haya ancla, que no sea una
+copia pegada— y lo demás no se puede comprobar por grep: por eso la razón del
+hook recita las cuatro cada vez que salta. Pasar de más también es un defecto:
+lo que el hijo puede leer de su ancla en un tool-call no se le copia.
