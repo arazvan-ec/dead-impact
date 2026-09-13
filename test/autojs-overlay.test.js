@@ -854,3 +854,133 @@ test('D4 el efecto TOAST llega al usuario', () => {
     assert.deepEqual(spies.toasts, ['Muy pequeño: arrastra un rectángulo']);
   });
 });
+
+// --- D5: flujo del id — rechazar, confirmar o reintentar --------------------
+
+// Arranca una grabación cuyo primer toque dispara el efecto pedido. Evita
+// repetir el guion entero cuando lo que se prueba es un solo efecto.
+function conEfecto(spies, efecto, over) {
+  const recorder = recorderGuionizado([
+    { state: { phase: 'PICK_TRIGGER' } },
+    { state: { phase: 'ASK_NAME' }, effects: [efecto] },
+  ]);
+  const sesion = grabando(spies, Object.assign({ recorder: recorder }, over || {}));
+  sesion.recorder = recorder;
+  sesion.picker.emitir('touch', motionEvent(ACTION_UP, 1, 1));
+  return sesion;
+}
+
+test('D5 ASK_VERIFY pregunta y traduce la respuesta a {VERIFY, gone}', () => {
+  conMocks({ confirm: true }, (spies) => {
+    const sesion = conEfecto(spies, { type: 'ASK_VERIFY' });
+    assert.equal(spies.dialogs.confirm.length, 1);
+    assert.deepEqual(sesion.recorder.registro.eventos[2], { type: 'VERIFY', gone: true });
+  });
+});
+
+test('D5 ASK_VERIFY con un no da {VERIFY, gone:false}: verify none es legítimo', () => {
+  conMocks({ confirm: false }, (spies) => {
+    const sesion = conEfecto(spies, { type: 'ASK_VERIFY' });
+    assert.deepEqual(sesion.recorder.registro.eventos[2], { type: 'VERIFY', gone: false });
+  });
+});
+
+test('D5 los diálogos corren en el WORKER, nunca en el hilo de la interfaz', () => {
+  conMocks({ confirm: true }, (spies) => {
+    conEfecto(spies, { type: 'ASK_VERIFY' });
+    const enElWorker = spies.threads[0].eventos.map((e) => e.tipo);
+    assert.ok(enElWorker.indexOf('dialogs.confirm') !== -1,
+      'un diálogo en el hilo de la interfaz cuelga la app en el móvil');
+  });
+});
+
+test('D5 id libre: sigue adelante con NAME {text, id}', () => {
+  conMocks({ rawInput: 'Bolsa de loot' }, (spies) => {
+    const store = storeFalso({
+      resolveId: () => ({ id: 'bolsa-de-loot', status: 'free' }),
+    });
+    const sesion = conEfecto(spies, { type: 'ASK_NAME' }, { store: store });
+
+    assert.deepEqual(sesion.recorder.registro.eventos[2],
+      { type: 'NAME', text: 'Bolsa de loot', id: 'bolsa-de-loot' });
+    assert.equal(spies.dialogs.confirm.length, 0, 'un id libre no pregunta nada');
+  });
+});
+
+test('D5 repo-conflict: RECHAZA, y no escribe NI un fichero NI un PNG', () => {
+  conMocks({ rawInput: 'Bolsa de loot' }, (spies) => {
+    const store = storeFalso({
+      resolveId: () => ({ id: 'bolsa-de-loot', status: 'repo-conflict' }),
+    });
+    const sesion = conEfecto(spies, { type: 'ASK_NAME' }, { store: store });
+
+    assert.deepEqual(sesion.recorder.registro.eventos[2],
+      { type: 'NAME_REJECTED', reason: 'repo-conflict' },
+      'un id del repo no se puede grabar desde el móvil (§S)');
+    assert.deepEqual(spies.files.writes, [], 'cero files.write en el rechazo');
+    assert.deepEqual(spies.images.save, [], 'cero images.save en el rechazo');
+    assert.equal(spies.dialogs.confirm.length, 0, 'no hay nada que confirmar: se rechaza y punto');
+  });
+});
+
+test('D5 device-exists confirmado: sigue con ESE id', () => {
+  conMocks({ rawInput: 'Bolsa de loot', confirm: true }, (spies) => {
+    const store = storeFalso({
+      resolveId: () => ({ id: 'bolsa-de-loot', status: 'device-exists' }),
+    });
+    const sesion = conEfecto(spies, { type: 'ASK_NAME' }, { store: store });
+
+    assert.equal(spies.dialogs.confirm.length, 1, 'sobrescribir lo grabado se confirma');
+    assert.deepEqual(sesion.recorder.registro.eventos[2],
+      { type: 'NAME', text: 'Bolsa de loot', id: 'bolsa-de-loot' });
+  });
+});
+
+test('D5 device-exists SIN confirmar: reintenta con uniqueId sobre la unión', () => {
+  conMocks({ rawInput: 'Bolsa de loot', confirm: false }, (spies) => {
+    const vistos = [];
+    const store = storeFalso({
+      resolveId: () => ({ id: 'bolsa-de-loot', status: 'device-exists' }),
+    });
+    const uniqueIdOriginal = store.uniqueId;
+    store.uniqueId = function (base, tomados) {
+      vistos.push({ base: base, tomados: tomados.slice().sort() });
+      return uniqueIdOriginal(base, tomados);
+    };
+    const storeFs = storeFsFalso();
+    storeFs.loadDevice = function () { return { 'bolsa-de-loot': fixtures.entradaGrabada() }; };
+
+    const sesion = conEfecto(spies, { type: 'ASK_NAME' }, {
+      store: store,
+      storeFs: storeFs,
+      repoTargets: { otra: fixtures.entradaGrabada() },
+    });
+
+    assert.deepEqual(sesion.recorder.registro.eventos[2],
+      { type: 'NAME', text: 'Bolsa de loot', id: 'bolsa-de-loot-2' },
+      'no confirmar no cancela: se graba al lado, con un id nuevo');
+    assert.deepEqual(vistos, [{ base: 'bolsa-de-loot', tomados: ['bolsa-de-loot', 'otra'] }],
+      'los ids tomados son los de la UNIÓN: chocar con el repo sería el mismo problema');
+  });
+});
+
+test('D5 cancelar el diálogo del nombre cancela la grabación', () => {
+  conMocks({ rawInput: null }, (spies) => {
+    const sesion = conEfecto(spies, { type: 'ASK_NAME' });
+    assert.deepEqual(sesion.recorder.registro.eventos[2], { type: 'CANCEL' });
+    assert.equal(spies.dialogs.confirm.length, 0);
+  });
+});
+
+test('D5 un nombre en blanco no llega al store: se trata como cancelar', () => {
+  conMocks({ rawInput: '   ' }, (spies) => {
+    let llamadas = 0;
+    const store = storeFalso({
+      resolveId: () => { llamadas += 1; return { id: 'x', status: 'free' }; },
+    });
+    const sesion = conEfecto(spies, { type: 'ASK_NAME' }, { store: store });
+
+    assert.equal(llamadas, 0, 'un nombre vacío no es un id: no hay nada que resolver');
+    assert.deepEqual(sesion.recorder.registro.eventos[2], { type: 'CANCEL' });
+  });
+});

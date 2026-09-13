@@ -274,10 +274,58 @@ function createOverlay(deps) {
     entra({ type: 'CAPTURED', frame: { width: frame.width, height: frame.height } });
   }
 
+  // --- el flujo del id ------------------------------------------------------
+  //
+  // Corre en el worker: `dialogs.*` bloquea, y bloquear el hilo de la interfaz
+  // cuelga la app en el móvil. La política de ids es del store (`resolveId`);
+  // aquí solo se traduce cada `status` al evento que la máquina espera.
+  //
+  //   repo-conflict  -> NAME_REJECTED. Un id del repo no se graba desde el
+  //                     móvil (§S). No se escribe NADA: el rechazo llega antes
+  //                     del self-test, que es quien toca el disco por primera vez.
+  //   device-exists  -> se confirma sobrescribir. Sin confirmar NO se cancela:
+  //                     se reintenta con un id nuevo sobre la UNIÓN de las dos
+  //                     capas, porque chocar con el repo sería el mismo problema.
+  //   free           -> adelante.
+  function pedirNombre() {
+    const texto = deps.prompts.ask('¿Cómo se llama esta automatización?', '');
+    if (texto === null || texto === undefined || String(texto).trim() === '') {
+      registrar('overlay: nombre vacío o cancelado, cancelando la grabación');
+      entra({ type: 'CANCEL' });
+      return;
+    }
+
+    const resuelto = store.resolveId(texto, repoTargets, deviceTargets);
+
+    if (resuelto.status === 'repo-conflict') {
+      registrar(`overlay: id '${resuelto.id}' ya está en el repo, rechazado`);
+      entra({ type: 'NAME_REJECTED', reason: 'repo-conflict' });
+      return;
+    }
+
+    if (resuelto.status === 'device-exists') {
+      if (!deps.prompts.confirm(`Ya tienes «${resuelto.id}» grabada. ¿La sustituyo?`)) {
+        const tomados = Object.keys(store.merge(repoTargets, deviceTargets));
+        const nuevo = store.uniqueId(resuelto.id, tomados);
+        registrar(`overlay: sin sustituir, se graba como '${nuevo}'`);
+        entra({ type: 'NAME', text: texto, id: nuevo });
+        return;
+      }
+    }
+
+    entra({ type: 'NAME', text: texto, id: resuelto.id });
+  }
+
   function ejecutarEfecto(efecto) {
     if (efecto.type === 'HIDE_OVERLAY') return ocultar();
     if (efecto.type === 'SHOW_OVERLAY') return mostrar();
     if (efecto.type === 'CAPTURE') return capturar();
+    if (efecto.type === 'ASK_VERIFY') {
+      const gone = deps.prompts.confirm('¿El disparador desaparece al pulsarlo?');
+      entra({ type: 'VERIFY', gone: gone === true });
+      return undefined;
+    }
+    if (efecto.type === 'ASK_NAME') return pedirNombre();
     if (efecto.type === 'TOAST') {
       toast(efecto.text);
       registrar(`overlay: toast ${efecto.text}`);
