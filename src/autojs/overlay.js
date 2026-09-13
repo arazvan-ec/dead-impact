@@ -316,6 +316,64 @@ function createOverlay(deps) {
     entra({ type: 'NAME', text: texto, id: resuelto.id });
   }
 
+  // --- self-test y guardado -------------------------------------------------
+  //
+  // El self-test es la puerta: la plantilla recién recortada tiene que hacer
+  // match sobre el frame del que salió. Hasta que la pasa NO se persiste nada
+  // definitivo —guardar antes dejaría en disco una grabación que la puerta
+  // acaba de rechazar—, así que el PNG se escribe en una ruta temporal y solo
+  // `SAVE` lo mueve a `assets/templates/`.
+  //
+  // La ruta temporal lleva un contador y nunca se repite. `screen.match`
+  // cachea las plantillas POR RUTA (`screen.js`: `plantillas[ruta]`), así que
+  // reutilizar la ruta en un reintento compararía contra la plantilla del
+  // intento anterior y el self-test dejaría de medir lo que dice medir.
+  let intentos = 0;
+  let temporalEnCurso = null;
+
+  function selfTest(efecto) {
+    const entry = efecto.entry;
+    intentos += 1;
+    temporalEnCurso = `${entry.template}.${intentos}.tmp`;
+
+    deps.storeFs.saveTemplate(ultimoFrame, efecto.rect, temporalEnCurso);
+
+    const descriptor = { template: temporalEnCurso, threshold: entry.threshold };
+    const encontrado = deps.screen.match(ultimoFrame, descriptor, entry.region);
+    const similarity = encontrado ? encontrado.similarity : 0;
+    const ok = similarity >= entry.threshold;
+
+    registrar(`overlay: self-test ${ok ? 'OK' : 'FALLA'} (${similarity} / ${entry.threshold})`);
+    if (!ok) {
+      // «No conserva nada del intento» también en disco.
+      files.remove(temporalEnCurso);
+      temporalEnCurso = null;
+    }
+
+    entra({ type: 'SELFTEST', ok: ok, similarity: similarity });
+  }
+
+  // `SAVE` solo llega tras un self-test en verde. Mueve el PNG que dejó el
+  // self-test y persiste la capa device COMPLETA; el store en memoria se
+  // actualiza en el mismo paso, que es lo que hace que la burbuja y el panel
+  // vean lo grabado sin releer el JSON.
+  function guardar(efecto) {
+    const entry = efecto.entry;
+    const id = entry.task.targetId;
+
+    if (temporalEnCurso) {
+      files.move(temporalEnCurso, entry.template);
+      temporalEnCurso = null;
+    }
+
+    deviceTargets[id] = entry;
+    deps.storeFs.saveDevice(settings.deviceStorePath, deviceTargets);
+
+    registrar(`overlay: grabada '${id}' en modo ${entry.mode}`);
+    toast(`Grabada «${entry.name}»`);
+    refrescarColor();
+  }
+
   function ejecutarEfecto(efecto) {
     if (efecto.type === 'HIDE_OVERLAY') return ocultar();
     if (efecto.type === 'SHOW_OVERLAY') return mostrar();
@@ -326,6 +384,8 @@ function createOverlay(deps) {
       return undefined;
     }
     if (efecto.type === 'ASK_NAME') return pedirNombre();
+    if (efecto.type === 'SELFTEST') return selfTest(efecto);
+    if (efecto.type === 'SAVE') return guardar(efecto);
     if (efecto.type === 'TOAST') {
       toast(efecto.text);
       registrar(`overlay: toast ${efecto.text}`);

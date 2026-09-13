@@ -984,3 +984,229 @@ test('D5 un nombre en blanco no llega al store: se trata como cancelar', () => {
     assert.deepEqual(sesion.recorder.registro.eventos[2], { type: 'CANCEL' });
   });
 });
+
+// --- D6: self-test y guardado ----------------------------------------------
+
+const RECT_EXACTO = [672, 1344, 384, 432];
+
+function conEfectoTrasCapturar(spies, efecto, over) {
+  const recorder = recorderGuionizado([
+    { state: { phase: 'PICK_TRIGGER' } },
+    { state: { phase: 'CAPTURING' }, effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }] },
+    { state: { phase: 'SAVING' }, effects: [efecto] },
+  ]);
+  const sesion = grabando(spies, Object.assign({ recorder: recorder }, over || {}));
+  sesion.recorder = recorder;
+  sesion.picker.emitir('touch', motionEvent(ACTION_UP, 1, 1));
+  return sesion;
+}
+
+test('D6 SELFTEST recorta el rectángulo EXACTO a una ruta temporal, no a assets/', () => {
+  conMocks({}, (spies) => {
+    const entry = fixtures.entradaGrabada();
+    const storeFs = storeFsFalso();
+    const sesion = conEfectoTrasCapturar(spies,
+      { type: 'SELFTEST', entry: entry, rect: RECT_EXACTO },
+      { storeFs: storeFs, screen: screenFalso({ match: { point: { x: 700, y: 1400 }, similarity: 0.93 } }) });
+
+    assert.equal(storeFs.registro.plantillas.length, 1);
+    const guardada = storeFs.registro.plantillas[0];
+    assert.deepEqual(guardada.rect, RECT_EXACTO,
+      'la plantilla es el rectángulo EXACTO; la region con margen es otra cosa');
+    assert.notEqual(guardada.ruta, entry.template,
+      'nada aterriza en assets/templates/ hasta que el self-test pasa');
+    assert.equal(spies.files.contenido(entry.template), undefined);
+    assert.deepEqual(sesion.recorder.registro.eventos[3],
+      { type: 'SELFTEST', ok: true, similarity: 0.93 });
+  });
+});
+
+test('D6 SELFTEST busca la plantilla recién escrita dentro de la region de la entrada', () => {
+  conMocks({}, (spies) => {
+    const entry = fixtures.entradaGrabada();
+    const storeFs = storeFsFalso();
+    conEfectoTrasCapturar(spies,
+      { type: 'SELFTEST', entry: entry, rect: RECT_EXACTO },
+      { storeFs: storeFs, screen: screenFalso({ match: { point: { x: 1, y: 1 }, similarity: 0.9 } }) });
+
+    assert.equal(spies.images.matchTemplate.length, 1);
+    assert.deepEqual(spies.images.matchTemplate[0].options.region, entry.region);
+    assert.equal(spies.images.matchTemplate[0].template.template,
+      storeFs.registro.plantillas[0].ruta,
+      'se busca la plantilla que se acaba de escribir, no la definitiva');
+  });
+});
+
+test('D6 self-test por debajo del umbral: ok:false y el temporal se borra', () => {
+  conMocks({}, (spies) => {
+    const entry = fixtures.entradaGrabada();
+    const storeFs = storeFsFalso();
+    const sesion = conEfectoTrasCapturar(spies,
+      { type: 'SELFTEST', entry: entry, rect: RECT_EXACTO },
+      { storeFs: storeFs, screen: screenFalso({ match: { point: { x: 1, y: 1 }, similarity: 0.4 } }) });
+
+    assert.deepEqual(sesion.recorder.registro.eventos[3],
+      { type: 'SELFTEST', ok: false, similarity: 0.4 },
+      '0.4 < threshold 0.85: la puerta la aplica el overlay, no el motor');
+    const temporal = storeFs.registro.plantillas[0].ruta;
+    assert.equal(spies.files.contenido(temporal), undefined,
+      '«no conserva nada del intento» tiene que ser cierto también en disco');
+    assert.deepEqual(spies.files.writes, [], 'y no se ha escrito ningún JSON');
+  });
+});
+
+test('D6 sin ningún match el self-test falla con similarity 0', () => {
+  conMocks({}, (spies) => {
+    const sesion = conEfectoTrasCapturar(spies,
+      { type: 'SELFTEST', entry: fixtures.entradaGrabada(), rect: RECT_EXACTO },
+      { screen: screenFalso({ match: null }) });
+
+    assert.deepEqual(sesion.recorder.registro.eventos[3],
+      { type: 'SELFTEST', ok: false, similarity: 0 });
+  });
+});
+
+test('D6 dos self-tests seguidos usan rutas temporales DISTINTAS', () => {
+  conMocks({}, (spies) => {
+    const entry = fixtures.entradaGrabada();
+    const storeFs = storeFsFalso();
+    const recorder = recorderGuionizado([
+      { state: { phase: 'PICK_TRIGGER' } },
+      { state: { phase: 'CAPTURING' }, effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }] },
+      {
+        state: { phase: 'SAVING' },
+        effects: [
+          { type: 'SELFTEST', entry: entry, rect: RECT_EXACTO },
+          { type: 'SELFTEST', entry: entry, rect: RECT_EXACTO },
+        ],
+      },
+    ]);
+    const sesion = grabando(spies, {
+      recorder: recorder,
+      storeFs: storeFs,
+      screen: screenFalso({ match: { point: { x: 1, y: 1 }, similarity: 0.4 } }),
+    });
+    sesion.picker.emitir('touch', motionEvent(ACTION_UP, 1, 1));
+
+    const rutas = storeFs.registro.plantillas.map((p) => p.ruta);
+    assert.equal(rutas.length, 2);
+    assert.notEqual(rutas[0], rutas[1],
+      '`screen.match` cachea las plantillas POR RUTA: repetir ruta devolvería la del intento anterior');
+  });
+});
+
+test('D6 SAVE mueve el PNG a assets/templates y escribe el JSON de la capa device', () => {
+  conMocks({}, (spies) => {
+    const entry = fixtures.entradaGrabada();
+    const storeFs = storeFsFalso();
+    const settings = fixtures.settingsFalsos();
+
+    // Un self-test en verde primero: SAVE mueve lo que SELFTEST dejó en temporal.
+    const recorder = recorderGuionizado([
+      { state: { phase: 'PICK_TRIGGER' } },
+      { state: { phase: 'CAPTURING' }, effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }] },
+      { state: { phase: 'SAVING' }, effects: [{ type: 'SELFTEST', entry: entry, rect: RECT_EXACTO }] },
+      { state: { phase: 'DONE' }, effects: [{ type: 'SAVE', entry: entry, rect: RECT_EXACTO }] },
+    ]);
+    const sesion = grabando(spies, {
+      recorder: recorder,
+      storeFs: storeFs,
+      settings: settings,
+      screen: screenFalso({ match: { point: { x: 1, y: 1 }, similarity: 0.93 } }),
+    });
+
+    sesion.picker.emitir('touch', motionEvent(ACTION_UP, 1, 1));
+
+    const temporal = storeFs.registro.plantillas[0].ruta;
+    assert.deepEqual(spies.files.moves, [{ origen: temporal, destino: entry.template }],
+      'temporal + move: la misma disciplina que el JSON, nunca un fichero a medias');
+    assert.notEqual(spies.files.contenido(entry.template), undefined,
+      'el PNG acaba en assets/templates/<id>@<W>x<H>.png');
+
+    assert.equal(storeFs.registro.guardados.length, 1);
+    const guardado = storeFs.registro.guardados[0];
+    assert.equal(guardado.ruta, settings.deviceStorePath);
+    assert.deepEqual(guardado.targets['bolsa-de-loot'], entry,
+      'la entrada se archiva bajo task.targetId, que es el id que resolvió el flujo');
+    assert.equal(guardado.targets['bolsa-de-loot'].mode, 'detect',
+      'toda automatización nace en detect (§S)');
+  });
+});
+
+test('D6 SELFTEST y SAVE corren en el worker, no en el hilo de la interfaz', () => {
+  conMocks({}, (spies) => {
+    const entry = fixtures.entradaGrabada();
+    const recorder = recorderGuionizado([
+      { state: { phase: 'PICK_TRIGGER' } },
+      { state: { phase: 'CAPTURING' }, effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }] },
+      { state: { phase: 'SAVING' }, effects: [{ type: 'SELFTEST', entry: entry, rect: RECT_EXACTO }] },
+      { state: { phase: 'DONE' }, effects: [{ type: 'SAVE', entry: entry, rect: RECT_EXACTO }] },
+    ]);
+    const sesion = grabando(spies, {
+      recorder: recorder,
+      screen: screenFalso({ match: { point: { x: 1, y: 1 }, similarity: 0.93 } }),
+    });
+
+    sesion.picker.emitir('touch', motionEvent(ACTION_UP, 1, 1));
+
+    assert.equal(spies.threads.length, 1, 'un worker para toda la cadena de efectos');
+    const enElWorker = spies.threads[0].eventos.map((e) => e.tipo);
+    ['images.save', 'images.matchTemplate', 'files.move', 'files.write'].forEach((tipo) => {
+      assert.ok(enElWorker.indexOf(tipo) !== -1, `${tipo} tiene que correr en el worker`);
+    });
+  });
+});
+
+test('D6 al terminar en DONE el picker se cierra y la burbuja vuelve', () => {
+  conMocks({}, (spies) => {
+    const entry = fixtures.entradaGrabada();
+    const recorder = recorderGuionizado([
+      { state: { phase: 'PICK_TRIGGER' } },
+      { state: { phase: 'CAPTURING' }, effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }] },
+      { state: { phase: 'DONE' }, effects: [{ type: 'SAVE', entry: entry, rect: RECT_EXACTO }, { type: 'SHOW_OVERLAY' }] },
+    ]);
+    const sesion = grabando(spies, {
+      recorder: recorder,
+      screen: screenFalso({ match: { point: { x: 1, y: 1 }, similarity: 0.93 } }),
+    });
+
+    sesion.picker.emitir('touch', motionEvent(ACTION_UP, 1, 1));
+
+    assert.equal(sesion.picker.cerrada, true);
+    assert.deepEqual(spies.floaty.windows[0].tamano, { width: -2, height: -2 });
+  });
+});
+
+test('D6 lo grabado entra en el store en memoria: la burbuja lo ve al instante', () => {
+  conMocks({}, (spies) => {
+    const restaurar = conVistasHijas(IDS_BURBUJA);
+    try {
+      const entry = fixtures.entradaGrabada({ mode: 'act' });
+      const settings = fixtures.settingsFalsos({ dryRun: false });
+      const recorder = recorderGuionizado([
+        { state: { phase: 'PICK_TRIGGER' } },
+        { state: { phase: 'CAPTURING' }, effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }] },
+        { state: { phase: 'DONE' }, effects: [{ type: 'SAVE', entry: entry, rect: RECT_EXACTO }] },
+      ]);
+      const armado = dependencias({
+        log: spies.log,
+        recorder: recorder,
+        settings: settings,
+        screen: screenFalso({ match: { point: { x: 1, y: 1 }, similarity: 0.93 } }),
+      });
+      const overlay = cargarOverlay().createOverlay(armado.deps);
+      overlay.start();
+      // Con vistas hijas el control vive en la hija, que es la forma del móvil.
+      spies.floaty.windows[0].record.emitir('click');
+      const raiz = spies.floaty.windows[0].raiz;
+
+      spies.floaty.rawWindows[0].emitir('touch', motionEvent(ACTION_UP, 1, 1));
+
+      const ultimo = raiz.attrs[raiz.attrs.length - 1];
+      assert.match(ultimo.valor, /ff0000/i,
+        'el store en memoria es la fuente de verdad del run: nadie relee el JSON');
+    } finally {
+      restaurar();
+    }
+  });
+});
