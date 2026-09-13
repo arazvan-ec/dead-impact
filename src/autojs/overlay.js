@@ -50,6 +50,11 @@ function createOverlay(deps) {
   let estadoGrabacion = null;
   let ultimoFrame = null;
   const suscriptores = [];
+  // Suscriptores al cambio de modo. Es un canal aparte del de comandos porque
+  // lleva datos (que id y a que modo) y porque quien lo necesita es el bucle,
+  // no la interfaz: el watcher relee `cfg.mode` en cada vuelta y sin este aviso
+  // el cfg que tiene en la mano no se entera de lo que toco el panel.
+  const suscriptoresModo = [];
   const cola = [];
   let trabajando = false;
 
@@ -78,13 +83,15 @@ function createOverlay(deps) {
 
   // --- modos: qué automatizaciones podrían pulsar de verdad ----------------
   //
-  // El default `act` para un target sin `mode` es el mismo que fija
-  // `config-validate.effective`. Se repite aquí porque `src/autojs/` no puede
-  // requerir `src/core/` y la burbuja tiene que pintarse antes de que exista
-  // ningún `cfg` resuelto. Es la única política duplicada del módulo y está
-  // anotada en el PR.
+  // El default de un target sin `mode` sale del STORE, que es donde vive
+  // (`target-store.MODO_POR_DEFECTO`) y de donde lo importa tambien
+  // `config-validate.effective`. `src/autojs/` no puede requerir `src/core/`,
+  // pero el store llega inyectado: con la copia literal que habia aqui, la fila
+  // que pinta el panel y la que ejecuta el watcher discreparian para la misma
+  // entrada en cuanto una de las dos cambiara.
   function modoDe(target) {
-    return target && target.mode !== undefined ? target.mode : 'act';
+    if (target && target.mode !== undefined) return target.mode;
+    return store.MODO_POR_DEFECTO;
   }
 
   function algunaEnAct() {
@@ -176,7 +183,7 @@ function createOverlay(deps) {
   // y no reabra lo que se está cerrando.
   function entra(evento) {
     if (!estadoGrabacion) return;
-    const salida = deps.recorder.step(estadoGrabacion, evento);
+    const salida = deps.recorder.step(estadoGrabacion, comoLoEsperaLaMaquina(evento));
     estadoGrabacion = salida.state;
 
     if (salida.state.phase === 'DONE' || salida.state.phase === 'CANCELLED') {
@@ -187,9 +194,30 @@ function createOverlay(deps) {
     encolar(salida.effects);
   }
 
+  // En `PICK_ACTION` el toque ya no delimita nada: elige DONDE pulsar, y la
+  // maquina espera ahi su propio evento (`ACTION`), no el `UP` crudo del
+  // arrastre. Traducirlo es de este lado, que es el unico que sabe en que fase
+  // esta la grabacion.
+  //
+  // Un toque DENTRO del rectangulo del disparador vale `point: null`, que es
+  // «pulsar el propio disparador» (el punto del match). No es un atajo: un
+  // `tapAt` fijo se queda donde estaba el objetivo al grabar, asi que para el
+  // disparador mismo el punto del match es la unica respuesta que lo sigue.
+  function comoLoEsperaLaMaquina(evento) {
+    if (evento.type !== 'UP' || estadoGrabacion.phase !== 'PICK_ACTION') return evento;
+    const rect = estadoGrabacion.rect;
+    const dentro = !!rect
+      && evento.x >= rect[0] && evento.x <= rect[0] + rect[2]
+      && evento.y >= rect[1] && evento.y <= rect[1] + rect[3];
+    return { type: 'ACTION', point: dentro ? null : { x: evento.x, y: evento.y } };
+  }
+
   function empezarGrabacion() {
     if (picker) return;
-    estadoGrabacion = deps.recorder.init();
+    // La maquina lee `minRectPx`, `regionMarginPx` y `defaultThreshold` de su
+    // propio state: los settings entran en `init`, no por un tercer argumento
+    // de `step` (nota 1 del PR del Stream B).
+    estadoGrabacion = deps.recorder.init(settings);
     abrirPicker();
     entra({ type: 'START' });
   }
@@ -297,9 +325,25 @@ function createOverlay(deps) {
 
     const resuelto = store.resolveId(texto, repoTargets, deviceTargets);
 
+    // `slugify` normaliza la forma pero no puede INVENTAR caracteres: «!!!»
+    // deja el id vacio y «ok» deja uno de dos letras, y los dos salen con
+    // `status: 'free'`. El espacio de ids es uno solo para las dos capas
+    // (`add-tap-task` §Rules regla 1: 3-32), asi que grabarlos dejaria en disco
+    // una entrada con un id que la promocion a la capa repo aborta —y con el id
+    // vacio, una plantilla llamada `@<W>x<H>.png`—. Volver a preguntar es del
+    // flujo, que es el unico que puede: la nota 4 del PR del Stream A lo deja
+    // dicho al renunciar a forzar el minimo dentro de `slugify`.
+    if (resuelto.id.length < ID_MIN || resuelto.id.length > ID_MAX) {
+      registrar(`overlay: '${texto}' no da un id usable ('${resuelto.id}'), rechazado`);
+      entra({ type: 'NAME_REJECTED', reason: 'forma' });
+      return;
+    }
+
     if (resuelto.status === 'repo-conflict') {
       registrar(`overlay: id '${resuelto.id}' ya está en el repo, rechazado`);
-      entra({ type: 'NAME_REJECTED', reason: 'repo-conflict' });
+      // `reason` es el vocabulario de la maquina ('repo' | 'device'), no el
+      // `status` del store: es quien redacta el aviso a partir de el.
+      entra({ type: 'NAME_REJECTED', reason: 'repo' });
       return;
     }
 
@@ -452,6 +496,7 @@ function createOverlay(deps) {
 
     pintarPanel();
     refrescarColor();
+    suscriptoresModo.forEach((cb) => { cb(id, nuevo); });
     // Persistir bloquea (`files.write`): al worker, como todo lo demás.
     encolar([{ type: 'SAVE_DEVICE' }]);
   }
@@ -463,6 +508,10 @@ function createOverlay(deps) {
   // watcher consulta (`isRunning`/`isCancelled`) y del interruptor maestro.
   function onCommand(cb) {
     suscriptores.push(cb);
+  }
+
+  function onModeChange(cb) {
+    suscriptoresModo.push(cb);
   }
 
   function emitirComando(nombre) {
@@ -570,11 +619,17 @@ function createOverlay(deps) {
     start: start,
     setStatus: setStatus,
     onCommand: onCommand,
+    onModeChange: onModeChange,
     isRunning: isRunning,
     isCancelled: isCancelled,
     release: release,
   };
 }
+
+// La forma del id, que es una sola para las dos capas del store: la fija
+// `add-tap-task.md` §Rules regla 1 y la comparte `target-store.slugify`.
+const ID_MIN = 3;
+const ID_MAX = 32;
 
 // Los cinco controles de la burbuja. El id del control ES el comando que
 // emite: una sola lista, y el layout no puede desalinearse del dispatch.

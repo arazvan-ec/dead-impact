@@ -314,18 +314,15 @@ test('las vistas se crean y se cierran dentro de ui.run', () => {
 // aplica `toggleMode` y guarda con `store-fs`.
 //
 // `toggleMode` vive en `src/core/target-store.js` (Job 1) y su tabla la fija el
-// plan §Contratos entre streams. Se reproduce aquí, en el test, por la misma
-// regla que obliga al panel a no calcularlo: `src/autojs/` no puede requerir
-// `src/core/`. Cablear el de verdad es del Job 6.
+// plan §Contratos entre streams. El panel no puede requerirlo —`src/autojs/` no
+// requiere `src/core/`— pero este fichero corre en Node y sí: se usa el DE
+// VERDAD, que es lo que el Job 6 tenía que cablear. Con la copia que había
+// aquí, la métrica habría seguido en verde contra una tabla que ya no fuera la
+// del módulo que corre en el móvil.
 
 const RUTA_STORE = 'data/targets.json';
 
-function toggleMode(actual, fila) {
-  // detector: off→detect ; detect|act→off   (apagar el detector apaga la acción)
-  if (fila === 'detector') return actual === 'off' ? 'detect' : 'off';
-  // action:   act→detect ; off|detect→act   (encender la acción enciende el detector)
-  return actual === 'act' ? 'detect' : 'act';
-}
+const { toggleMode } = require('../src/core/target-store');
 
 const RUTA_STORE_FS = path.join(__dirname, '..', 'src', 'autojs', 'store-fs.js');
 

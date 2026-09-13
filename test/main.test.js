@@ -1,0 +1,287 @@
+'use strict';
+
+// `main.js` es el composition root y hasta ahora solo se probaba con
+// `node --check`, que dice que parsea. Lo que un cableado mal hecho rompe sin
+// dejar de ser sintaxis válida es otra cosa: la cuarentena de una entrada
+// inválida, soltar los recursos cuando el bucle revienta y resolver la
+// geometría una vez por id y no una por frame.
+//
+// El fichero se ejecuta al requerirlo (`main();` al final) y eso NO se arregla
+// con un guard de autorun: `require.main` es un nodismo que Rhino no define, así
+// que en el móvil evaluaría a falso y la app no arrancaría —fallo mudo, en
+// producción, para ganar comodidad aquí—. Está en `test/rhino-compat` §REGLAS y
+// pone la suite roja. Se requiere y se deja correr, con
+// `delete require.cache` entre escenarios.
+//
+// Los colaboradores se espían por ENVOLTURA sobre el módulo ya cacheado:
+// `main.js` requiere el mismo objeto, así que ve el envoltorio y el resto del
+// cableado sigue siendo el de verdad.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const mocks = require('./mocks/autojs-globals.js');
+
+const scaling = require('../src/core/scaling.js');
+const screenModule = require('../src/autojs/screen.js');
+const overlayModule = require('../src/autojs/overlay.js');
+const watcherModule = require('../src/core/watcher.js');
+const settings = require('../src/config/settings.js');
+
+const RUTA_MAIN = require.resolve('../main.js');
+
+// Una grabada válida: la misma forma que deja el flujo de F1.
+const GRABADA = {
+  template: 'assets/templates/bolsa-de-loot@1080x2340.png',
+  region: [648, 1320, 432, 480],
+  threshold: 0.85,
+  mode: 'detect',
+  name: 'Bolsa de loot',
+  tapAt: { x: 864, y: 1560 },
+  baseResolution: { width: 1080, height: 2340 },
+  task: { targetId: 'bolsa-de-loot', verify: 'target-gone' },
+};
+
+// Y una rota: el threshold fuera de rango es un error de ESA entrada, así que
+// `byId` lo agrupa bajo su id y la cuarentena puede aislarla.
+const ROTA = Object.assign({}, GRABADA, {
+  threshold: 4,
+  name: 'Rota',
+  task: { targetId: 'rota', verify: 'none' },
+});
+
+function conMain(opciones, cuerpo) {
+  const o = opciones || {};
+  const store = o.store === undefined ? { 'bolsa-de-loot': GRABADA, rota: ROTA } : o.store;
+  const spies = mocks.install(Object.assign({
+    files: { 'data/targets.json': JSON.stringify(store) },
+  }, o.mocks || {}));
+
+  const originales = {
+    scaleRect: scaling.scaleRect,
+    createScreen: screenModule.createScreen,
+    createOverlay: overlayModule.createOverlay,
+    createWatcher: watcherModule.createWatcher,
+    maxRuntimeMs: settings.stops.maxRuntimeMs,
+  };
+
+  // El bucle real para en su primera vuelta por la regla 2 (`now - startedAt >=
+  // maxRuntimeMs`), que es la forma de conducirlo sin doblarlo: se muta el
+  // `settings` YA cacheado, que es el mismo objeto que `main.js` tiene.
+  //
+  // Efecto colateral aprovechado: un `maxRuntimeMs` de 0 es además un settings
+  // INVÁLIDO (`settings.stops.maxRuntimeMs debe ser un número > 0`), así que
+  // cada escenario recorre también el camino del error que no es de ningún id.
+  // Su caso propio está abajo.
+  settings.stops.maxRuntimeMs = 0;
+
+  const registro = { escalados: [], watchers: [], liberadas: { screen: 0, overlay: 0 } };
+
+  scaling.scaleRect = function (rect, baseRes, deviceRes) {
+    registro.escalados.push({ rect: rect, baseRes: baseRes });
+    return originales.scaleRect(rect, baseRes, deviceRes);
+  };
+  screenModule.createScreen = function (deps) {
+    const real = originales.createScreen(deps);
+    return Object.assign({}, real, {
+      release: function () { registro.liberadas.screen += 1; return real.release(); },
+    });
+  };
+  overlayModule.createOverlay = function (deps) {
+    const real = originales.createOverlay(deps);
+    registro.overlay = Object.assign({}, real, {
+      release: function () { registro.liberadas.overlay += 1; return real.release(); },
+    });
+    return registro.overlay;
+  };
+  watcherModule.createWatcher = function (deps) {
+    registro.watchers.push(deps);
+    const real = originales.createWatcher(deps);
+    return {
+      run: function () {
+        if (o.watcherLanza) throw new Error('boom en el bucle');
+        return real.run();
+      },
+    };
+  };
+
+  try {
+    delete require.cache[RUTA_MAIN];
+    require(RUTA_MAIN);
+    registro.burbuja = spies.floaty.windows[0];
+    cuerpo(spies, registro);
+  } finally {
+    delete require.cache[RUTA_MAIN];
+    scaling.scaleRect = originales.scaleRect;
+    screenModule.createScreen = originales.createScreen;
+    overlayModule.createOverlay = originales.createOverlay;
+    watcherModule.createWatcher = originales.createWatcher;
+    settings.stops.maxRuntimeMs = originales.maxRuntimeMs;
+    mocks.uninstall();
+  }
+}
+
+function arrancarBucle(registro) {
+  registro.burbuja.emitir('run');
+  return registro.watchers[registro.watchers.length - 1];
+}
+
+test('F3 la burbuja es la interfaz por defecto: el script la pinta y NO arranca el bucle solo', () => {
+  conMain({}, (spies, registro) => {
+    assert.equal(spies.floaty.windows.length, 1, 'una burbuja, creada al arrancar');
+    assert.deepEqual(registro.watchers, [],
+      'sin ▶ no hay bucle: `dryRun` y la burbuja son las dos salvaguardas del arranque');
+    assert.ok(spies.toasts.some((t) => /dryRun/.test(t)), 'y el aviso de dryRun se da al arrancar');
+  });
+});
+
+test('F3 ▶ arranca el watcher con las automatizaciones de las DOS capas', () => {
+  conMain({}, (spies, registro) => {
+    const deps = arrancarBucle(registro);
+
+    assert.deepEqual(deps.automations.map((a) => a.id).sort(),
+      ['bolsa-de-loot', 'close-loot-bag'],
+      'la capa repo y la device se funden por id: el bucle las vigila a la vez');
+    assert.equal(deps.deviceRes.width, 1080);
+    assert.equal(typeof deps.isCancelled, 'function', '■ de la burbuja es el stop del bucle');
+  });
+});
+
+test('F3 una entrada inválida queda en cuarentena con su toast y las otras DOS arrancan', () => {
+  conMain({}, (spies, registro) => {
+    const deps = arrancarBucle(registro);
+
+    const ids = deps.automations.map((a) => a.id);
+    assert.equal(ids.indexOf('rota'), -1, 'la inválida no entra en el bucle');
+    assert.equal(ids.length, 2, 'y las otras dos arrancan: no arrancar dejaría al owner sin interfaz');
+    assert.ok(spies.toasts.some((t) => /rota.*cuarentena/i.test(t)),
+      `el owner tiene que saber cuál se ha quedado fuera: ${spies.toasts.join(' | ')}`);
+  });
+});
+
+test('F3 la task sale de src/tasks/ para las del repo y de la entrada para las grabadas', () => {
+  conMain({}, (spies, registro) => {
+    const deps = arrancarBucle(registro);
+    const porId = {};
+    deps.automations.forEach((a) => { porId[a.id] = a.cfg; });
+
+    assert.equal(porId['close-loot-bag'].verify, 'target-gone');
+    assert.equal(porId['bolsa-de-loot'].verify, 'target-gone',
+      'una grabada no tiene fichero en src/tasks/: lleva su task dentro');
+    assert.equal(porId['bolsa-de-loot'].fallback.enabled, false,
+      'y nace sin fallback: el tap a ciegas no se enciende desde el móvil');
+  });
+});
+
+test('F3 `scaleRect` se resuelve UNA vez por id, no una por frame, y con SU baseResolution', () => {
+  conMain({}, (spies, registro) => {
+    const deps = arrancarBucle(registro);
+
+    assert.equal(registro.escalados.length, deps.automations.length,
+      'dos multiplicaciones por frame para un valor que no cambia es lo que esto evita');
+    const bases = registro.escalados.map((e) => e.baseRes.height).sort();
+    assert.deepEqual(bases, [2340, 2400],
+      'cada una con la baseResolution de su entrada: la grabada trae la del móvil que la grabó');
+  });
+});
+
+test('F3 si el watcher lanza, `screen.release()` y `overlay.release()` corren UNA vez cada uno', () => {
+  conMain({ watcherLanza: true }, (spies, registro) => {
+    arrancarBucle(registro);
+
+    assert.deepEqual(registro.liberadas, { screen: 1, overlay: 1 },
+      'las plantillas cacheadas y las ventanas floaty son recursos del sistema');
+    assert.ok(spies.toasts.some((t) => /boom en el bucle/.test(t)),
+      'y el error no se traga: la burbuja se cierra diciendo por qué');
+  });
+});
+
+test('F3 el bucle corre en un worker: el hilo de la interfaz no se queda bloqueado', () => {
+  conMain({}, (spies, registro) => {
+    const antes = spies.threads.length;
+    arrancarBucle(registro);
+
+    assert.equal(spies.threads.length, antes + 1,
+      'el bucle bloquea durante minutos; arrancarlo en el handler congelaría ■');
+  });
+});
+
+test('F3 conmutar el modo desde el panel llega al cfg VIVO del bucle', () => {
+  conMain({}, (spies, registro) => {
+    const deps = arrancarBucle(registro);
+    const grabada = deps.automations.filter((a) => a.id === 'bolsa-de-loot')[0];
+    assert.equal(grabada.cfg.mode, 'detect');
+
+    // Lo que hace el owner en el paso 3 del Job 7: ve que detecta bien y arma
+    // la acción. El watcher relee `cfg.mode` en cada vuelta precisamente por esto.
+    registro.burbuja.emitir('panel');
+    spies.floaty.windows[1].emitir('toggle:bolsa-de-loot:action');
+
+    assert.equal(grabada.cfg.mode, 'act',
+      'sin este canal, activar la acción no haría nada hasta el ▶ siguiente');
+  });
+});
+
+test('F3 sin permiso de superposición no hay bucle ni recursos colgando', () => {
+  conMain({ mocks: { floatyPermission: false } }, (spies, registro) => {
+    assert.deepEqual(registro.watchers, []);
+    assert.ok(spies.toasts.some((t) => /superposici/i.test(t)));
+    assert.equal(registro.burbuja, undefined, 'sin permiso no se crea ninguna ventana');
+  });
+});
+
+test('F3 sin ninguna automatización utilizable se avisa y no se arranca el bucle', () => {
+  // La capa repo sigue teniendo `close-loot-bag`, así que para quedarse sin
+  // nada hay que romperla desde la capa device, que es lo que pisa por campo.
+  conMain({ store: { 'close-loot-bag': { threshold: 9 } } }, (spies, registro) => {
+    registro.burbuja.emitir('run');
+
+    assert.deepEqual(registro.watchers, []);
+    assert.ok(spies.toasts.some((t) => /graba una/i.test(t)));
+  });
+});
+
+test('F3 un settings inválido se AVISA por toast, no solo por consola, y el run sigue', () => {
+  // Antes de este cableado, un settings inválido paraba el arranque entero con
+  // su aviso. Degradarlo a `console.log` habría cambiado «no arranco y te digo
+  // por qué» por «arranco raro y no te lo digo»: en el móvil nadie está mirando
+  // la consola de AutoJS6.
+  conMain({}, (spies, registro) => {
+    const deps = arrancarBucle(registro);
+
+    assert.ok(spies.toasts.some((t) => /settings inválidos/i.test(t)),
+      `el error de settings tiene que verse: ${spies.toasts.join(' | ')}`);
+    assert.equal(deps.automations.length, 2,
+      'y no pone en cuarentena a nadie: no es culpa de ninguna entrada');
+  });
+});
+
+test('F3 una entrada device que declara `fallback` queda en CUARENTENA', () => {
+  // La salvaguarda mayor del spec. `validate` decide la capa por el id, así que
+  // un registro device con el id de un target del REPO contaba como repo y su
+  // `fallback` pasaba el filtro: bastaba editar el JSON a mano para encender el
+  // tap a ciegas por coordenadas sin haberlas calibrado.
+  conMain({
+    store: { 'close-loot-bag': { fallback: { x: 999, y: 999, enabled: true } } },
+  }, (spies, registro) => {
+    registro.burbuja.emitir('run');
+
+    const deps = registro.watchers[registro.watchers.length - 1];
+    const ids = deps ? deps.automations.map((a) => a.id) : [];
+    assert.equal(ids.indexOf('close-loot-bag'), -1,
+      'la entrada manipulada no corre');
+    assert.ok(spies.toasts.some((t) => /fallback/i.test(t) && /cuarentena/i.test(t)),
+      `y se dice por qué: ${spies.toasts.join(' | ')}`);
+  });
+});
+
+test('F3 un run que termina normal NO suelta la burbuja ni las plantillas', () => {
+  // La otra mitad del caso de arriba: soltarlas en un `finally` cerraría la
+  // burbuja al primer ■, y con ella la única interfaz desde la que se vuelve a
+  // pulsar ▶ o se graba. Solo un error del bucle justifica cerrar.
+  conMain({}, (spies, registro) => {
+    arrancarBucle(registro);
+
+    assert.deepEqual(registro.liberadas, { screen: 0, overlay: 0 },
+      'el run ha terminado, pero la burbuja sigue siendo la interfaz');
+  });
+});

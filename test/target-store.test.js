@@ -300,3 +300,38 @@ test("toggleMode: un modo ausente vale 'act', igual que en effective()", () => {
 test('toggleMode: una fila desconocida no cambia el modo', () => {
   assert.equal(toggleMode('detect', 'lo-que-sea'), 'detect');
 });
+
+// --- Job 6: la capa device no aporta `fallback`, por construcción -----------
+
+test('merge descarta `fallback` de la capa device aunque el id sea del repo', () => {
+  // `validate` decide la capa por el ID (`sourceOf`), así que un registro device
+  // con el id de un target del repo contaba como repo y su `fallback` pasaba el
+  // filtro entero: editar `data/targets.json` a mano encendía el tap a ciegas
+  // por coordenadas sin haberlas calibrado, que es la salvaguarda mayor del
+  // spec. Aquí se cierra por construcción; el aviso lo da el composition root.
+  const repo = { bolsa: { template: 't.png', fallback: { x: 1, y: 2, enabled: false } } };
+  const device = { bolsa: { mode: 'act', fallback: { x: 999, y: 999, enabled: true } } };
+
+  const fundido = merge(repo, device);
+
+  assert.deepEqual(fundido.bolsa.fallback, { x: 1, y: 2, enabled: false },
+    'el fallback que sobrevive es el del repositorio, sin tocar');
+  assert.equal(fundido.bolsa.mode, 'act', 'y el resto de la capa device sí pisa');
+});
+
+test('merge descarta `fallback` también de un id que solo existe en la capa device', () => {
+  const fundido = merge({}, { grabada: { mode: 'detect', fallback: { x: 1, y: 2, enabled: true } } });
+
+  assert.equal(Object.prototype.hasOwnProperty.call(fundido.grabada, 'fallback'), false);
+  assert.deepEqual(fundido.grabada, { mode: 'detect' });
+});
+
+test('merge ignora las claves que no son un id sino una trampa del prototipo', () => {
+  // Los ids de la capa device vienen de un JSON que se puede editar a mano, sin
+  // pasar por `slugify`. `targets['__proto__'] = …` no crea una entrada: cambia
+  // el prototipo del objeto y el registro desaparece del fundido en silencio.
+  const fundido = merge({}, JSON.parse('{"__proto__": {"mode": "act"}, "buena": {"mode": "detect"}}'));
+
+  assert.deepEqual(Object.keys(fundido), ['buena']);
+  assert.equal(Object.prototype.mode, undefined, 'y nada se ha colado en el prototipo');
+});

@@ -6,7 +6,7 @@ va en orden y **no** se salta pasos: cada uno deja algo comprobado antes de
 que el siguiente pueda fallar por dos motivos a la vez.
 
 Regla que atraviesa toda la guía: **el primer arranque siempre es en
-`dryRun`**. En `dryRun` el runner calcula el tap y lo escribe en el log pero no
+`dryRun`**. En `dryRun` el bucle calcula el tap y lo escribe en el log pero no
 lo ejecuta. Un target mal configurado en `dryRun` es una línea de log rara; en
 modo real es un dedo fantasma pulsando cosas dentro del juego.
 
@@ -42,7 +42,24 @@ Comprobación: al lanzar el script no se queda colgado en el primer paso.
 Comprobación: el log del arranque incluye la resolución resuelta, del estilo
 `env: listo — resolución del dispositivo 1080x2400`.
 
-## 4. Copiar el proyecto al móvil
+## 4. Conceder el permiso de superposición (la burbuja)
+
+La interfaz del script **es** una burbuja flotante sobre el juego, así que
+Android tiene que dejarla dibujar encima de otras apps.
+
+1. Ajustes del sistema → Aplicaciones → AutoJS6 → **Mostrar sobre otras
+   aplicaciones** → permitir. El script también abre esa pantalla por ti la
+   primera vez que se lo encuentra denegado.
+2. Sin el permiso, el script avisa por toast («Sin permiso de superposición: no
+   puedo mostrar la burbuja») y **termina sin reintentar**, igual que con la
+   captura: encadenar comprobaciones solo repite el diálogo sin que hayas tenido
+   ocasión de conceder nada.
+
+Comprobación: al lanzar el script aparece la burbuja con sus cinco controles
+—● grabar, ▶ arrancar, ■ parar, 🛡 dryRun y ☰ panel— y se puede arrastrar por
+la pantalla.
+
+## 5. Copiar el proyecto al móvil
 
 Copia la carpeta del repo (con `project.json` en la raíz) al almacenamiento del
 móvil, dentro de la carpeta de scripts de AutoJS6.
@@ -59,14 +76,18 @@ Vías cómodas para copiar: cable USB, la extensión de VS Code para AutoJS6
 
 Comprobación: AutoJS6 lista el proyecto y lo abre sin error de sintaxis.
 
-## 5. Primer arranque en `dryRun`
+## 6. Primer arranque en `dryRun`
 
 `dryRun: true` es el default de `src/config/settings.js`. Antes de tocar nada,
 **confirma que sigue en `true`**.
 
+El script **no arranca el bucle solo**: pinta la burbuja y espera. Quien lo
+arranca es ▶, y ■ lo para en cualquier momento. Es la segunda salvaguarda del
+arranque, junto al `dryRun`: lanzar el script nunca pulsa nada por su cuenta.
+
 1. Abre el juego y ponte en la pantalla donde vive el elemento a automatizar
    (para `close-loot-bag`: con la bolsa de loot abierta).
-2. Lanza el script.
+2. Lanza el script y pulsa **▶** en la burbuja.
 3. Mira el log. Lo que buscas:
    - `env: listo — resolución del dispositivo <W>x<H>` — coincide con la
      resolución nativa del móvil.
@@ -78,9 +99,89 @@ Comprobación: AutoJS6 lista el proyecto y lo abre sin error de sintaxis.
 
 Comprobación: el punto que sale en el log cae donde está el elemento en
 pantalla. Si cae desplazado, el problema es de escalado o de plantilla, no de
-tap — revisa el paso 6 antes de seguir.
+tap — revisa el paso 10 antes de seguir.
 
-## 6. Fijar el `threshold` leyendo el log de `similarity`
+## 7. Grabar una automatización sin salir del juego
+
+Esto es lo que evita tener que volver al ordenador para dar de alta cada
+elemento que hay que pulsar. La grabación **nunca pulsa nada**: mientras está
+abierta, el selector se come todos los toques y el juego no recibe ninguno.
+
+1. Pulsa **●** en la burbuja. La pantalla pasa a ser un selector.
+2. **Arrastra un recuadro** sobre el elemento que quieres detectar. Un toque
+   suelto no vale: por debajo de 24 px de lado se avisa y se vuelve a empezar
+   —un toque no es un arrastre—. Lo que recuadres es la plantilla, así que
+   ajústalo al elemento y deja fuera el fondo que cambia.
+3. Al soltar, la burbuja y el selector se ocultan y se captura la pantalla. Es
+   deliberado y en ese orden: si el overlay siguiera visible saldría dentro del
+   PNG, y eso no se descubre hasta que el match empieza a fallar.
+4. **Toca dónde hay que pulsar.** Si tocas *dentro* del recuadro, se graba
+   «pulsar el propio disparador» y el tap seguirá al elemento allá donde
+   aparezca. Si tocas fuera, se graba ese punto fijo.
+5. Responde a **«¿el disparador desaparece al pulsarlo?»**. Un sí graba el
+   verify `target-gone` (el propio elemento desapareciendo es la confirmación);
+   un no, `none`.
+6. Escribe el **nombre**. De ahí sale el id. Un nombre que ya use una
+   automatización del repositorio se rechaza —esas se editan en git, no desde el
+   móvil— y uno que ya tengas grabado pregunta si lo sustituyes.
+7. El script hace un **self-test**: busca la plantilla recién recortada sobre la
+   captura de la que salió. Si no se reconoce a sí misma, avisa con la medida y
+   vuelve al paso 2 **sin haber escrito nada**. Solo cuando pasa se guardan el
+   PNG y la entrada.
+
+Comprobación: aparece el toast «Grabada «<nombre>»» y en el log la línea
+`overlay: grabada '<id>' en modo detect`.
+
+## 8. El panel: los dos conmutadores de cada automatización
+
+**☰** abre la lista de automatizaciones —las del repositorio y las grabadas, en
+la misma lista— con **dos filas por automatización**:
+
+| Fila | Qué enciende |
+| --- | --- |
+| Detectar `<nombre>` | El detector: la busca en pantalla y registra lo que ve. |
+| `Pulsar automáticamente` | La acción: además, pulsa. |
+
+Los dos conmutadores son un solo estado de tres valores (`off` → `detect` →
+`act`) y no se pueden contradecir: apagar el detector apaga la acción, y
+encender la acción enciende el detector. Una automatización recién grabada nace
+en **`detect`**, siempre — observarla antes de dejarla pulsar es el paso que
+hace que un recuadro mal hecho salga barato.
+
+El orden para dar por buena una grabación es este:
+
+1. Con ▶ corriendo y la automatización en `detect`, mira el log: tiene que salir
+   su `similarity` cuando el elemento está en pantalla y la línea del tap que
+   **habría** dado, con su punto.
+2. Si el punto es correcto, enciende la fila 2 desde el panel. El cambio llega
+   al bucle **en marcha**: no hace falta parar y volver a arrancar.
+3. El tap solo llega a ejecutarse si además el `dryRun` global está apagado
+   (🛡). Son dos llaves distintas y las dos tienen que estar abiertas: la burbuja
+   se pone **roja** exactamente cuando lo están y hay taps reales posibles.
+
+## 9. Sincronizar `data/targets.json` al repositorio
+
+Lo que grabas vive en el móvil, en `data/targets.json`, y los PNG en
+`assets/templates/`. El repo trackea ese fichero (empieza en `{}`) y el sync es
+**manual y por git**, a propósito: así cada grabación pasa por un diff que se
+puede leer antes de quedarse.
+
+1. Copia del móvil al repo `data/targets.json` y los PNG nuevos de
+   `assets/templates/`.
+2. `bash run-tests.sh`. La suite valida la **fusión** de las dos capas, así que
+   una grabación que no arrancaría en el móvil se ve aquí antes de commitear.
+3. Commitea las dos cosas juntas: una entrada sin su PNG no detecta nada.
+4. Opcional: promover la automatización a la capa del repositorio
+   (`src/config/targets.js` + `src/tasks/`) con `/flywheel-run add-tap-task`.
+   Solo merece la pena para las que quieras versionar y calibrar en serio; una
+   grabación se queda perfectamente en la capa device.
+
+El fichero se escribe **entero y por sustitución atómica** (temporal + move), así
+que nunca te vas a encontrar un JSON a medias aunque el móvil se apague
+grabando. Y una entrada grabada **no puede** traer `fallback`: el tap a ciegas
+por coordenadas solo se habilita desde el repositorio, después de calibrarlo.
+
+## 10. Fijar el `threshold` leyendo el log de `similarity`
 
 `screen.match()` **no** aplica el umbral del target: le pide al motor un suelo
 interno bajo (0.5) y devuelve siempre el mejor candidato con su similitud. Eso
@@ -101,7 +202,7 @@ dentro del adaptador escondería justo los frames que hay que mirar.
    debajo del suelo interno de 0.5: la plantilla es de otra resolución o está
    reescalada. Recórtala de nuevo desde una captura nativa.
 
-## 7. Primer tap real, **fuera del juego**
+## 11. Primer tap real, **fuera del juego**
 
 Solo cuando el `dryRun` da puntos correctos y el threshold está fijado:
 
@@ -116,11 +217,14 @@ Solo cuando el `dryRun` da puntos correctos y el threshold está fijado:
 Los stops (`maxRuntimeMs`, `maxTaps`, `maxConsecutiveMisses`) son la red de
 seguridad: no los subas hasta que una pasada corta haya salido limpia.
 
-## 8. Cuando algo va mal
+## 12. Cuando algo va mal
 
 | Síntoma | Causa habitual |
 | --- | --- |
 | El script se queda colgado nada más arrancar | Accesibilidad sin conceder: `auto.waitFor()` está esperando. |
+| No aparece la burbuja y sale un toast de superposición | Falta el permiso de «mostrar sobre otras aplicaciones» (paso 4). |
+| La burbuja está, pero no pasa nada | El bucle no arranca solo: pulsa ▶. |
+| «'<id>' en cuarentena: …» | Esa entrada no pasa la validación y se queda fuera del run; las demás arrancan igual. Mira el motivo en el toast. |
 | Toast «Sin permiso de captura» y fin | Permiso denegado; relanza y concédelo (no reintenta a propósito). |
 | «plantilla ausente: …» | El PNG no está en el móvil o la ruta del target no coincide. |
 | Nunca aparece `similarity` en el log | El mejor candidato queda por debajo del suelo 0.5: plantilla reescalada o de otra resolución. |

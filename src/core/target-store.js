@@ -39,12 +39,39 @@ function merge(repoTargets, deviceTargets) {
   const device = objetoO(deviceTargets);
   const targets = {};
   Object.keys(repo).forEach((id) => {
+    if (!idUsable(id)) return;
     targets[id] = Object.assign({}, repo[id]);
   });
   Object.keys(device).forEach((id) => {
-    targets[id] = Object.assign({}, targets[id], device[id]);
+    if (!idUsable(id)) return;
+    targets[id] = Object.assign({}, targets[id], sinFallback(device[id]));
   });
   return targets;
+}
+
+// La capa device NO aporta `fallback`, NUNCA, y aquí es por construcción y no
+// por validación. `validate` decide la capa por el ID (`sourceOf`), así que un
+// registro device con el id de un target del repo cuenta como repo y su
+// `fallback` pasaba el filtro: bastaba editar `data/targets.json` a mano para
+// encender el tap a ciegas por coordenadas sin haberlas calibrado, que es la
+// salvaguarda mayor del spec. Quien declare `fallback` ahí no se queda además
+// sin aviso: el composition root lo pone en cuarentena al ver la capa cruda.
+function sinFallback(registro) {
+  const entrada = objetoO(registro);
+  if (entrada.fallback === undefined) return entrada;
+  const salida = {};
+  Object.keys(entrada).forEach((clave) => {
+    if (clave !== 'fallback') salida[clave] = entrada[clave];
+  });
+  return salida;
+}
+
+// Un id que viene de un JSON escrito fuera de `slugify` puede ser cualquier
+// cadena, y `targets[id] = …` con `'__proto__'` no crea una entrada: cambia el
+// prototipo del objeto y el registro desaparece del fundido en silencio. Es la
+// misma defensa que `tiene()` hace con `hasOwnProperty`, en el otro sentido.
+function idUsable(id) {
+  return id !== '__proto__' && id !== 'constructor' && id !== 'prototype';
 }
 
 // sourceOf(id, repoTargets) → 'repo' | 'device'

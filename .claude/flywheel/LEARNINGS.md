@@ -1,5 +1,45 @@
 # flywheel learnings
 
+## gotcha: cinco streams pueden cumplir el contrato cada uno y no conectar ninguno
+
+<!-- fw: type=gotcha; date=2026-09-13; files=main.js,src/autojs/overlay.js,test/autojs-overlay.test.js,.claude/flywheel/specs/overlay-config-mode.plan.md; spec=overlay-config-mode; branch=claude/plugin-update-job-6-mlnnl1; evidence=el e2e con modulos reales (F1) fallo en el primer intento con `Cannot read properties of undefined (reading 'minRectPx')`; las 33 notas de contrato de los cinco PRs no mencionaban ninguno de los cuatro fallos -->
+
+Los cinco streams de `overlay-config-mode` cerraron en verde, con 493 tests y 33
+notas de «este contrato roza». Al juntar los módulos reales aparecieron **cuatro
+contratos rotos que ninguna nota vio**, y los cuatro tienen la misma forma: un
+elemento del contrato cuyo **productor y consumidor viven en streams distintos y
+no tienen dueño escrito**. La máquina leía settings de su state y el adaptador la
+iniciaba sin ellos; la máquina esperaba un evento `ACTION` que nadie traducía; el
+adaptador pasaba el `status` del store donde la máquina espera su `reason`; y el
+bucle releía `cfg.mode` «porque el panel puede cambiarlo» sin que nadie se lo
+contara. Cada lado estaba bien.
+
+Dos reglas: **el primer paso del job de integración es un e2e con los módulos
+reales, no más tests unitarios** —es lo único que ejecuta las costuras—, y al
+escribir un plan, **todo elemento del contrato que cruza de un stream a otro
+necesita dueño nombrado** (quién lo emite, quién lo traduce). Las notas de
+contrato detectan lo que roza; lo que **falta** no lo nota nadie desde dentro de
+su stream.
+
+## gotcha: una validación que deduce la capa por el id no puede vigilar un campo por capa
+
+<!-- fw: type=gotcha; date=2026-09-13; files=src/core/target-store.js,src/core/config-validate.js,main.js; spec=overlay-config-mode; branch=claude/plugin-update-job-6-mlnnl1; evidence=/flywheel-review (security) lo reprodujo sobre el codigo real: fundido.demo.fallback {enabled:true} con validate → {"ok":true} y cfg.fallback.enabled → true; test 'merge descarta `fallback` de la capa device aunque el id sea del repo' -->
+
+La salvaguarda mayor del spec —el tap a ciegas por coordenadas no se enciende
+desde el móvil— se implementó como «`fallback` prohibido en la capa device», y
+`validate` decidía la capa con `sourceOf(id, repoTargets)`: por el **id**, no por
+de dónde vino el campo. Como el `merge` aplana las capas antes, un registro
+device con el id de un target del repo contaba como repo y su `fallback` pasaba
+entero. Nadie lo vio en tres revisiones de PR porque cada capa, por separado,
+cumplía su regla.
+
+La regla: **cuando un merge aplana capas, una prohibición POR CAPA solo se
+sostiene donde las capas siguen separadas** — en el propio merge, por
+construcción, no en el validador de aguas abajo. Y el aviso se queda donde
+todavía se ven las dos capas crudas (aquí, el composition root), o la
+prohibición se cumple en silencio, que para el owner es indistinguible de que no
+exista.
+
 ## decision: un plan ya repartido se enriquece por columna, no renumerando sus tareas
 
 <!-- fw: type=decision; date=2026-09-09; files=.claude/flywheel/specs/close-loot-bag.plan.md,.claude/flywheel/specs/overlay-config-mode.plan.md; spec=overlay-config-mode; branch=claude/update-flywheel-plugin-i93ina; evidence=flywheel 0.39.0 fija el bloque `### T<n>` con `- route:`; los dos planes del repo son tablas con ids A1/C7/D3 citados por 16 issues, sus prompts de job y §Salvaguardas; `plan-route.sh` solo parsea el bloque -->

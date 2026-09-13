@@ -115,6 +115,9 @@ function recorderGuionizado(guion) {
 function storeFalso(over) {
   const opciones = over || {};
   return {
+    // No se dobla: es un dato, y doblarlo reintroduciria la copia que
+    // `modoDe` acaba de quitarse de encima.
+    MODO_POR_DEFECTO: require('../src/core/target-store.js').MODO_POR_DEFECTO,
     merge: function (repo, device) {
       const salida = {};
       Object.keys(repo || {}).forEach((id) => { salida[id] = repo[id]; });
@@ -915,7 +918,7 @@ test('D5 repo-conflict: RECHAZA, y no escribe NI un fichero NI un PNG', () => {
     const sesion = conEfecto(spies, { type: 'ASK_NAME' }, { store: store });
 
     assert.deepEqual(sesion.recorder.registro.eventos[2],
-      { type: 'NAME_REJECTED', reason: 'repo-conflict' },
+      { type: 'NAME_REJECTED', reason: 'repo' },
       'un id del repo no se puede grabar desde el móvil (§S)');
     assert.deepEqual(spies.files.writes, [], 'cero files.write en el rechazo');
     assert.deepEqual(spies.images.save, [], 'cero images.save en el rechazo');
@@ -1343,5 +1346,264 @@ test('panel: release() lo oculta también', () => {
     const sesion = conPanel(spies, {});
     sesion.overlay.release();
     assert.equal(sesion.panel.hides, 1);
+  });
+});
+
+// --- F1: e2e de grabación con los módulos REALES ----------------------------
+//
+// Todo lo de arriba doblaba a los colaboradores contra el contrato del plan,
+// que es lo que permitía a cinco streams avanzar en paralelo. Aquí se sustituye
+// el doble por el módulo real —`recorder-machine`, `target-store`, `store-fs`,
+// `prompts`, `screen` y la config de producción— y se conduce UNA grabación de
+// punta a punta. Es la §Success metric del spec, y es también lo único que puede
+// encontrar un contrato que cada lado implementó bien por su cuenta.
+
+const recorderReal = require('../src/core/recorder-machine.js');
+const storeReal = require('../src/core/target-store.js');
+const storeFsReal = require('../src/autojs/store-fs.js');
+const screenReal = require('../src/autojs/screen.js');
+const promptsReales = require('../src/autojs/prompts.js');
+const configValidate = require('../src/core/config-validate.js');
+const settingsReales = require('../src/config/settings.js');
+
+// Campos que DATA.md §Schema admite en un registro de `data/targets.json`.
+// `fallback` está deliberadamente fuera: es de la capa repo y el plan lo
+// prohíbe en la device (§Contratos → Store).
+const CAMPOS_SCHEMA = ['template', 'region', 'threshold', 'cooldownMs', 'fallbackAfterMisses',
+  'mode', 'name', 'actionName', 'tapAt', 'baseResolution', 'task'];
+
+// El arrastre: DOWN en (672, 1344), UP en (1056, 1776) -> [672, 1344, 384, 432].
+const ARRASTRE = { desde: { x: 672, y: 1344 }, hasta: { x: 1056, y: 1776 } };
+const RECT_DEL_ARRASTRE = [672, 1344, 384, 432];
+
+// Fuera del rectángulo: es un punto de acción DISTINTO del disparador, que es
+// lo que hace que la entrada lleve un `tapAt` concreto.
+const PUNTO_ACCION = { x: 300, y: 2000 };
+
+function mocksDeGrabacion(over) {
+  return Object.assign({
+    captureScreen: function () {
+      return mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+    },
+    // El recorte tiene que ser una imagen NUEVA: con el default del doble
+    // (`clip` devuelve la misma) no se podría afirmar que `saveTemplate`
+    // recicla el recorte y jamás el frame.
+    clip: function (img, x, y, w, h) {
+      return mocks.crearImagen({ width: w, height: h, nombre: 'recorte' });
+    },
+    matchTemplate: function () {
+      return mocks.crearResultado([{ point: { x: 700, y: 1400 }, similarity: 0.93 }]);
+    },
+    confirm: function () { return true; },
+    rawInput: function () { return 'Bolsa de loot'; },
+  }, over || {});
+}
+
+function conModulosReales(spies, over) {
+  const opciones = over || {};
+  // Copia superficial de la config de PRODUCCIÓN: la entrada tiene que pasar
+  // `validate` con los defaults reales, no con los de un fixture. La copia es
+  // para que el botón 🛡 de un test no se lleve por delante el módulo cacheado.
+  const settings = Object.assign({}, settingsReales, opciones.settingsOver || {});
+  const registrar = opciones.log || function () {};
+  const panel = panelFalso();
+  const deps = {
+    recorder: recorderReal,
+    store: storeReal,
+    storeFs: storeFsReal.createStoreFs({ log: registrar }),
+    prompts: promptsReales,
+    screen: screenReal.createScreen({ log: registrar }),
+    panel: panel.crear,
+    settings: settings,
+    log: registrar,
+    // La capa repo REAL: es la que hace vivo el rechazo de un id del repositorio
+    // (§S) y la que el móvil ve de verdad. Un `{}` aquí dejaba esa guarda muda.
+    repoTargets: opciones.repoTargets || require('../src/config/targets.js'),
+  };
+  const overlay = cargarOverlay().createOverlay(deps);
+  overlay.start();
+  spies.floaty.windows[0].emitir('record');
+  return {
+    overlay: overlay, deps: deps, settings: settings,
+    picker: spies.floaty.rawWindows[0],
+  };
+}
+
+// La grabación completa: arrastre, punto de acción, «sí» al verify y nombre.
+function grabar(sesion, punto) {
+  const picker = sesion.picker;
+  picker.emitir('touch', motionEvent(ACTION_DOWN, ARRASTRE.desde.x, ARRASTRE.desde.y));
+  picker.emitir('touch', motionEvent(ACTION_MOVE, 900, 1600));
+  picker.emitir('touch', motionEvent(ACTION_UP, ARRASTRE.hasta.x, ARRASTRE.hasta.y));
+  // Tras CAPTURED la máquina está en PICK_ACTION: este toque elige DÓNDE pulsar.
+  picker.emitir('touch', motionEvent(ACTION_UP, punto.x, punto.y));
+}
+
+function entradaPersistida(spies) {
+  const escrito = spies.files.writes[spies.files.writes.length - 1];
+  return JSON.parse(escrito.contenido);
+}
+
+test('F1 e2e: la grabación completa deja la entrada de DATA.md en data/targets.json', () => {
+  conMocks(mocksDeGrabacion(), (spies) => {
+    const sesion = conModulosReales(spies);
+
+    grabar(sesion, PUNTO_ACCION);
+
+    const store = entradaPersistida(spies);
+    assert.deepEqual(Object.keys(store), ['bolsa-de-loot'],
+      'el id sale de slugify sobre el nombre que tecleó el usuario');
+    assert.deepEqual(store['bolsa-de-loot'], {
+      template: 'assets/templates/bolsa-de-loot@1080x2400.png',
+      region: [648, 1320, 432, 480],
+      threshold: 0.85,
+      mode: 'detect',
+      name: 'Bolsa de loot',
+      tapAt: PUNTO_ACCION,
+      baseResolution: { width: 1080, height: 2400 },
+      task: { targetId: 'bolsa-de-loot', verify: 'target-gone' },
+    }, 'la region es el rectángulo del arrastre con regionMarginPx; la plantilla, el rectángulo exacto');
+    assert.equal(spies.files.writes[spies.files.writes.length - 1].ruta,
+      `${settingsReales.deviceStorePath}.tmp`,
+      'temporal + move: el destino nunca queda a medias');
+  });
+});
+
+test('F1 e2e: lo que se persiste pasa `validate` con la config real', () => {
+  conMocks(mocksDeGrabacion(), (spies) => {
+    const sesion = conModulosReales(spies);
+
+    grabar(sesion, PUNTO_ACCION);
+
+    const device = entradaPersistida(spies);
+    const targets = require('../src/config/targets.js');
+    const fundido = storeReal.merge(targets, device);
+    const resultado = configValidate.validate(settingsReales, fundido, targets);
+
+    assert.equal(resultado.ok, true,
+      `una grabación que no pasa validate no arrancaría nunca: ${JSON.stringify(resultado.errors)}`);
+  });
+});
+
+test('F1 e2e: solo geometría y nombres — las claves están dentro del schema de DATA.md', () => {
+  conMocks(mocksDeGrabacion(), (spies) => {
+    const sesion = conModulosReales(spies);
+
+    grabar(sesion, PUNTO_ACCION);
+
+    const entrada = entradaPersistida(spies)['bolsa-de-loot'];
+    Object.keys(entrada).forEach((clave) => {
+      assert.ok(CAMPOS_SCHEMA.indexOf(clave) !== -1,
+        `'${clave}' no está en DATA.md §Schema: la capa device solo guarda geometría y nombres`);
+    });
+    assert.equal(Object.prototype.hasOwnProperty.call(entrada, 'fallback'), false,
+      'el tap a ciegas no se puede encender desde el móvil (§S)');
+    assert.deepEqual(Object.keys(entrada.task).sort(), ['targetId', 'verify'],
+      'la task embebida tiene la misma forma que un src/tasks/<id>.js');
+  });
+});
+
+test('F1 e2e: grabar NUNCA pulsa — cero gestos en todo el recorrido', () => {
+  conMocks(mocksDeGrabacion(), (spies) => {
+    const sesion = conModulosReales(spies);
+
+    grabar(sesion, PUNTO_ACCION);
+
+    assert.deepEqual(spies.press, [],
+      'el picker consume los toques: ni uno solo llega al juego durante la grabación');
+  });
+});
+
+test('F1 e2e: el PNG es el recorte EXACTO y aterriza en assets/templates tras el self-test', () => {
+  conMocks(mocksDeGrabacion(), (spies) => {
+    const sesion = conModulosReales(spies);
+
+    grabar(sesion, PUNTO_ACCION);
+
+    assert.equal(spies.images.save.length, 1, 'un solo PNG: el del self-test que pasó');
+    assert.deepEqual(spies.images.clip[0], {
+      img: spies.images.clip[0].img,
+      x: RECT_DEL_ARRASTRE[0], y: RECT_DEL_ARRASTRE[1],
+      w: RECT_DEL_ARRASTRE[2], h: RECT_DEL_ARRASTRE[3],
+    }, 'la plantilla es el rectángulo EXACTO, sin el margen que sí lleva la region');
+
+    const destino = 'assets/templates/bolsa-de-loot@1080x2400.png';
+    const movido = spies.files.moves.filter((m) => m.destino === destino);
+    assert.equal(movido.length, 1, 'el PNG sale de la ruta temporal del self-test');
+    assert.notEqual(spies.files.contenido(destino), undefined);
+    assert.equal(spies.images.save[0].ruta, movido[0].origen,
+      'nada se escribe en assets/templates/ antes de que el self-test lo apruebe');
+  });
+});
+
+test('F1 e2e: el picker está oculto en el instante de captureScreen, y el frame no se recicla', () => {
+  let vistoAlCapturar = null;
+  let frame = null;
+  const sesion = {};
+  conMocks(mocksDeGrabacion({
+    captureScreen: function () {
+      vistoAlCapturar = {
+        touchable: sesion.picker.touchable,
+        tamano: sesion.picker.tamano,
+      };
+      frame = mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+      return frame;
+    },
+  }), (spies) => {
+    const armado = conModulosReales(spies);
+    sesion.picker = armado.picker;
+
+    grabar(armado, PUNTO_ACCION);
+
+    assert.deepEqual(vistoAlCapturar, { touchable: false, tamano: { width: 0, height: 0 } },
+      'si el picker ocupa algo al capturar, la plantilla sale con el overlay dentro');
+    assert.equal(frame.recycled, false,
+      'el Image de captureScreen no se recicla JAMÁS; el recorte sí');
+  });
+});
+
+test('F1 e2e: un toque DENTRO del disparador graba `tapAt: null` — pulsar el propio disparador', () => {
+  conMocks(mocksDeGrabacion(), (spies) => {
+    const sesion = conModulosReales(spies);
+
+    grabar(sesion, { x: 864, y: 1560 });
+
+    assert.equal(entradaPersistida(spies)['bolsa-de-loot'].tapAt, null,
+      'un punto fijo dentro del disparador no seguiría al objetivo: el del match sí');
+  });
+});
+
+test('F1 e2e: un nombre que ya usa el repo se RECHAZA y no escribe nada', () => {
+  // El segundo `rawInput` cancela: sin él, `NAME_REJECTED` vuelve a preguntar y
+  // un doble que contesta siempre lo mismo no saldría nunca del bucle.
+  conMocks(mocksDeGrabacion({ rawInput: ['Close loot bag', null] }), (spies) => {
+    const sesion = conModulosReales(spies);
+
+    grabar(sesion, PUNTO_ACCION);
+
+    assert.deepEqual(spies.files.writes, [],
+      'un id del repositorio no se graba desde el móvil: ni JSON…');
+    assert.deepEqual(spies.images.save, [], '…ni PNG');
+    assert.ok(spies.toasts.some((t) => /repositorio/i.test(t)),
+      'y el aviso dice por qué, que es la mitad del rechazo que ve el usuario');
+  });
+});
+
+test('F1 e2e: un nombre del que no sale un id usable se RECHAZA y no escribe nada', () => {
+  // `slugify` normaliza pero no inventa: «!!!» deja el id vacío y «ok» uno de
+  // dos letras, y los dos salen `free`. Grabarlos dejaría en disco una entrada
+  // con un id que la promoción a la capa repo aborta, y con el vacío una
+  // plantilla llamada `@1080x2400.png`.
+  [['!!!', 'vacío'], ['ok', 'de dos letras']].forEach(([nombre, que]) => {
+    conMocks(mocksDeGrabacion({ rawInput: [nombre, null] }), (spies) => {
+      const sesion = conModulosReales(spies);
+
+      grabar(sesion, PUNTO_ACCION);
+
+      assert.deepEqual(spies.files.writes, [], `id ${que}: no se persiste nada`);
+      assert.deepEqual(spies.images.save, [], `id ${que}: tampoco el PNG`);
+      assert.ok(spies.toasts.some((t) => /no se puede usar/i.test(t)),
+        `id ${que}: y se vuelve a preguntar en vez de dejarlo pasar`);
+    });
   });
 });
