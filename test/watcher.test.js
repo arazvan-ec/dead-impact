@@ -786,3 +786,123 @@ test('C6: una que no emite TAP nunca gasta el slot', () => {
   assert.deepEqual(r.taps, [{ point: { x: 701, y: 802 }, durationMs: 99 }]);
   assert.equal(r.resultado.byId.escanea.misses, 1, 'y la que escanea avanza normal');
 });
+
+// --- C7: la puerta del gesto tiene dos llaves ------------------------------
+//
+// `tapper.tap` se llama solo si `cfg.mode === 'act'` **y** `settings.dryRun`
+// está apagado. La primera llave es el `dryRun` por automatización (A2-D1); la
+// segunda, el interruptor maestro, igual que en `runner.js:107-113`. Cualquiera
+// de las dos suprime el gesto y registra igualmente el tap resuelto.
+//
+// Es una salvaguarda del spec, y el watcher es ahora el único sitio que la
+// aplica en producción: tenerla fijada aquí es lo que impide que se pierda al
+// pasar de un bucle a N.
+
+function conPuerta(mode, dryRun) {
+  return arrancar({
+    automations: [automatizacion('unica', { mode: mode })],
+    machine: maquinaFalsa({ guiones: { unica: [TAP(700, 800)] } }),
+    guion: [{ match: HIT }],
+    settings: { dryRun: dryRun },
+    isCancelled: unaVuelta(),
+  });
+}
+
+test('C7 regla 7: la tabla completa de las dos llaves', () => {
+  const casos = [
+    { mode: 'act', dryRun: false, gesto: true, motivo: null, nombre: 'act + dryRun apagado → se pulsa' },
+    { mode: 'act', dryRun: true, gesto: false, motivo: 'dryRun', nombre: 'act + dryRun puesto → interruptor maestro' },
+    { mode: 'detect', dryRun: false, gesto: false, motivo: 'mode', nombre: 'detect + dryRun apagado → dryRun por automatizacion' },
+    { mode: 'detect', dryRun: true, gesto: false, motivo: 'mode', nombre: 'detect + dryRun puesto → las dos cerradas' },
+  ];
+  casos.forEach((caso) => {
+    const r = conPuerta(caso.mode, caso.dryRun);
+    assert.equal(r.taps.length, caso.gesto ? 1 : 0, caso.nombre);
+    // En los cuatro casos el tap resuelto se registra: es lo unico que el owner
+    // tiene para saber DONDE se pulsaria antes de dejar que se pulse.
+    const entradas = r.logs.filter((e) => e.kind === 'tap');
+    assert.equal(entradas.length, 1, `${caso.nombre}: el tap resuelto se registra igual`);
+    assert.equal(entradas[0].dryRun, !caso.gesto, caso.nombre);
+    assert.equal(entradas[0].suppressedBy, caso.motivo, `${caso.nombre}: con el motivo de la supresion`);
+    assert.deepEqual(entradas[0].tap, { point: { x: 701, y: 802 }, durationMs: 99 }, caso.nombre);
+    assert.equal(r.resultado.byId.unica.taps, 1, `${caso.nombre}: y la maquina avanza igual (A2-D3)`);
+  });
+});
+
+test('C7 (A2-D1): `detect` es el dryRun por automatizacion — el tap resuelto es el MISMO que en act', () => {
+  // Es lo que da sentido a calibrar por automatizacion: lo que el log enseña en
+  // `detect` es exactamente lo que pasaria al encender la accion, no una
+  // aproximacion. Si difiriera, la calibracion no probaria nada.
+  const enDetect = conPuerta('detect', false);
+  const enAct = conPuerta('act', false);
+  const tapDetect = enDetect.logs.filter((e) => e.kind === 'tap')[0];
+  const tapAct = enAct.logs.filter((e) => e.kind === 'tap')[0];
+  assert.deepEqual(tapDetect.tap, tapAct.tap);
+  assert.deepEqual(tapDetect.tap, enAct.taps[0], 'y es el que llega al tapper cuando se arma');
+  assert.equal(tapDetect.source, tapAct.source);
+});
+
+test('C7: una en detect no desactiva a las demas — la puerta es por automatizacion', () => {
+  const r = arrancar({
+    automations: [automatizacion('mira', { mode: 'detect' }), automatizacion('pulsa', { mode: 'act' })],
+    machine: maquinaFalsa({ guiones: { mira: [TAP(300, 400)], pulsa: [TAP(700, 800)] } }),
+    guion: [{ match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: unaVuelta(),
+  });
+  assert.deepEqual(r.taps, [{ point: { x: 701, y: 802 }, durationMs: 99 }]);
+});
+
+test('C7: el `dryRun` global manda sobre TODAS, tambien sobre las de act', () => {
+  const r = arrancar({
+    automations: [automatizacion('a'), automatizacion('b')],
+    machine: maquinaFalsa({ guiones: { a: [TAP(1, 2)], b: [MISS()] } }),
+    guion: [{ match: HIT }],
+    settings: { dryRun: true },
+    isCancelled: unaVuelta(),
+  });
+  assert.deepEqual(r.taps, [], 'con el maestro puesto no se toca la pantalla');
+});
+
+test('C7: con los settings REALES (dryRun true) el watcher no toca la pantalla', () => {
+  // La misma guarda que `runner.test.js` pone sobre el runner, ahora sobre el
+  // bucle que de verdad corre en modo overlay: el default embarcado es dryRun.
+  const settingsReales = require('../src/config/settings');
+  const r = arrancar({
+    automations: [automatizacion('a')],
+    machine: maquinaFalsa({ guiones: { a: [TAP(700, 800)] } }),
+    guion: [{ match: HIT }],
+    settings: { dryRun: settingsReales.dryRun },
+    isCancelled: unaVuelta(),
+  });
+  assert.equal(settingsReales.dryRun, true, 'el default embarcado es dryRun');
+  assert.deepEqual(r.taps, [], 'dryRun no llega al tapper');
+  assert.equal(r.resultado.byId.a.taps, 1, 'pero el tap se cuenta igual');
+});
+
+test('C7: el ancla grabada se escala con la baseResolution DE SU ENTRADA, no con la de settings', () => {
+  // `baseResolution` es por automatizacion (D4): la del movil que la grabo. Con
+  // la global de settings, un tap grabado en otro movil caeria desplazado — y
+  // en el movil del owner el error seria invisible, porque alli coinciden.
+  const propia = { width: 720, height: 1600 };
+  const r = arrancar({
+    automations: [automatizacion('grabada', { baseResolution: propia })],
+    machine: maquinaFalsa({ guiones: { grabada: [TAP(300, 400)] } }),
+    guion: [{ match: HIT }],
+    settings: { dryRun: false, baseResolution: BASE_RES },
+    isCancelled: unaVuelta(),
+  });
+  assert.equal(r.toTapArgs.length, 1);
+  assert.deepEqual(r.toTapArgs[0].baseRes, propia);
+  assert.deepEqual(r.toTapArgs[0].deviceRes, DEVICE_RES, 'deviceRes es unico para todo el run');
+});
+
+test('C7: toTap recibe el ancla y el source tal y como los emite la maquina', () => {
+  const r = conPuerta('act', false);
+  const args = r.toTapArgs[0];
+  assert.equal(args.source, 'template');
+  assert.deepEqual(args.anchor, { x: 700, y: 800, space: 'device' }, 'con su espacio: lo escala toTap');
+  assert.equal(args.jitterPx, r.settings.jitterPx);
+  assert.deepEqual(args.tapDurationMs, r.settings.tapDurationMs);
+  assert.equal(typeof args.rng, 'function');
+});
