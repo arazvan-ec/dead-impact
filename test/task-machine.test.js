@@ -10,6 +10,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const machine = require('../src/core/task-machine');
+// `congelarProfundo` vive en las fixtures compartidas: `step` no es la unica
+// funcion pura del spec que hay que verificar contra un state congelado.
+const { congelarProfundo } = require('./fixtures');
 
 // cfg con la forma que produce `effective()` (Stream C). Los tests lo ajustan
 // por campos; nunca dependen de defaults implícitos de la máquina.
@@ -462,15 +465,7 @@ test('regla 5 fallback: ningun caso da ok con el listón sin superar (barrido)',
 
 // --- B5: pureza y guion completo ------------------------------------------
 
-// Congela el objeto y todo lo que cuelga de el: si `step` intentara mutar el
-// state (o su cfg, o la ventana de ruido), en modo estricto lanzaria.
-function congelarProfundo(valor) {
-  if (valor === null || typeof valor !== 'object') return valor;
-  Object.getOwnPropertyNames(valor).forEach((clave) => congelarProfundo(valor[clave]));
-  return Object.freeze(valor);
-}
-
-test('congelarProfundo protege de verdad (control del propio test)', () => {
+test('congelarProfundo protege de verdad (control del fixture compartido)', () => {
   const objeto = congelarProfundo({ a: { b: [1] } });
   assert.throws(() => {
     objeto.a.b.push(2);
