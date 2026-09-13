@@ -386,6 +386,11 @@ function createOverlay(deps) {
     if (efecto.type === 'ASK_NAME') return pedirNombre();
     if (efecto.type === 'SELFTEST') return selfTest(efecto);
     if (efecto.type === 'SAVE') return guardar(efecto);
+    // Interno, no viene de la máquina: lo encola el panel al conmutar un modo.
+    if (efecto.type === 'SAVE_DEVICE') {
+      deps.storeFs.saveDevice(settings.deviceStorePath, deviceTargets);
+      return undefined;
+    }
     if (efecto.type === 'TOAST') {
       toast(efecto.text);
       registrar(`overlay: toast ${efecto.text}`);
@@ -393,6 +398,62 @@ function createOverlay(deps) {
     }
     registrar(`overlay: efecto sin ejecutor: ${efecto.type}`);
     return undefined;
+  }
+
+  // --- panel ---------------------------------------------------------------
+  //
+  // El panel conmuta y avisa CRUDO: `onModeChange(id, fila)` con la fila que se
+  // tocó, no el modo nuevo. Calcularlo es de `store.toggleMode` —la única dueña
+  // de la transición, que es lo que hace que «acción encendida con detector
+  // apagado» no exista por construcción— y aplicarlo es de aquí, que es quien
+  // tiene el store. El panel no puede hacer ni una cosa ni la otra: vive en
+  // `src/autojs/` y no puede requerir `src/core/`.
+  let panelVista = null;
+  let panelVisible = false;
+
+  function filasDelPanel() {
+    const todos = store.merge(repoTargets, deviceTargets);
+    return Object.keys(todos).map((id) => {
+      const target = todos[id];
+      return {
+        id: id,
+        name: target.name === undefined ? id : target.name,
+        actionName: target.actionName === undefined ? settings.defaultActionName : target.actionName,
+        mode: modoDe(target),
+      };
+    });
+  }
+
+  function pintarPanel() {
+    if (!panelVista || !panelVisible) return;
+    const filas = filasDelPanel();
+    pintar(() => { panelVista.show(filas); });
+  }
+
+  function alternarPanel() {
+    if (!panelVista) panelVista = deps.panel({ onModeChange: alCambiarModo });
+    if (panelVisible) {
+      panelVisible = false;
+      pintar(() => { panelVista.hide(); });
+      return;
+    }
+    panelVisible = true;
+    pintarPanel();
+  }
+
+  function alCambiarModo(id, fila) {
+    const todos = store.merge(repoTargets, deviceTargets);
+    const nuevo = store.toggleMode(modoDe(todos[id]), fila);
+
+    // Un registro device es una capa de AJUSTES sobre el repo: se funde por
+    // campo, así que escribir solo `mode` deja intacto todo lo demás.
+    deviceTargets[id] = Object.assign({}, deviceTargets[id] || {}, { mode: nuevo });
+    registrar(`overlay: '${id}' pasa a ${nuevo}`);
+
+    pintarPanel();
+    refrescarColor();
+    // Persistir bloquea (`files.write`): al worker, como todo lo demás.
+    encolar([{ type: 'SAVE_DEVICE' }]);
   }
 
   // --- comandos ------------------------------------------------------------
@@ -425,6 +486,10 @@ function createOverlay(deps) {
     if (nombre === 'stop') {
       cancelado = true;
       ejecutando = false;
+      return;
+    }
+    if (nombre === 'panel') {
+      alternarPanel();
       return;
     }
     if (nombre === 'dryRun') {
@@ -490,6 +555,10 @@ function createOverlay(deps) {
 
   function release() {
     cerrarPicker();
+    if (panelVista && panelVisible) {
+      panelVisible = false;
+      pintar(() => { panelVista.hide(); });
+    }
     if (burbuja) {
       burbuja.close();
       burbuja = null;

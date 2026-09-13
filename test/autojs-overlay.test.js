@@ -1210,3 +1210,138 @@ test('D6 lo grabado entra en el store en memoria: la burbuja lo ve al instante',
     }
   });
 });
+
+// --- panel: aplicar toggleMode y persistir ---------------------------------
+//
+// No es una fila de §Tareas, pero el plan se lo asigna a `overlay.js` por
+// nombre —«aplicar `toggleMode` y guardar es de overlay.js, que tiene el
+// store»— y ningún otro módulo puede hacerlo: `src/autojs/` no requiere
+// `src/core/`, así que el panel no alcanza a `toggleMode` ni al store. Dejarlo
+// sin hacer convertiría la integración en implementación.
+
+function conPanel(spies, over) {
+  const armado = dependencias(Object.assign({ log: spies.log }, over || {}));
+  const overlay = cargarOverlay().createOverlay(armado.deps);
+  overlay.start();
+  spies.floaty.windows[0].emitir('panel');
+  return { overlay: overlay, armado: armado, panel: armado.panelFalso.registro };
+}
+
+test('panel: ☰ lo muestra con una fila por automatización', () => {
+  conMocks({}, (spies) => {
+    const storeFs = storeFsFalso();
+    storeFs.loadDevice = function () { return { grabada: { mode: 'detect', name: 'Grabada' } }; };
+    const sesion = conPanel(spies, {
+      storeFs: storeFs,
+      repoTargets: { 'bolsa-de-loot': fixtures.entradaGrabada({ mode: 'act' }) },
+    });
+
+    assert.equal(sesion.panel.shows.length, 1);
+    const filas = sesion.panel.shows[0].slice().sort((a, b) => (a.id < b.id ? -1 : 1));
+    assert.deepEqual(filas.map((f) => f.id), ['bolsa-de-loot', 'grabada']);
+    assert.deepEqual(filas[0], {
+      id: 'bolsa-de-loot',
+      name: 'Bolsa de loot',
+      actionName: 'Pulsar automáticamente',
+      mode: 'act',
+    }, 'actionName no se persiste: lo hereda de settings.defaultActionName');
+  });
+});
+
+test('panel: ☰ dos veces lo oculta', () => {
+  conMocks({}, (spies) => {
+    const sesion = conPanel(spies, {});
+    spies.floaty.windows[0].emitir('panel');
+    assert.equal(sesion.panel.hides, 1);
+    assert.equal(sesion.panel.shows.length, 1);
+  });
+});
+
+test('panel: conmutar aplica toggleMode y persiste SIN tocar los demás campos', () => {
+  conMocks({}, (spies) => {
+    const storeFs = storeFsFalso();
+    storeFs.loadDevice = function () {
+      return { 'bolsa-de-loot': { mode: 'detect', threshold: 0.9 } };
+    };
+    const sesion = conPanel(spies, {
+      storeFs: storeFs,
+      repoTargets: {},
+    });
+
+    sesion.panel.onModeChange('bolsa-de-loot', 'action');
+
+    assert.equal(storeFs.registro.guardados.length, 1);
+    const guardado = storeFs.registro.guardados[0].targets['bolsa-de-loot'];
+    assert.deepEqual(guardado, { mode: 'act', threshold: 0.9 },
+      'el registro device es una capa de ajustes: conmutar solo toca `mode`');
+  });
+});
+
+test('panel: `toggleMode` es la única dueña de la transición; el overlay solo la aplica', () => {
+  conMocks({}, (spies) => {
+    const vistos = [];
+    const store = storeFalso({
+      toggleMode: function (actual, fila) { vistos.push({ actual: actual, fila: fila }); return 'off'; },
+    });
+    const storeFs = storeFsFalso();
+    storeFs.loadDevice = function () { return { 'bolsa-de-loot': { mode: 'act' } }; };
+    const sesion = conPanel(spies, { store: store, storeFs: storeFs });
+
+    sesion.panel.onModeChange('bolsa-de-loot', 'detector');
+
+    assert.deepEqual(vistos, [{ actual: 'act', fila: 'detector' }],
+      'la fila llega CRUDA y el modo actual sale del store, no del panel');
+    assert.equal(storeFs.registro.guardados[0].targets['bolsa-de-loot'].mode, 'off');
+  });
+});
+
+test('panel: el write corre en el worker y el panel se repinta con el modo nuevo', () => {
+  conMocks({}, (spies) => {
+    const storeFs = storeFsFalso();
+    storeFs.loadDevice = function () { return { 'bolsa-de-loot': { mode: 'detect' } }; };
+    const sesion = conPanel(spies, { storeFs: storeFs });
+
+    sesion.panel.onModeChange('bolsa-de-loot', 'action');
+
+    const hilo = spies.threads[spies.threads.length - 1];
+    assert.ok(hilo.eventos.map((e) => e.tipo).indexOf('files.write') !== -1,
+      'persistir bloquea: va al worker, no al hilo de la interfaz');
+    assert.equal(sesion.panel.shows.length, 2, 'la fila tiene que verse en su estado nuevo');
+    assert.equal(sesion.panel.shows[1][0].mode, 'act');
+  });
+});
+
+test('panel: encender la acción con dryRun apagado pone la burbuja roja', () => {
+  conMocks({}, (spies) => {
+    const restaurar = conVistasHijas(IDS_BURBUJA);
+    try {
+      const storeFs = storeFsFalso();
+      storeFs.loadDevice = function () { return { 'bolsa-de-loot': { mode: 'detect' } }; };
+      const armado = dependencias({
+        log: spies.log,
+        storeFs: storeFs,
+        settingsOver: { dryRun: false },
+      });
+      const overlay = cargarOverlay().createOverlay(armado.deps);
+      overlay.start();
+      spies.floaty.windows[0].panel.emitir('click');
+      const raiz = spies.floaty.windows[0].raiz;
+
+      armado.panelFalso.registro.onModeChange('bolsa-de-loot', 'action');
+
+      const ultimo = raiz.attrs[raiz.attrs.length - 1];
+      assert.match(ultimo.valor, /ff0000/i,
+        'acabas de armar un tap real desde el panel: la burbuja tiene que avisar');
+    } finally {
+      restaurar();
+    }
+  });
+});
+
+test('panel: release() lo oculta también', () => {
+  conMocks({}, (spies) => {
+    const sesion = conPanel(spies, {});
+    sesion.overlay.release();
+    assert.equal(sesion.panel.hides, 1);
+  });
+});
