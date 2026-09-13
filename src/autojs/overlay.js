@@ -37,11 +37,15 @@ function createOverlay(deps) {
   const repoTargets = deps.repoTargets || {};
 
   let burbuja = null;
+  let picker = null;
   let deviceTargets = {};
   let ejecutando = false;
   let cancelado = false;
   let ultimoEstado = null;
+  let estadoGrabacion = null;
   const suscriptores = [];
+  const cola = [];
+  let trabajando = false;
 
   // --- vistas --------------------------------------------------------------
   //
@@ -91,6 +95,164 @@ function createOverlay(deps) {
     });
   }
 
+  // --- picker: la superficie que se come los toques ------------------------
+  //
+  // `setSize(-1, -1)` (pantalla completa) + `setTouchable(true)` y un listener
+  // que devuelve SIEMPRE `true` son, juntos, la salvaguarda «grabar nunca
+  // pulsa»: el picker recibe el toque y lo consume, así que el juego no ve
+  // ninguno mientras se graba. Nada en Node lo demuestra —los dobles no tienen
+  // juego debajo—; lo valida el owner en el móvil (Job 7), y lo que hay que
+  // mirar allí es exactamente esto: que tocar sobre el juego con el picker
+  // abierto no dispare nada en el juego.
+  function abrirPicker() {
+    picker = floaty.rawWindow(LAYOUT_PICKER);
+    picker.setSize(-1, -1);
+    picker.setTouchable(true);
+    picker.setPosition(0, 0);
+
+    const lienzo = vistaDe(picker, 'lienzo');
+    (lienzo || picker).setOnTouchListener(alTocar);
+    enlazar(picker, 'cancelar', () => { entra({ type: 'CANCEL' }); });
+
+    registrar('overlay: picker abierto (pantalla completa, consume los toques)');
+  }
+
+  function cerrarPicker() {
+    if (!picker) return;
+    const cerrando = picker;
+    picker = null;
+    estadoGrabacion = null;
+    pintar(() => { cerrando.close(); });
+    registrar('overlay: picker cerrado');
+  }
+
+  // Android llama al listener con `(view, event)`; el doble del Job 0 lo
+  // dispara con el evento solo. Se acepta cualquiera de las dos formas: el
+  // MotionEvent es el último argumento.
+  function alTocar(a, b) {
+    const bruto = b === undefined ? a : b;
+    const evento = traducirToque(bruto);
+    if (evento) entra(evento);
+    else registrar('overlay: toque ignorado (ni DOWN, ni MOVE, ni UP)');
+    // Consumir el toque SIEMPRE, incluso el que se ignora: devolver `false`
+    // aquí es lo único que dejaría pasar un toque al juego.
+    return true;
+  }
+
+  // --- la frontera: MotionEvent -> evento puro -----------------------------
+  //
+  // Lo único que cruza hacia la máquina es `{type, x, y}` con números. Un
+  // MotionEvent trae los datos como MÉTODOS (`getAction`, `getRawX`); el doble
+  // del Job 0, como campos. Se leen las dos formas aquí y solo aquí.
+  //
+  // `getRawX/getRawY` y no `getX/getY`: el rectángulo se graba en píxeles de
+  // PANTALLA, que es el sistema en el que luego se recorta la plantilla.
+  function traducirToque(bruto) {
+    if (!bruto) return null;
+
+    const accion = typeof bruto.getAction === 'function' ? bruto.getAction() : bruto.action;
+    const tipo = TIPOS_TOQUE[accion];
+    if (!tipo) return null;
+
+    const x = typeof bruto.getRawX === 'function' ? bruto.getRawX() : bruto.x;
+    const y = typeof bruto.getRawY === 'function' ? bruto.getRawY() : bruto.y;
+    if (typeof x !== 'number' || typeof y !== 'number') return null;
+
+    return { type: tipo, x: Math.round(x), y: Math.round(y) };
+  }
+
+  // --- la máquina ----------------------------------------------------------
+  //
+  // `entra` es el único sitio que llama a `recorder.step`. Corre en el hilo de
+  // la interfaz (viene de un handler): aquí solo se reduce y se ENCOLA; nada
+  // bloqueante. Las fases terminales cierran el picker antes de ejecutar los
+  // efectos, para que el `SHOW_OVERLAY` de la cancelación devuelva la burbuja
+  // y no reabra lo que se está cerrando.
+  function entra(evento) {
+    if (!estadoGrabacion) return;
+    const salida = deps.recorder.step(estadoGrabacion, evento);
+    estadoGrabacion = salida.state;
+
+    if (salida.state.phase === 'DONE' || salida.state.phase === 'CANCELLED') {
+      registrar(`overlay: grabación terminada en ${salida.state.phase}`);
+      cerrarPicker();
+    }
+
+    encolar(salida.effects);
+  }
+
+  function empezarGrabacion() {
+    if (picker) return;
+    estadoGrabacion = deps.recorder.init();
+    abrirPicker();
+    entra({ type: 'START' });
+  }
+
+  // --- worker: la cola de lo bloqueante ------------------------------------
+  //
+  // Un solo worker drenando una cola. Si ya hay uno dentro, encolar basta: un
+  // `threads.start` por efecto haría de la disciplina «nada bloqueante en el
+  // handler» una carrera de N hilos sobre las mismas vistas.
+  function encolar(efectos) {
+    if (!efectos || !efectos.length) return;
+    efectos.forEach((efecto) => { cola.push(efecto); });
+    arrancarWorker();
+  }
+
+  function arrancarWorker() {
+    if (trabajando) return;
+    trabajando = true;
+    threads.start(() => {
+      try {
+        while (cola.length) ejecutarEfecto(cola.shift());
+      } finally {
+        trabajando = false;
+      }
+    });
+  }
+
+  // --- visibilidad: idempotente, como pide el contrato ---------------------
+  //
+  // `floaty` no tiene show/hide: el tamaño ES la visibilidad. La burbuja
+  // vuelve a `wrap_content` (-2) y el picker a pantalla completa (-1).
+  let oculto = false;
+
+  function ocultar() {
+    if (oculto) return;
+    oculto = true;
+    pintar(() => {
+      if (picker) {
+        picker.setTouchable(false);
+        picker.setSize(0, 0);
+      }
+      if (burbuja) burbuja.setSize(0, 0);
+    });
+  }
+
+  function mostrar() {
+    if (!oculto) return;
+    oculto = false;
+    pintar(() => {
+      if (burbuja) burbuja.setSize(-2, -2);
+      if (picker) {
+        picker.setSize(-1, -1);
+        picker.setTouchable(true);
+      }
+    });
+  }
+
+  function ejecutarEfecto(efecto) {
+    if (efecto.type === 'HIDE_OVERLAY') return ocultar();
+    if (efecto.type === 'SHOW_OVERLAY') return mostrar();
+    if (efecto.type === 'TOAST') {
+      toast(efecto.text);
+      registrar(`overlay: toast ${efecto.text}`);
+      return undefined;
+    }
+    registrar(`overlay: efecto sin ejecutor: ${efecto.type}`);
+    return undefined;
+  }
+
   // --- comandos ------------------------------------------------------------
   //
   // `onCommand` recibe el comando CRUDO. Lo que el overlay hace además por su
@@ -107,6 +269,10 @@ function createOverlay(deps) {
   }
 
   function manejarComando(nombre) {
+    if (nombre === 'record') {
+      empezarGrabacion();
+      return;
+    }
     if (nombre === 'run') {
       // Rearmar es parte de ▶: si no, el run siguiente nacería ya cancelado y
       // el watcher pararía en su primera vuelta por la regla 1.
@@ -181,6 +347,7 @@ function createOverlay(deps) {
   }
 
   function release() {
+    cerrarPicker();
     if (burbuja) {
       burbuja.close();
       burbuja = null;
@@ -201,6 +368,26 @@ function createOverlay(deps) {
 // Los cinco controles de la burbuja. El id del control ES el comando que
 // emite: una sola lista, y el layout no puede desalinearse del dispatch.
 const COMANDOS = ['record', 'run', 'stop', 'dryRun', 'panel'];
+
+// Acciones de MotionEvent que la máquina entiende. Los enteros son los de
+// `android.view.MotionEvent`; los nombres, la forma en que un doble puede
+// escribir lo mismo sin traerse Android a Node.
+// ACTION_CANCEL (3) NO está: aborta el gesto, y tratarlo como UP cerraría un
+// rectángulo que el usuario no llegó a soltar.
+const TIPOS_TOQUE = {
+  0: 'DOWN', 1: 'UP', 2: 'MOVE',
+  DOWN: 'DOWN', UP: 'UP', MOVE: 'MOVE',
+  ACTION_DOWN: 'DOWN', ACTION_UP: 'UP', ACTION_MOVE: 'MOVE',
+};
+
+// El picker: un lienzo a pantalla completa que se come los toques, con el
+// único control que puede quedar accesible mientras graba.
+const LAYOUT_PICKER = [
+  '<frame id="raiz">',
+  '<canvas id="lienzo" w="*" h="*"/>',
+  '<button id="cancelar" text="✕" layout_gravity="top|right"/>',
+  '</frame>',
+].join('');
 
 const LAYOUT_BURBUJA = [
   '<vertical id="raiz" bg="#cc000000" padding="6">',

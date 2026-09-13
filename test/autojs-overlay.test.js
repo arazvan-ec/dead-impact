@@ -180,6 +180,7 @@ function crearVistaHija(id) {
   const vista = { id: id, textos: [], attrs: [], handlers: {} };
   vista.setText = function (texto) { vista.textos.push(texto); return vista; };
   vista.attr = function (nombre, valor) { vista.attrs.push({ nombre: nombre, valor: valor }); return vista; };
+  vista.setOnTouchListener = function (cb) { return vista.on('touch', cb); };
   vista.on = function (nombre, cb) {
     if (!vista.handlers[nombre]) vista.handlers[nombre] = [];
     vista.handlers[nombre].push(cb);
@@ -515,5 +516,184 @@ test('D2 el botón 🛡 conmuta el dryRun global y repinta la burbuja', () => {
     } finally {
       restaurar();
     }
+  });
+});
+
+// --- D3: picker — pantalla completa y la frontera del MotionEvent ----------
+
+const IDS_PICKER = ['lienzo', 'cancelar'];
+
+function conVistasHijasRaw(ids) {
+  const original = floaty.rawWindow;
+  floaty.rawWindow = function (layout) {
+    const ventana = original(layout);
+    ids.forEach((id) => { ventana[id] = crearVistaHija(id); });
+    return ventana;
+  };
+  return function () { floaty.rawWindow = original; };
+}
+
+// MotionEvent de Android tal y como llega al listener: métodos, no campos. Si
+// esto entrara en la máquina, el Stream B dejaría de ser testeable en Node.
+function motionEvent(accion, x, y) {
+  return {
+    esAndroidDeVerdad: true,
+    getAction: function () { return accion; },
+    getRawX: function () { return x; },
+    getRawY: function () { return y; },
+    getX: function () { return x; },
+    getY: function () { return y; },
+  };
+}
+
+const ACTION_DOWN = 0;
+const ACTION_UP = 1;
+const ACTION_MOVE = 2;
+const ACTION_CANCEL = 3;
+
+function grabando(spies, over) {
+  const armado = dependencias(Object.assign({ log: spies.log }, over || {}));
+  const overlay = cargarOverlay().createOverlay(armado.deps);
+  overlay.start();
+  spies.floaty.windows[0].emitir('record');
+  return { overlay: overlay, armado: armado, picker: spies.floaty.rawWindows[0] };
+}
+
+test('D3 ● abre el picker a pantalla completa y táctil, y arranca la máquina', () => {
+  conMocks({}, (spies) => {
+    const recorder = recorderGuionizado([{ state: { phase: 'PICK_TRIGGER' } }]);
+    const sesion = grabando(spies, { recorder: recorder });
+
+    assert.equal(spies.floaty.rawWindows.length, 1, 'el picker es una floaty.rawWindow');
+    assert.deepEqual(sesion.picker.tamano, { width: -1, height: -1 },
+      'setSize(-1,-1): a pantalla completa, o el juego recibe los toques de fuera');
+    assert.equal(sesion.picker.touchable, true,
+      'setTouchable(true) es LA salvaguarda «grabar nunca pulsa»');
+    assert.equal(recorder.registro.inits, 1);
+    assert.deepEqual(recorder.registro.eventos, [{ type: 'START' }]);
+  });
+});
+
+test('D3 ● dos veces no abre un segundo picker', () => {
+  conMocks({}, (spies) => {
+    const sesion = grabando(spies, {});
+    spies.floaty.windows[0].emitir('record');
+    assert.equal(spies.floaty.rawWindows.length, 1);
+  });
+});
+
+test('D3 el MotionEvent de Android se traduce a eventos PUROS antes de la máquina', () => {
+  conMocks({}, (spies) => {
+    const recorder = recorderGuionizado([{ state: { phase: 'PICK_TRIGGER' } }]);
+    const sesion = grabando(spies, { recorder: recorder });
+
+    sesion.picker.emitir('touch', motionEvent(ACTION_DOWN, 120, 340));
+    sesion.picker.emitir('touch', motionEvent(ACTION_MOVE, 300, 700));
+    sesion.picker.emitir('touch', motionEvent(ACTION_UP, 504, 772));
+
+    assert.deepEqual(recorder.registro.eventos, [
+      { type: 'START' },
+      { type: 'DOWN', x: 120, y: 340 },
+      { type: 'MOVE', x: 300, y: 700 },
+      { type: 'UP', x: 504, y: 772 },
+    ], 'la máquina ve {type,x,y} y nada más: un deepEqual con métodos fallaría');
+
+    recorder.registro.eventos.forEach((evento) => {
+      assert.equal(evento.getAction, undefined, 'ningún objeto de Android cruza la frontera');
+      assert.equal(evento.esAndroidDeVerdad, undefined);
+    });
+  });
+});
+
+test('D3 el listener recibe (view, event) como en Android y traduce igual', () => {
+  conMocks({}, (spies) => {
+    const recorder = recorderGuionizado([{ state: { phase: 'PICK_TRIGGER' } }]);
+    const sesion = grabando(spies, { recorder: recorder });
+
+    sesion.picker.emitir('touch', { vista: 'lienzo' }, motionEvent(ACTION_DOWN, 10, 20));
+
+    assert.deepEqual(recorder.registro.eventos[1], { type: 'DOWN', x: 10, y: 20 });
+  });
+});
+
+test('D3 el listener CONSUME el toque (devuelve true): el juego no recibe nada', () => {
+  conMocks({}, (spies) => {
+    const restaurar = conVistasHijasRaw(IDS_PICKER);
+    try {
+      const sesion = grabando(spies, {});
+      const lienzo = sesion.picker.lienzo;
+      const devuelto = lienzo.handlers.touch[0]({ vista: 'lienzo' }, motionEvent(ACTION_DOWN, 1, 2));
+      assert.equal(devuelto, true,
+        'devolver false dejaría pasar el toque al juego: es la salvaguarda que valida el Job 7');
+    } finally {
+      restaurar();
+    }
+  });
+});
+
+test('D3 una acción que no es DOWN/MOVE/UP se ignora y NO llega a la máquina', () => {
+  conMocks({}, (spies) => {
+    const recorder = recorderGuionizado([{ state: { phase: 'PICK_TRIGGER' } }]);
+    const sesion = grabando(spies, { recorder: recorder });
+
+    sesion.picker.emitir('touch', motionEvent(ACTION_CANCEL, 5, 5));
+
+    assert.deepEqual(recorder.registro.eventos, [{ type: 'START' }],
+      'ACTION_CANCEL aborta el gesto: no es un UP y no puede cerrar un rectángulo');
+  });
+});
+
+test('D3 sin grabación en curso un toque no llega a la máquina', () => {
+  conMocks({}, (spies) => {
+    const recorder = recorderGuionizado([]);
+    const armado = dependencias({ log: spies.log, recorder: recorder });
+    const overlay = cargarOverlay().createOverlay(armado.deps);
+    overlay.start();
+
+    assert.equal(spies.floaty.rawWindows.length, 0);
+    assert.deepEqual(recorder.registro.eventos, []);
+  });
+});
+
+test('D3 cancelar cierra el picker y devuelve la burbuja', () => {
+  conMocks({}, (spies) => {
+    const recorder = recorderGuionizado([
+      { state: { phase: 'PICK_TRIGGER' } },
+      { state: { phase: 'CANCELLED' }, effects: [{ type: 'SHOW_OVERLAY' }] },
+    ]);
+    const sesion = grabando(spies, { recorder: recorder });
+
+    sesion.picker.emitir('cancelar');
+
+    assert.deepEqual(recorder.registro.eventos[1], { type: 'CANCEL' });
+    assert.equal(sesion.picker.cerrada, true, 'el picker se cierra: deja de comerse los toques');
+    const burbuja = spies.floaty.windows[0];
+    const ultimoTamano = burbuja.tamano;
+    assert.notDeepEqual(ultimoTamano, { width: 0, height: 0 }, 'la burbuja vuelve a verse');
+  });
+});
+
+test('D3 tras cancelar, ● vuelve a abrir un picker nuevo', () => {
+  conMocks({}, (spies) => {
+    const recorder = recorderGuionizado([
+      { state: { phase: 'PICK_TRIGGER' } },
+      { state: { phase: 'CANCELLED' }, effects: [{ type: 'SHOW_OVERLAY' }] },
+      { state: { phase: 'PICK_TRIGGER' } },
+    ]);
+    const sesion = grabando(spies, { recorder: recorder });
+    sesion.picker.emitir('cancelar');
+
+    spies.floaty.windows[0].emitir('record');
+
+    assert.equal(spies.floaty.rawWindows.length, 2);
+    assert.equal(spies.floaty.rawWindows[1].cerrada, false);
+  });
+});
+
+test('D3 release() cierra también el picker', () => {
+  conMocks({}, (spies) => {
+    const sesion = grabando(spies, {});
+    sesion.overlay.release();
+    assert.equal(sesion.picker.cerrada, true);
   });
 });
