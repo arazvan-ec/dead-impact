@@ -115,6 +115,9 @@ function recorderGuionizado(guion) {
 function storeFalso(over) {
   const opciones = over || {};
   return {
+    // No se dobla: es un dato, y doblarlo reintroduciria la copia que
+    // `modoDe` acaba de quitarse de encima.
+    MODO_POR_DEFECTO: require('../src/core/target-store.js').MODO_POR_DEFECTO,
     merge: function (repo, device) {
       const salida = {};
       Object.keys(repo || {}).forEach((id) => { salida[id] = repo[id]; });
@@ -1583,5 +1586,24 @@ test('F1 e2e: un nombre que ya usa el repo se RECHAZA y no escribe nada', () => 
     assert.deepEqual(spies.images.save, [], '…ni PNG');
     assert.ok(spies.toasts.some((t) => /repositorio/i.test(t)),
       'y el aviso dice por qué, que es la mitad del rechazo que ve el usuario');
+  });
+});
+
+test('F1 e2e: un nombre del que no sale un id usable se RECHAZA y no escribe nada', () => {
+  // `slugify` normaliza pero no inventa: «!!!» deja el id vacío y «ok» uno de
+  // dos letras, y los dos salen `free`. Grabarlos dejaría en disco una entrada
+  // con un id que la promoción a la capa repo aborta, y con el vacío una
+  // plantilla llamada `@1080x2400.png`.
+  [['!!!', 'vacío'], ['ok', 'de dos letras']].forEach(([nombre, que]) => {
+    conMocks(mocksDeGrabacion({ rawInput: [nombre, null] }), (spies) => {
+      const sesion = conModulosReales(spies);
+
+      grabar(sesion, PUNTO_ACCION);
+
+      assert.deepEqual(spies.files.writes, [], `id ${que}: no se persiste nada`);
+      assert.deepEqual(spies.images.save, [], `id ${que}: tampoco el PNG`);
+      assert.ok(spies.toasts.some((t) => /no se puede usar/i.test(t)),
+        `id ${que}: y se vuelve a preguntar en vez de dejarlo pasar`);
+    });
   });
 });

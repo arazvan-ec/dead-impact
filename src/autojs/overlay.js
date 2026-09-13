@@ -83,13 +83,15 @@ function createOverlay(deps) {
 
   // --- modos: qué automatizaciones podrían pulsar de verdad ----------------
   //
-  // El default `act` para un target sin `mode` es el mismo que fija
-  // `config-validate.effective`. Se repite aquí porque `src/autojs/` no puede
-  // requerir `src/core/` y la burbuja tiene que pintarse antes de que exista
-  // ningún `cfg` resuelto. Es la única política duplicada del módulo y está
-  // anotada en el PR.
+  // El default de un target sin `mode` sale del STORE, que es donde vive
+  // (`target-store.MODO_POR_DEFECTO`) y de donde lo importa tambien
+  // `config-validate.effective`. `src/autojs/` no puede requerir `src/core/`,
+  // pero el store llega inyectado: con la copia literal que habia aqui, la fila
+  // que pinta el panel y la que ejecuta el watcher discreparian para la misma
+  // entrada en cuanto una de las dos cambiara.
   function modoDe(target) {
-    return target && target.mode !== undefined ? target.mode : 'act';
+    if (target && target.mode !== undefined) return target.mode;
+    return store.MODO_POR_DEFECTO;
   }
 
   function algunaEnAct() {
@@ -322,6 +324,20 @@ function createOverlay(deps) {
     }
 
     const resuelto = store.resolveId(texto, repoTargets, deviceTargets);
+
+    // `slugify` normaliza la forma pero no puede INVENTAR caracteres: «!!!»
+    // deja el id vacio y «ok» deja uno de dos letras, y los dos salen con
+    // `status: 'free'`. El espacio de ids es uno solo para las dos capas
+    // (`add-tap-task` §Rules regla 1: 3-32), asi que grabarlos dejaria en disco
+    // una entrada con un id que la promocion a la capa repo aborta —y con el id
+    // vacio, una plantilla llamada `@<W>x<H>.png`—. Volver a preguntar es del
+    // flujo, que es el unico que puede: la nota 4 del PR del Stream A lo deja
+    // dicho al renunciar a forzar el minimo dentro de `slugify`.
+    if (resuelto.id.length < ID_MIN || resuelto.id.length > ID_MAX) {
+      registrar(`overlay: '${texto}' no da un id usable ('${resuelto.id}'), rechazado`);
+      entra({ type: 'NAME_REJECTED', reason: 'forma' });
+      return;
+    }
 
     if (resuelto.status === 'repo-conflict') {
       registrar(`overlay: id '${resuelto.id}' ya está en el repo, rechazado`);
@@ -609,6 +625,11 @@ function createOverlay(deps) {
     release: release,
   };
 }
+
+// La forma del id, que es una sola para las dos capas del store: la fija
+// `add-tap-task.md` §Rules regla 1 y la comparte `target-store.slugify`.
+const ID_MIN = 3;
+const ID_MAX = 32;
 
 // Los cinco controles de la burbuja. El id del control ES el comando que
 // emite: una sola lista, y el layout no puede desalinearse del dispatch.
