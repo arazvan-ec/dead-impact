@@ -306,3 +306,147 @@ test('las vistas se crean y se cierran dentro de ui.run', () => {
     assert.deepEqual(tipos, ['ui.run', 'floaty.window', 'ui.run']);
   });
 });
+
+// --- métrica: conmutar deja el `mode` nuevo y NADA más ---------------------
+//
+// Es la condición que el spec §Success metric le pide a este fichero. El
+// montaje es el que tendrá `overlay.js`: el panel avisa, quien tiene el store
+// aplica `toggleMode` y guarda con `store-fs`.
+//
+// `toggleMode` vive en `src/core/target-store.js` (Job 1) y su tabla la fija el
+// plan §Contratos entre streams. Se reproduce aquí, en el test, por la misma
+// regla que obliga al panel a no calcularlo: `src/autojs/` no puede requerir
+// `src/core/`. Cablear el de verdad es del Job 6.
+
+const RUTA_STORE = 'data/targets.json';
+
+function toggleMode(actual, fila) {
+  // detector: off→detect ; detect|act→off   (apagar el detector apaga la acción)
+  if (fila === 'detector') return actual === 'off' ? 'detect' : 'off';
+  // action:   act→detect ; off|detect→act   (encender la acción enciende el detector)
+  return actual === 'act' ? 'detect' : 'act';
+}
+
+const RUTA_STORE_FS = path.join(__dirname, '..', 'src', 'autojs', 'store-fs.js');
+
+function cargarStoreFs() {
+  delete require.cache[require.resolve(RUTA_STORE_FS)];
+  return require(RUTA_STORE_FS);
+}
+
+// El montaje completo, tal y como lo hará `overlay.js`: devuelve el panel ya
+// mostrado y una forma de leer lo que quedó persistido.
+function conPanelSobreStore(spies, targetsIniciales) {
+  const store = cargarStoreFs().createStoreFs({ log: spies.log });
+  const targets = store.loadDevice(RUTA_STORE);
+
+  const panel = cargarPanel().createPanel({
+    onModeChange: (id, fila) => {
+      targets[id].mode = toggleMode(targets[id].mode, fila);
+      store.saveDevice(RUTA_STORE, targets);
+    },
+  });
+
+  panel.show(Object.keys(targets).map((id) => ({
+    id: id,
+    name: targets[id].name,
+    actionName: targets[id].actionName,
+    mode: targets[id].mode,
+  })));
+
+  return {
+    panel: panel,
+    conmutar: (id, fila) => { spies.floaty.windows[spies.floaty.windows.length - 1].emitir(clave(id, fila)); },
+    persistido: () => JSON.parse(spies.files.contenido(RUTA_STORE)),
+  };
+}
+
+// Dos entradas: la que se conmuta y la testigo, que no se puede mover.
+function storeSembrado() {
+  return {
+    'bolsa-de-loot': fixtures.entradaGrabada(),
+    'cofre': fixtures.entradaGrabada({
+      name: 'Cofre',
+      template: 'assets/templates/cofre@1080x2400.png',
+      mode: 'act',
+      tapAt: { x: 864, y: 1560 },
+      task: { targetId: 'cofre', verify: 'none' },
+    }),
+  };
+}
+
+function sembrado() {
+  return { 'data/targets.json': `${JSON.stringify(storeSembrado(), null, 2)}\n` };
+}
+
+test('métrica: conmutar una fila deja el `mode` nuevo sin tocar ningún otro campo', () => {
+  conMocks({ files: sembrado() }, (spies) => {
+    const inicial = storeSembrado();
+    const montaje = conPanelSobreStore(spies, inicial);
+
+    // La acción de una entrada en `detect`: detect → act.
+    montaje.conmutar('bolsa-de-loot', 'action');
+
+    const persistido = montaje.persistido();
+    assert.equal(persistido['bolsa-de-loot'].mode, 'act', 'el modo nuevo');
+
+    // Todo lo demás de ESA entrada, campo a campo.
+    const antes = Object.assign({}, inicial['bolsa-de-loot']);
+    const despues = Object.assign({}, persistido['bolsa-de-loot']);
+    delete antes.mode;
+    delete despues.mode;
+    assert.deepEqual(despues, antes, 'ningún otro campo de la entrada se mueve');
+
+    // Y la entrada testigo, entera.
+    assert.deepEqual(persistido['cofre'], inicial['cofre'], 'las demás entradas no se tocan');
+    assert.deepEqual(Object.keys(persistido).sort(), ['bolsa-de-loot', 'cofre']);
+  });
+});
+
+test('métrica: conmutar dos veces vuelve al modo de partida, y sigue sin tocar nada más', () => {
+  // El doble: `detect` → (acción) `act` → (detector) `off`. Es donde se vería
+  // un campo arrastrado por el camino, que una sola conmutación puede esconder.
+  conMocks({ files: sembrado() }, (spies) => {
+    const inicial = storeSembrado();
+    const montaje = conPanelSobreStore(spies, inicial);
+
+    montaje.conmutar('bolsa-de-loot', 'action');
+    montaje.conmutar('bolsa-de-loot', 'detector');
+
+    const persistido = montaje.persistido();
+    assert.equal(persistido['bolsa-de-loot'].mode, 'off', 'apagar el detector apaga la acción');
+    assert.equal(spies.files.writes.length, 2, 'cada conmutación se persiste al instante');
+
+    const antes = Object.assign({}, inicial['bolsa-de-loot'], { mode: 'off' });
+    assert.deepEqual(persistido['bolsa-de-loot'], antes);
+    assert.deepEqual(persistido['cofre'], inicial['cofre']);
+  });
+});
+
+test('métrica: lo persistido sobrevive a un reinicio — se relee con loadDevice', () => {
+  // «Persistido al instante y superviviente a reinicios» (spec §R): releer con
+  // un store-fs nuevo es lo más parecido a arrancar otra vez la app.
+  conMocks({ files: sembrado() }, (spies) => {
+    const inicial = storeSembrado();
+    const montaje = conPanelSobreStore(spies, inicial);
+
+    montaje.conmutar('cofre', 'detector');
+
+    const relanzado = cargarStoreFs().createStoreFs({ log: spies.log });
+    const releido = relanzado.loadDevice(RUTA_STORE);
+    assert.equal(releido['cofre'].mode, 'off');
+    assert.deepEqual(releido['bolsa-de-loot'], inicial['bolsa-de-loot']);
+  });
+});
+
+test('métrica: el store conmutado se guarda con el formato que hace legible el diff', () => {
+  conMocks({ files: sembrado() }, (spies) => {
+    const montaje = conPanelSobreStore(spies, storeSembrado());
+
+    montaje.conmutar('bolsa-de-loot', 'detector');
+
+    const texto = spies.files.contenido(RUTA_STORE);
+    assert.ok(texto.endsWith('}\n'), 'termina en salto de línea');
+    assert.ok(texto.indexOf('\n    "mode": "off"') !== -1, 'indentado a dos espacios');
+  });
+});
