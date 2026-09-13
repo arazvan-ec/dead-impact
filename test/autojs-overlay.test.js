@@ -697,3 +697,160 @@ test('D3 release() cierra también el picker', () => {
     assert.equal(sesion.picker.cerrada, true);
   });
 });
+
+// --- D4: efectos — ocultar ANTES de capturar, y nada bloqueante en el handler
+
+// Guion del arrastre que cierra un rectángulo: START, DOWN, MOVE y el UP que
+// pasa a CAPTURING con los dos efectos en el orden que fija la regla 3.
+function guionHastaCaptura(rect) {
+  return [
+    { state: { phase: 'PICK_TRIGGER' } },
+    { state: { phase: 'PICK_TRIGGER' } },
+    { state: { phase: 'PICK_TRIGGER' } },
+    {
+      state: { phase: 'CAPTURING', rect: rect },
+      effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }],
+    },
+    { state: { phase: 'PICK_ACTION' }, effects: [{ type: 'SHOW_OVERLAY' }] },
+  ];
+}
+
+function arrastrar(picker) {
+  picker.emitir('touch', motionEvent(ACTION_DOWN, 672, 1344));
+  picker.emitir('touch', motionEvent(ACTION_MOVE, 900, 1600));
+  picker.emitir('touch', motionEvent(ACTION_UP, 1056, 1776));
+}
+
+const capturado = {};
+
+test('D4 el picker está OCULTO en el instante de captureScreen', () => {
+  let visto = null;
+  conMocks({
+    captureScreen: function () {
+      // Se mira el estado real de la ventana en el momento exacto de capturar:
+      // es lo que distingue «se llamó a ocultar» de «estaba oculto».
+      visto = { touchable: capturado.picker.touchable, tamano: capturado.picker.tamano };
+      return mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+    },
+  }, (spies) => {
+    const recorder = recorderGuionizado(guionHastaCaptura([672, 1344, 384, 432]));
+    const sesion = grabando(spies, { recorder: recorder });
+    capturado.picker = sesion.picker;
+
+    arrastrar(sesion.picker);
+
+    assert.notEqual(visto, null, 'se capturó');
+    assert.equal(visto.touchable, false, 'el picker ya no es táctil cuando se captura');
+    assert.deepEqual(visto.tamano, { width: 0, height: 0 },
+      'y no ocupa nada: si ocupa, el recorte sale con la burbuja dentro');
+  });
+});
+
+test('D4 el orden real es ocultar -> sleep(>=50) -> captureScreen', () => {
+  conMocks({}, (spies) => {
+    const recorder = recorderGuionizado(guionHastaCaptura([672, 1344, 384, 432]));
+    const sesion = grabando(spies, { recorder: recorder });
+
+    arrastrar(sesion.picker);
+
+    const tipos = spies.eventos.map((e) => e.tipo);
+    const iOcultar = tipos.indexOf('ui.run');
+    const iSleep = tipos.indexOf('sleep');
+    const iCaptura = tipos.indexOf('images.captureScreen');
+
+    assert.ok(iOcultar !== -1 && iSleep !== -1 && iCaptura !== -1,
+      `faltan eventos en ${tipos.join(',')}`);
+    assert.ok(iOcultar < iSleep, 'HIDE_OVERLAY va antes del sleep');
+    assert.ok(iSleep < iCaptura, 'y el sleep antes de la captura');
+
+    const dormido = spies.eventos[iSleep].ms;
+    assert.ok(dormido >= 50,
+      `la doc de AutoJS6 avisa de que captureScreen puede repetir frame ~16 ms: ${dormido} es corto`);
+  });
+});
+
+test('D4 nada bloqueante corre en el handler: todo va al worker', () => {
+  conMocks({}, (spies) => {
+    const recorder = recorderGuionizado(guionHastaCaptura([672, 1344, 384, 432]));
+    const sesion = grabando(spies, { recorder: recorder });
+    const antes = spies.eventos.length;
+
+    arrastrar(sesion.picker);
+
+    const tipos = spies.eventos.slice(antes).map((e) => e.tipo);
+    assert.equal(tipos[0], 'threads.start',
+      `lo primero que hace el handler es encolar, no trabajar: ${tipos.join(',')}`);
+    assert.equal(spies.threads.length, 1, 'un solo worker drena la cola entera');
+    const enElWorker = spies.threads[0].eventos.map((e) => e.tipo);
+    assert.ok(enElWorker.indexOf('sleep') !== -1, 'el sleep corre en el worker');
+    assert.ok(enElWorker.indexOf('images.captureScreen') !== -1, 'y la captura también');
+  });
+});
+
+test('D4 CAPTURED lleva el tamaño del frame y la máquina recupera el picker', () => {
+  conMocks({}, (spies) => {
+    const recorder = recorderGuionizado(guionHastaCaptura([672, 1344, 384, 432]));
+    const sesion = grabando(spies, { recorder: recorder });
+
+    arrastrar(sesion.picker);
+
+    assert.deepEqual(recorder.registro.eventos[4],
+      { type: 'CAPTURED', frame: { width: 1080, height: 2400 } },
+      'de aquí sale la baseResolution de la entrada: solo width y height, no el Image');
+    assert.equal(sesion.picker.touchable, true, 'SHOW_OVERLAY devuelve el picker táctil');
+    assert.deepEqual(sesion.picker.tamano, { width: -1, height: -1 });
+  });
+});
+
+test('D4 ocultar y mostrar son IDEMPOTENTES: dos HIDE seguidos no duplican', () => {
+  conMocks({}, (spies) => {
+    const recorder = recorderGuionizado([
+      { state: { phase: 'PICK_TRIGGER' } },
+      {
+        state: { phase: 'PICK_TRIGGER' },
+        effects: [{ type: 'HIDE_OVERLAY' }, { type: 'HIDE_OVERLAY' }, { type: 'SHOW_OVERLAY' }, { type: 'SHOW_OVERLAY' }],
+      },
+    ]);
+    const sesion = grabando(spies, { recorder: recorder });
+    const antes = sesion.picker.llamadas.length;
+
+    sesion.picker.emitir('touch', motionEvent(ACTION_DOWN, 1, 1));
+
+    const metodos = sesion.picker.llamadas.slice(antes).map((l) => l.metodo);
+    assert.deepEqual(metodos, ['setTouchable', 'setSize', 'setSize', 'setTouchable'],
+      `un ocultar y un mostrar, no dos de cada: ${metodos.join(',')}`);
+  });
+});
+
+test('D4 un frame perdido no deja el overlay oculto: cancela y se recupera', () => {
+  conMocks({ captureScreen: () => null }, (spies) => {
+    const recorder = recorderGuionizado([
+      { state: { phase: 'PICK_TRIGGER' } },
+      { state: { phase: 'CAPTURING' }, effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }] },
+      { state: { phase: 'CANCELLED' }, effects: [{ type: 'SHOW_OVERLAY' }] },
+    ]);
+    const sesion = grabando(spies, { recorder: recorder });
+
+    sesion.picker.emitir('touch', motionEvent(ACTION_DOWN, 1, 1));
+
+    assert.deepEqual(recorder.registro.eventos[2], { type: 'CANCEL' },
+      'sin frame no hay nada que grabar: mejor cancelar que esperar oculto');
+    assert.deepEqual(spies.floaty.windows[0].tamano, { width: -2, height: -2 },
+      'la burbuja vuelve: quedarse invisible dejaría el móvil sin salida');
+    assert.equal(spies.toasts.length, 1, 'y el usuario se entera');
+  });
+});
+
+test('D4 el efecto TOAST llega al usuario', () => {
+  conMocks({}, (spies) => {
+    const recorder = recorderGuionizado([
+      { state: { phase: 'PICK_TRIGGER' } },
+      { state: { phase: 'PICK_TRIGGER' }, effects: [{ type: 'TOAST', text: 'Muy pequeño: arrastra un rectángulo' }] },
+    ]);
+    const sesion = grabando(spies, { recorder: recorder });
+
+    sesion.picker.emitir('touch', motionEvent(ACTION_UP, 2, 2));
+
+    assert.deepEqual(spies.toasts, ['Muy pequeño: arrastra un rectángulo']);
+  });
+});

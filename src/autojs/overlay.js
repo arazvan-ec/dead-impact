@@ -23,6 +23,11 @@
 const BG_NORMAL = '#cc000000';
 const BG_ARMADO = '#ccff0000';
 
+// Espera entre ocultar el overlay y capturar. El contrato del plan pide >= 50
+// porque `captureScreen()` puede repetir frame durante ~16 ms; el margen extra
+// es para el compositor del dispositivo y no se nota al grabar.
+const MS_TRAS_OCULTAR = 80;
+
 // createOverlay(deps) -> {start, setStatus, onCommand, isRunning, isCancelled, release}
 function createOverlay(deps) {
   const registrar = deps.log;
@@ -43,6 +48,7 @@ function createOverlay(deps) {
   let cancelado = false;
   let ultimoEstado = null;
   let estadoGrabacion = null;
+  let ultimoFrame = null;
   const suscriptores = [];
   const cola = [];
   let trabajando = false;
@@ -241,9 +247,37 @@ function createOverlay(deps) {
     });
   }
 
+  // --- captura -------------------------------------------------------------
+  //
+  // Corre en el worker, SIEMPRE después de un `HIDE_OVERLAY`: el orden lo fija
+  // la máquina (regla 3) y aquí solo se respeta. El `sleep` intermedio es la
+  // otra mitad de «el recorte nunca incluye el overlay»: la doc de AutoJS6
+  // avisa de que `captureScreen()` puede devolver el MISMO frame durante unos
+  // 16 ms, así que capturar justo después de ocultar devolvería el frame con
+  // la burbuja todavía dentro. El contrato pide >= 50; 80 deja margen para un
+  // compositor lento sin que se note al grabar.
+  function capturar() {
+    sleep(MS_TRAS_OCULTAR);
+    const frame = deps.screen.capture();
+
+    if (!frame) {
+      // Sin frame no hay nada que grabar. Lo que no puede pasar es quedarse
+      // aquí con el overlay oculto: el móvil se quedaría sin burbuja y sin
+      // picker, es decir, sin salida. `CANCEL` devuelve el `SHOW_OVERLAY`.
+      toast('No pude capturar la pantalla: inténtalo otra vez');
+      registrar('overlay: frame perdido al capturar, cancelando la grabación');
+      entra({ type: 'CANCEL' });
+      return;
+    }
+
+    ultimoFrame = frame;
+    entra({ type: 'CAPTURED', frame: { width: frame.width, height: frame.height } });
+  }
+
   function ejecutarEfecto(efecto) {
     if (efecto.type === 'HIDE_OVERLAY') return ocultar();
     if (efecto.type === 'SHOW_OVERLAY') return mostrar();
+    if (efecto.type === 'CAPTURE') return capturar();
     if (efecto.type === 'TOAST') {
       toast(efecto.text);
       registrar(`overlay: toast ${efecto.text}`);
