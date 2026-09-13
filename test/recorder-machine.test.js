@@ -208,3 +208,81 @@ test('regla 3: rectangulo valido → CAPTURING con efectos exactamente [HIDE_OVE
   assert.deepEqual(r.effects, [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }]);
   assert.equal(r.state.origin, null, 'el arrastre ya no esta en curso');
 });
+
+// --- B3: CAPTURED → PICK_ACTION → ASK_VERIFY → ASK_NAME --------------------
+
+const FRAME = { width: 1080, height: 2400 };
+const RECT = [672, 1344, 384, 432];
+
+function capturando(rect) {
+  return state({ phase: 'CAPTURING', rect: rect || RECT });
+}
+
+test('regla 4: CAPTURED guarda el frame, pasa a PICK_ACTION y emite SHOW_OVERLAY', () => {
+  // Cada HIDE_OVERLAY tiene su SHOW_OVERLAY, y PICK_ACTION necesita el picker
+  // visible para consumir el toque de la accion.
+  const r = machine.step(capturando(), { type: 'CAPTURED', frame: FRAME });
+  assert.equal(r.state.phase, 'PICK_ACTION');
+  assert.deepEqual(r.state.frame, FRAME);
+  assert.deepEqual(r.effects, [{ type: 'SHOW_OVERLAY' }]);
+});
+
+test('regla 4: CAPTURED recorta el rectangulo a los limites del frame', () => {
+  const casos = [
+    ['dentro', [672, 1344, 384, 432], [672, 1344, 384, 432]],
+    ['se sale por la derecha y por abajo', [1000, 2300, 200, 300], [1000, 2300, 80, 100]],
+    ['empieza fuera por arriba-izquierda', [-30, -10, 200, 300], [0, 0, 170, 290]],
+    ['borde exacto', [0, 0, 1080, 2400], [0, 0, 1080, 2400]],
+  ];
+  casos.forEach((caso) => {
+    const r = machine.step(capturando(caso[1]), { type: 'CAPTURED', frame: FRAME });
+    assert.deepEqual(r.state.rect, caso[2], `recorte ${caso[0]}`);
+  });
+});
+
+test('regla 4: CAPTURED solo aplica en CAPTURING', () => {
+  FASES.filter((fase) => fase !== 'CAPTURING').forEach((fase) => {
+    const s = state({ phase: fase, rect: RECT });
+    const r = machine.step(s, { type: 'CAPTURED', frame: FRAME });
+    assert.equal(r.state, s, `CAPTURED en ${fase}`);
+    assert.deepEqual(r.effects, []);
+  });
+});
+
+test('regla 4: ACTION con punto fija tapAt y pregunta el verify', () => {
+  const s = state({ phase: 'PICK_ACTION', rect: RECT, frame: FRAME });
+  const r = machine.step(s, { type: 'ACTION', point: { x: 864, y: 1560 } });
+  assert.equal(r.state.phase, 'ASK_VERIFY');
+  assert.deepEqual(r.state.actionPoint, { x: 864, y: 1560 });
+  assert.deepEqual(r.effects, [{ type: 'ASK_VERIFY' }]);
+});
+
+test('regla 4: ACTION con point null deja tapAt nulo — pulsar el propio disparador', () => {
+  const s = state({ phase: 'PICK_ACTION', rect: RECT, frame: FRAME });
+  const r = machine.step(s, { type: 'ACTION', point: null });
+  assert.equal(r.state.phase, 'ASK_VERIFY');
+  assert.equal(r.state.actionPoint, null);
+  assert.deepEqual(r.effects, [{ type: 'ASK_VERIFY' }]);
+});
+
+test('D3: VERIFY traduce el booleano a los dos unicos verificadores del corte', () => {
+  // true → 'target-gone' (el disparador desaparece tras pulsar); false → 'none'.
+  [[true, 'target-gone'], [false, 'none']].forEach((caso) => {
+    const s = state({ phase: 'ASK_VERIFY', rect: RECT, frame: FRAME });
+    const r = machine.step(s, { type: 'VERIFY', gone: caso[0] });
+    assert.equal(r.state.phase, 'ASK_NAME', `gone ${caso[0]}`);
+    assert.equal(r.state.verify, caso[1], `gone ${caso[0]}`);
+    assert.deepEqual(r.effects, [{ type: 'ASK_NAME' }], `gone ${caso[0]}`);
+  });
+});
+
+test('regla 4: ACTION y VERIFY no adelantan fases fuera de la suya', () => {
+  FASES.filter((fase) => fase !== 'PICK_ACTION').forEach((fase) => {
+    const s = state({ phase: fase });
+    assert.equal(machine.step(s, { type: 'ACTION', point: null }).state, s, `ACTION en ${fase}`);
+  });
+  FASES.filter((fase) => fase !== 'ASK_VERIFY').forEach((fase) => {
+    const s = state({ phase: fase });
+    assert.equal(machine.step(s, { type: 'VERIFY', gone: true }).state, s, `VERIFY en ${fase}`);
+  });
+});

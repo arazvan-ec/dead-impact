@@ -40,6 +40,17 @@ function normalizar(origen, punto) {
   return [x, y, Math.abs(punto.x - origen.x), Math.abs(punto.y - origen.y)];
 }
 
+// Regla 4: recorta `[x, y, w, h]` a los limites del frame capturado. La region
+// y la plantilla salen de aqui, asi que un rectangulo que se sale de pantalla
+// degradaria el match en el dispositivo sin que ningun test lo viera.
+function recortar(rect, frame) {
+  const x = Math.max(rect[0], 0);
+  const y = Math.max(rect[1], 0);
+  const x2 = Math.min(rect[0] + rect[2], frame.width);
+  const y2 = Math.min(rect[1] + rect[3], frame.height);
+  return [x, y, Math.max(x2 - x, 0), Math.max(y2 - y, 0)];
+}
+
 // Fases terminales: absorben todo evento sin efectos, CANCEL incluido. Se
 // comprueba ANTES que la regla 1, o un CANCEL sobre una grabacion ya cerrada
 // volveria a pedir SHOW_OVERLAY.
@@ -126,6 +137,37 @@ function step(state, event) {
         effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }],
       };
     }
+  }
+
+  // Regla 4: el frame ya esta capturado. De su tamano sale `baseResolution`
+  // (regla 5) y contra sus limites se recorta el rectangulo. `SHOW_OVERLAY`
+  // devuelve el picker, que PICK_ACTION necesita para consumir el toque.
+  if (event.type === 'CAPTURED' && state.phase === 'CAPTURING') {
+    return {
+      state: conCambios(state, {
+        phase: 'PICK_ACTION',
+        frame: event.frame,
+        rect: recortar(state.rect, event.frame),
+      }),
+      effects: [{ type: 'SHOW_OVERLAY' }],
+    };
+  }
+
+  // `point: null` = pulsar el propio disparador, es decir el punto del match.
+  if (event.type === 'ACTION' && state.phase === 'PICK_ACTION') {
+    return {
+      state: conCambios(state, { phase: 'ASK_VERIFY', actionPoint: event.point }),
+      effects: [{ type: 'ASK_VERIFY' }],
+    };
+  }
+
+  // D3: los dos unicos verificadores de este corte. El booleano lo responde el
+  // usuario: «el disparador desaparece tras pulsar?».
+  if (event.type === 'VERIFY' && state.phase === 'ASK_VERIFY') {
+    return {
+      state: conCambios(state, { phase: 'ASK_NAME', verify: event.gone ? 'target-gone' : 'none' }),
+      effects: [{ type: 'ASK_NAME' }],
+    };
   }
 
   // Evento que no aplica en esta fase (o desconocido): se ignora.
