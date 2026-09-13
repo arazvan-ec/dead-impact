@@ -140,11 +140,14 @@ function resolveId(texto, repoTargets, deviceTargets) {
 
 // --- modos ----------------------------------------------------------------
 
+// Los modos y su default viven AQUÍ y `config-validate` los importa de aquí,
+// en vez de llevar cada módulo su copia. `toggleMode` decide la transición y
+// `effective` resuelve la ausencia: si los dos llevaran su propia lista y su
+// propio default, la fila que pinta el panel y la que ejecuta el watcher
+// discreparían para la misma entrada en cuanto una de las dos cambiara. El
+// sentido del require es el único posible: `config-validate` ya requiere este
+// módulo, y al revés sería un ciclo.
 const MODOS = ['off', 'detect', 'act'];
-
-// `mode` ausente vale 'act', la misma regla que aplica `effective()`. Si aquí
-// valiera otra cosa, la fila que pinta el panel y la que ejecuta el watcher
-// discreparían para la misma entrada.
 const MODO_POR_DEFECTO = 'act';
 
 // toggleMode(actual, fila) → modo
@@ -167,6 +170,8 @@ function toggleMode(actual, fila) {
 }
 
 module.exports = {
+  MODOS: MODOS,
+  MODO_POR_DEFECTO: MODO_POR_DEFECTO,
   merge: merge,
   sourceOf: sourceOf,
   toggleMode: toggleMode,

@@ -16,7 +16,10 @@ const targetStore = require('./target-store');
 
 const SUFIJO_TEMPLATE = /@[0-9]+x[0-9]+\.png$/;
 const NOMBRES_STOPS = ['maxRuntimeMs', 'maxTaps', 'maxConsecutiveMisses'];
-const MODOS = ['off', 'detect', 'act'];
+// Los modos y su default los define `target-store`, que es quien gobierna la
+// transición: aquí se importan en vez de copiarse.
+const MODOS = targetStore.MODOS;
+const MODO_POR_DEFECTO = targetStore.MODO_POR_DEFECTO;
 
 function esNumero(valor) {
   return typeof valor === 'number' && isFinite(valor);
@@ -282,7 +285,32 @@ function effective(settings, target, task) {
   // podria encender el fallback sin tocar `targets.js` ni pasar por la
   // calibracion. Se rechaza en vez de ignorarse: ignorarlo en silencio es el
   // mismo defecto que este merge vino a arreglar.
-  cfg.fallback.enabled = objetoO(objetivo.fallback).enabled;
+  // `=== true` y no el valor a secas: `cfg.fallback.enabled` es la puerta que
+  // el runner consulta antes de un tap a ciegas, y tiene que ser un booleano de
+  // verdad. Una entrada grabada no lleva `fallback` y dejaria `undefined` ahi —
+  // falsy hoy, pero indistinguible de «nadie lo ha decidido»; y un `enabled`
+  // mal escrito (`'si'`) se colaria como encendido, dejando a `validate` como
+  // lo unico entre una config mal puesta y un tap real.
+  cfg.fallback.enabled = objetoO(objetivo.fallback).enabled === true;
+
+  // La misma resolucion que mide `validate`, resuelta por la MISMA funcion. La
+  // capa task entra encima por coherencia con el resto de claves anidadas.
+  cfg.baseResolution = Object.assign(
+    baseResolutionDe(ajustes, objetivo),
+    objetoO(tarea.baseResolution)
+  );
+
+  // `mode` ausente vale 'act', que es como se comportaban las automatizaciones
+  // antes de que existiera el campo. Se compara con `undefined` y no por
+  // falsy: 'off' es un valor, no la ausencia de uno, y resolverlo a 'act'
+  // encenderia algo que el owner apago a mano en el panel.
+  if (objetivo.mode === undefined) cfg.mode = MODO_POR_DEFECTO;
+
+  // El texto de la fila 2 del panel. Una entrada grabada no lo trae, y el
+  // default vive en settings bajo OTRO nombre, asi que no lo puede heredar el
+  // merge llano.
+  if (cfg.actionName === undefined) cfg.actionName = ajustes.defaultActionName;
+
   if (Array.isArray(cfg.region)) cfg.region = cfg.region.slice();
   cfg.targetId = objetivo.id;
 

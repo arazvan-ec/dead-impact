@@ -585,3 +585,163 @@ test('validate: un error de settings entra en errors y no se le cuelga a ningún
   assert.deepEqual(resultado.byId, {});
   assert.ok(resultado.errors.some((e) => e.indexOf('dryRun') !== -1));
 });
+
+// --- A5: effective con los campos del overlay ------------------------------
+//
+// Una entrada grabada en el móvil llega a `effective` como target: `merge` la
+// funde dentro de la capa target y lleva su `task` embebida. Lo que no lleva
+// —`mode`, `actionName`, `fallback`— tiene que resolverse a un valor útil y no
+// a `undefined`.
+
+// La entrada device puesta en la forma que espera `effective`: id dentro y su
+// task embebida aparte, igual que hará el composition root.
+function grabadaValida(over) {
+  return Object.assign({
+    id: 'd',
+    template: 'assets/templates/d@1080x2400.png',
+    region: [648, 1320, 432, 480],
+    threshold: 0.85,
+    name: 'Bolsa de loot',
+    tapAt: null,
+    baseResolution: { width: 1080, height: 2400 },
+  }, over || {});
+}
+
+function grabadaTask() {
+  return { targetId: 'd', verify: 'target-gone' };
+}
+
+test("effective: mode ausente → 'act'", () => {
+  assert.equal(effective(settingsValidos(), grabadaValida(), grabadaTask()).mode, 'act');
+});
+
+['off', 'detect', 'act'].forEach((modo) => {
+  test(`effective: mode '${modo}' del target se respeta`, () => {
+    const cfg = effective(settingsValidos(), grabadaValida({ mode: modo }), grabadaTask());
+    assert.equal(cfg.mode, modo);
+  });
+});
+
+test("effective: mode 'off' no se confunde con ausente", () => {
+  // El caso que rompería un `target.mode || 'act'`: 'off' es un valor, no la
+  // ausencia de uno, y resolverlo a 'act' encendería una automatización que el
+  // owner apagó a mano en el panel.
+  assert.equal(effective(settingsValidos(), grabadaValida({ mode: 'off' }), grabadaTask()).mode, 'off');
+});
+
+test('effective: actionName hereda de settings.defaultActionName', () => {
+  const ajustes = settingsValidos();
+  ajustes.defaultActionName = 'Pulsar automáticamente';
+  const cfg = effective(ajustes, grabadaValida(), grabadaTask());
+  assert.equal(cfg.actionName, 'Pulsar automáticamente');
+});
+
+test('effective: el actionName propio del target gana al de settings', () => {
+  const ajustes = settingsValidos();
+  ajustes.defaultActionName = 'Pulsar automáticamente';
+  const cfg = effective(ajustes, grabadaValida({ actionName: 'Cerrar la bolsa' }), grabadaTask());
+  assert.equal(cfg.actionName, 'Cerrar la bolsa');
+});
+
+test('effective: fallback ausente → cfg.fallback.enabled es false, no undefined', () => {
+  // Un booleano de verdad: el runner pregunta por `cfg.fallback.enabled` y un
+  // `undefined` es falsy hoy pero indistinguible de «nadie lo ha decidido».
+  const cfg = effective(settingsValidos(), grabadaValida(), grabadaTask());
+  assert.equal(cfg.fallback.enabled, false);
+  assert.equal(typeof cfg.fallback.enabled, 'boolean');
+});
+
+test('effective: un fallback del target sin enabled también da false', () => {
+  const cfg = effective(settingsValidos(), grabadaValida({ fallback: { x: 10, y: 20 } }), grabadaTask());
+  assert.equal(cfg.fallback.enabled, false);
+  assert.equal(typeof cfg.fallback.enabled, 'boolean');
+});
+
+test("effective: enabled no-booleano en el target no se cuela como 'encendido'", () => {
+  // `enabled: 'sí'` es un error que caza `validate`; si además pasara por aquí
+  // como verdadero, la comprobación estática sería lo único entre una config
+  // mal escrita y un tap real.
+  const cfg = effective(settingsValidos(), grabadaValida({ fallback: { x: 10, y: 20, enabled: 'sí' } }), grabadaTask());
+  assert.equal(cfg.fallback.enabled, false);
+});
+
+test('effective: fallback.enabled true del target sigue llegando como true', () => {
+  const cfg = effective(
+    settingsValidos(),
+    grabadaValida({ fallback: { x: 10, y: 20, enabled: true } }),
+    grabadaTask()
+  );
+  assert.equal(cfg.fallback.enabled, true);
+});
+
+test('effective: la salvaguarda sigue lanzando desde settings y desde task', () => {
+  // La asimetría de A4 en la otra mitad del sistema: declarar `enabled` fuera
+  // del target es un ERROR, no un valor que se ignora en silencio.
+  const ajustes = settingsValidos();
+  ajustes.fallback = { enabled: true };
+  assert.throws(
+    () => effective(ajustes, grabadaValida(), grabadaTask()),
+    /fallback.enabled solo puede declararse en el target/
+  );
+  assert.throws(
+    () => effective(settingsValidos(), grabadaValida(), Object.assign(grabadaTask(), { fallback: { enabled: true } })),
+    /fallback.enabled solo puede declararse en el target/
+  );
+});
+
+test('effective: baseResolutionDe resuelve lo mismo aquí que en validate', () => {
+  // Una sola definición de cómo se combinan las capas: la resolución contra la
+  // que `validate` mide la region tiene que ser la misma que `effective` deja
+  // en `cfg`, o el escalado del runner correría contra otra cosa.
+  const ajustes = settingsValidos();
+  const propia = { width: 1440, height: 3200 };
+  const alBorde = grabadaValida({ baseResolution: propia, region: [0, 0, 1440, 3200] });
+
+  assert.deepEqual(effective(ajustes, alBorde, grabadaTask()).baseResolution, propia);
+  assert.deepEqual(validate(ajustes, { d: alBorde }, {}), { ok: true });
+
+  const pasado = grabadaValida({ baseResolution: propia, region: [0, 0, 1441, 3200] });
+  assertError(validate(ajustes, { d: pasado }, {}), 'region');
+});
+
+test('effective: sin baseResolution propia se hereda la de settings, también en validate', () => {
+  const ajustes = settingsValidos();
+  const sinPropia = grabadaValida();
+  delete sinPropia.baseResolution;
+  assert.deepEqual(
+    effective(ajustes, sinPropia, grabadaTask()).baseResolution,
+    ajustes.baseResolution
+  );
+  assert.deepEqual(validate(ajustes, { d: sinPropia }, {}), { ok: true });
+});
+
+test('effective: cfg.baseResolution no aliasa la del target ni la de settings', () => {
+  const ajustes = settingsValidos();
+  const objetivo = grabadaValida();
+  const cfg = effective(ajustes, objetivo, grabadaTask());
+  cfg.baseResolution.width = 1;
+  assert.equal(ajustes.baseResolution.width, 1080);
+  assert.equal(objetivo.baseResolution.width, 1080);
+});
+
+test('effective: una entrada grabada entera compone sin tocar la capa repo', () => {
+  // El caso completo del spec: la entrada que deja el grabador pasa `validate`
+  // como device y compone con `effective` sin `fallback` ni `actionName`.
+  const { entradaGrabada, settingsFalsos, congelarProfundo } = require('./fixtures');
+  const ajustes = settingsFalsos();
+  const entrada = entradaGrabada();
+  const id = entrada.task.targetId;
+
+  assert.deepEqual(validate(ajustes, { [id]: entrada }, {}), { ok: true });
+
+  const cfg = effective(
+    ajustes,
+    Object.assign({ id: id }, congelarProfundo(entrada)),
+    entrada.task
+  );
+  assert.equal(cfg.mode, 'detect');
+  assert.equal(cfg.fallback.enabled, false);
+  assert.equal(cfg.actionName, ajustes.defaultActionName);
+  assert.equal(cfg.threshold, ajustes.defaultThreshold);
+  assert.equal(cfg.verify, 'target-gone');
+});
