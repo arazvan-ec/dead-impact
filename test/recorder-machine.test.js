@@ -104,3 +104,107 @@ test('regla 1: un evento desconocido no mueve ninguna fase ni emite efectos', ()
     assert.deepEqual(r.effects, []);
   });
 });
+
+// --- B2: reglas 2-3, el arrastre del disparador ----------------------------
+
+function enPickTrigger(extra, over) {
+  return state(Object.assign({ phase: 'PICK_TRIGGER' }, extra || {}), over);
+}
+
+function arrastre(desde, hasta, over) {
+  let s = enPickTrigger({}, over);
+  s = machine.step(s, { type: 'DOWN', x: desde[0], y: desde[1] }).state;
+  s = machine.step(s, { type: 'MOVE', x: hasta[0], y: hasta[1] }).state;
+  return machine.step(s, { type: 'UP', x: hasta[0], y: hasta[1] });
+}
+
+test('regla 2: DOWN fija el origen y deja un rectangulo degenerado, sin efectos', () => {
+  const r = machine.step(enPickTrigger(), { type: 'DOWN', x: 672, y: 1344 });
+  assert.deepEqual(r.state.origin, { x: 672, y: 1344 });
+  assert.deepEqual(r.state.rect, [672, 1344, 0, 0]);
+  assert.equal(r.state.phase, 'PICK_TRIGGER');
+  assert.deepEqual(r.effects, []);
+});
+
+test('regla 2: MOVE actualiza el rectangulo de vista previa sin efectos', () => {
+  const s = machine.step(enPickTrigger(), { type: 'DOWN', x: 672, y: 1344 }).state;
+  const r = machine.step(s, { type: 'MOVE', x: 1056, y: 1776 });
+  assert.deepEqual(r.state.rect, [672, 1344, 384, 432]);
+  assert.equal(r.state.phase, 'PICK_TRIGGER');
+  assert.deepEqual(r.effects, []);
+});
+
+test('regla 2: MOVE y UP sin DOWN previo no hacen nada', () => {
+  [{ type: 'MOVE', x: 10, y: 10 }, { type: 'UP', x: 10, y: 10 }].forEach((evento) => {
+    const s = enPickTrigger();
+    const r = machine.step(s, evento);
+    assert.equal(r.state, s, `${evento.type} sin origen`);
+    assert.deepEqual(r.effects, []);
+  });
+});
+
+test('regla 2: UP normaliza el rectangulo en los CUATRO sentidos del arrastre', () => {
+  // El mismo rectangulo [672, 1344, 384, 432] dibujado desde sus cuatro
+  // esquinas. El sentido que se olvida es hacia arriba/izquierda, y produce
+  // anchos o altos negativos que llegan hasta el recorte.
+  const esperado = [672, 1344, 384, 432];
+  const sentidos = [
+    ['abajo-derecha', [672, 1344], [1056, 1776]],
+    ['abajo-izquierda', [1056, 1344], [672, 1776]],
+    ['arriba-derecha', [672, 1776], [1056, 1344]],
+    ['arriba-izquierda', [1056, 1776], [672, 1344]],
+  ];
+  sentidos.forEach((caso) => {
+    const r = arrastre(caso[1], caso[2]);
+    assert.deepEqual(r.state.rect, esperado, `arrastre ${caso[0]}`);
+    assert.ok(r.state.rect[2] > 0 && r.state.rect[3] > 0, `w y h positivos en ${caso[0]}`);
+    assert.equal(r.state.phase, 'CAPTURING', `arrastre ${caso[0]} captura`);
+  });
+});
+
+test('regla 2: un lado por debajo de minRectPx se queda en PICK_TRIGGER con TOAST y SIN capturar', () => {
+  // Un toque suelto y los dos rectangulos que solo fallan por un lado: sin esta
+  // puerta cualquier tap en el picker dispara una captura.
+  const finos = [
+    ['toque suelto', [500, 900], [500, 900]],
+    ['ancho corto', [500, 900], [523, 1000]],
+    ['alto corto', [500, 900], [600, 923]],
+    ['corto hacia arriba-izquierda', [523, 1000], [500, 900]],
+  ];
+  finos.forEach((caso) => {
+    const r = arrastre(caso[1], caso[2]);
+    assert.equal(r.state.phase, 'PICK_TRIGGER', `caso ${caso[0]}`);
+    assert.equal(r.effects.length, 1, `caso ${caso[0]}: solo el TOAST`);
+    assert.equal(r.effects[0].type, 'TOAST', `caso ${caso[0]}`);
+    assert.ok(typeof r.effects[0].text === 'string' && r.effects[0].text.length > 0, `caso ${caso[0]}: TOAST con texto`);
+    assert.equal(
+      r.effects.filter((e) => e.type === 'CAPTURE').length,
+      0,
+      `caso ${caso[0]}: no captura`
+    );
+    // El intento fallido no deja rastro: el siguiente arrastre empieza limpio.
+    assert.equal(r.state.rect, null, `caso ${caso[0]}: rect limpio`);
+    assert.equal(r.state.origin, null, `caso ${caso[0]}: origen limpio`);
+  });
+});
+
+test('regla 2: minRectPx es un suelo INCLUSIVO — un lado exacto de 24 px vale', () => {
+  const r = arrastre([500, 900], [524, 924]);
+  assert.deepEqual(r.state.rect, [500, 900, 24, 24]);
+  assert.equal(r.state.phase, 'CAPTURING');
+});
+
+test('regla 2: minRectPx sale de settings, no de una constante de la maquina', () => {
+  const r = arrastre([500, 900], [560, 960], { minRectPx: 100 });
+  assert.equal(r.state.phase, 'PICK_TRIGGER', '60x60 no llega a un minimo de 100');
+  assert.equal(r.effects[0].type, 'TOAST');
+});
+
+test('regla 3: rectangulo valido → CAPTURING con efectos exactamente [HIDE_OVERLAY, CAPTURE] EN ESE ORDEN', () => {
+  // El orden es la salvaguarda «el recorte nunca incluye el overlay»: invertido,
+  // el PNG sale con la burbuja dentro y no se descubre hasta el movil.
+  const r = arrastre([672, 1344], [1056, 1776]);
+  assert.equal(r.state.phase, 'CAPTURING');
+  assert.deepEqual(r.effects, [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }]);
+  assert.equal(r.state.origin, null, 'el arrastre ya no esta en curso');
+});

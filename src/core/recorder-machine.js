@@ -29,6 +29,17 @@ function conCambios(state, cambios) {
   return salida;
 }
 
+
+// Regla 2: normaliza las dos esquinas del arrastre a `[x, y, w, h]` con `w, h`
+// siempre positivos, sea cual sea el sentido. El caso que se olvida es el
+// arrastre hacia arriba o hacia la izquierda: sin esto produce anchos o altos
+// NEGATIVOS que se cuelan hasta el recorte de la plantilla.
+function normalizar(origen, punto) {
+  const x = Math.min(origen.x, punto.x);
+  const y = Math.min(origen.y, punto.y);
+  return [x, y, Math.abs(punto.x - origen.x), Math.abs(punto.y - origen.y)];
+}
+
 // Fases terminales: absorben todo evento sin efectos, CANCEL incluido. Se
 // comprueba ANTES que la regla 1, o un CANCEL sobre una grabacion ya cerrada
 // volveria a pedir SHOW_OVERLAY.
@@ -77,6 +88,44 @@ function step(state, event) {
 
   if (event.type === 'START' && state.phase === 'IDLE') {
     return { state: conCambios(state, { phase: 'PICK_TRIGGER' }), effects: [] };
+  }
+
+  // Reglas 2-3: el arrastre que delimita el disparador. Solo en PICK_TRIGGER, y
+  // MOVE/UP solo cuentan si hay un DOWN previo que fijara el ancla.
+  if (state.phase === 'PICK_TRIGGER') {
+    const punto = { x: event.x, y: event.y };
+
+    if (event.type === 'DOWN') {
+      return {
+        state: conCambios(state, { origin: punto, rect: normalizar(punto, punto) }),
+        effects: [],
+      };
+    }
+
+    if ((event.type === 'MOVE' || event.type === 'UP') && state.origin !== null) {
+      const rect = normalizar(state.origin, punto);
+
+      // MOVE solo actualiza la vista previa que dibuja el picker: no hay efecto
+      // para redibujar, el overlay lee `state.rect`.
+      if (event.type === 'MOVE') return { state: conCambios(state, { rect: rect }), effects: [] };
+
+      // Regla 2: un lado por debajo del minimo NO es un arrastre, es un toque
+      // suelto. Se avisa y se vuelve a empezar limpio, sin capturar nada.
+      if (rect[2] < state.settings.minRectPx || rect[3] < state.settings.minRectPx) {
+        return {
+          state: conCambios(state, { origin: null, rect: null }),
+          effects: [{ type: 'TOAST', text: 'Arrastra un recuadro mas grande sobre lo que quieres detectar' }],
+        };
+      }
+
+      // Regla 3: el orden de estos dos efectos es la salvaguarda «el recorte
+      // nunca incluye el overlay». Invertirlo mete la burbuja dentro del PNG y
+      // no se descubre hasta el movil.
+      return {
+        state: conCambios(state, { phase: 'CAPTURING', rect: rect, origin: null }),
+        effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }],
+      };
+    }
   }
 
   // Evento que no aplica en esta fase (o desconocido): se ignora.
