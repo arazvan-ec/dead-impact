@@ -32,6 +32,14 @@ function esHit(match, threshold) {
   return !!match && match.similarity >= threshold;
 }
 
+// Regla 3: ancla de un tap con hit. Con `tapAt` se pulsa el punto grabado
+// (escrito en `baseResolution` al grabar en el movil); sin el, el punto del
+// propio match, que ya llega en px nativos.
+function anclaDeHit(cfg, match) {
+  if (cfg.tapAt) return { x: cfg.tapAt.x, y: cfg.tapAt.y, space: 'base' };
+  return { x: match.point.x, y: match.point.y, space: 'device' };
+}
+
 // Ventana deslizante acotada: entra `valor`, salen los mas viejos que sobren.
 function ventana(valores, valor, tamano) {
   const salida = valores.concat([valor]);
@@ -51,11 +59,17 @@ function baselineDeRuido(noise, minSamples) {
   return mayor;
 }
 
-// Regla 5: veredicto del tap pendiente.
+// Regla 5: veredicto del tap pendiente. Conmuta sobre `state.pendingVerify`,
+// que es el CRITERIO del tap, no su origen: un `tapAt` grabado ancla en
+// `baseResolution` como el fallback pero tiene evidencia como el template, asi
+// que los dos ejes viajan separados (plan de overlay-config-mode, §Tap
+// grabado). Un `pendingVerify` desconocido LANZA, igual que `anclaEnPantalla`
+// con un source desconocido: el default en 'gone' seria fail-open para el tap a
+// ciegas, justo lo que el resto de esta funcion evita.
 //
-// Template: el tap surtio efecto si el objetivo ya NO esta (ok ⇔ !hit).
+// 'gone': el tap surtio efecto si el objetivo ya NO esta (ok ⇔ !hit).
 //
-// Fallback: el tap fue a ciegas, asi que solo se da por bueno si el frame
+// 'diff': el tap fue a ciegas, asi que solo se da por bueno si el frame
 // siguiente cambio MUCHO mas que el ruido de fondo — `diff > noiseFactor *
 // baseline`, estricto. Invertir la desigualdad, relajarla a `>=` o dar por
 // bueno un caso sin datos deja el sistema fail-open: daria por cerrada una
@@ -63,8 +77,11 @@ function baselineDeRuido(noise, minSamples) {
 // cuatro casos sin evidencia (`no-baseline`, `no-diff`, `noise-saturated`,
 // `below-noise`) son ok:false, nunca un ok por defecto.
 function verificar(state, event, hit) {
-  if (state.pendingSource === 'template') {
+  if (state.pendingVerify === 'gone') {
     return hit ? { ok: false, reason: 'visible' } : { ok: true, reason: 'gone' };
+  }
+  if (state.pendingVerify !== 'diff') {
+    throw new Error('task-machine: pendingVerify desconocido: ' + state.pendingVerify);
   }
   const fv = state.cfg.fallbackVerify;
   const baseline = baselineDeRuido(state.noise, fv.minSamples);
@@ -93,7 +110,7 @@ function init(cfg, now) {
     misses: 0,
     startedAt: now,
     noise: [],
-    pendingSource: null,
+    pendingVerify: null,
     lastVerify: null,
     stop: null,
   };
@@ -139,7 +156,7 @@ function step(state, event, now) {
     return {
       state: conCambios(state, {
         phase: 'SCAN',
-        pendingSource: null,
+        pendingVerify: null,
         lastVerify: veredicto,
         misses: veredicto.ok ? 0 : state.misses + 1,
       }),
@@ -152,11 +169,18 @@ function step(state, event, now) {
 
   if (hit || fallbackNow) {
     const source = hit ? 'template' : 'fallback';
-    // Regla 3: el ancla del template son px NATIVOS (llegan del match y no se
-    // escalan); la del fallback esta en baseResolution y la escala `toTap`.
+    // Regla 3, eje del ANCLA: cada punto lleva el espacio en el que esta, y es
+    // `toTap` quien escala por `anchor.space`. El punto del match son px
+    // NATIVOS del dispositivo ('device': no se escalan, escalarlos lo moveria
+    // fuera del boton); un `tapAt` grabado y el fallback estan escritos en
+    // `baseResolution` ('base').
     const anchor = hit
-      ? { x: event.match.point.x, y: event.match.point.y }
-      : { x: cfg.fallback.x, y: cfg.fallback.y };
+      ? anclaDeHit(cfg, event.match)
+      : { x: cfg.fallback.x, y: cfg.fallback.y, space: 'base' };
+    // Regla 3, eje del VERIFY: lo fija haber visto o no el objetivo, no donde
+    // estaba el ancla. Hubo hit → el criterio es que desaparezca; tap a ciegas
+    // → el criterio es el diff contra el suelo de ruido.
+    const pendingVerify = hit ? 'gone' : 'diff';
     const conVerify = cfg.verify !== 'none';
     return {
       // Un hit reinicia `misses`; un tap de fallback NO lo toca (si lo
@@ -166,7 +190,7 @@ function step(state, event, now) {
         misses: hit ? 0 : state.misses,
         taps: state.taps + 1,
         phase: conVerify ? 'COOLDOWN' : 'SCAN',
-        pendingSource: conVerify ? source : null,
+        pendingVerify: conVerify ? pendingVerify : null,
       }),
       actions: [
         { type: 'TAP', source: source, anchor: anchor },
@@ -188,4 +212,4 @@ function step(state, event, now) {
   };
 }
 
-module.exports = { init: init, step: step };
+module.exports = { init: init, step: step, esHit: esHit };

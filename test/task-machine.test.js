@@ -61,7 +61,7 @@ test('init deja el estado inicial de SCAN', () => {
     misses: 0,
     startedAt: 1000,
     noise: [],
-    pendingSource: null,
+    pendingVerify: null,
     lastVerify: null,
     stop: null,
   });
@@ -134,13 +134,13 @@ test('regla 1: DONE absorbe cualquier evento sin acciones ni cambios', () => {
 test('regla 2: TICK solo duerme y no toca misses ni noise', () => {
   const c = cfg({ fallback: { enabled: true, x: 900, y: 300 } });
   ['SCAN', 'COOLDOWN'].forEach((phase) => {
-    const s = state(c, { phase: phase, misses: 4, noise: [0.01, 0.02], pendingSource: phase === 'COOLDOWN' ? 'template' : null });
+    const s = state(c, { phase: phase, misses: 4, noise: [0.01, 0.02], pendingVerify: phase === 'COOLDOWN' ? 'gone' : null });
     const r = machine.step(s, TICK, 500);
     assert.deepEqual(r.actions, [{ type: 'SLEEP', ms: c.scanIntervalMs }], phase);
     assert.equal(r.state.phase, phase, phase);
     assert.equal(r.state.misses, 4, phase);
     assert.deepEqual(r.state.noise, [0.01, 0.02], phase);
-    assert.equal(r.state.pendingSource, s.pendingSource, phase);
+    assert.equal(r.state.pendingVerify, s.pendingVerify, phase);
   });
 });
 
@@ -153,24 +153,24 @@ test('regla 3: hit en SCAN → misses a 0, TAP template en px nativos y COOLDOWN
   const s = state(c, { misses: 5, taps: 2 });
   const r = machine.step(s, frame(hitAt(123, 456)), 900);
   assert.deepEqual(r.actions, [
-    { type: 'TAP', source: 'template', anchor: { x: 123, y: 456 } },
+    { type: 'TAP', source: 'template', anchor: { x: 123, y: 456, space: 'device' } },
     { type: 'SLEEP', ms: c.cooldownMs },
   ]);
   assert.equal(r.state.misses, 0);
   assert.equal(r.state.taps, 3);
   assert.equal(r.state.phase, 'COOLDOWN');
-  assert.equal(r.state.pendingSource, 'template');
+  assert.equal(r.state.pendingVerify, 'gone');
 });
 
 test("regla 3: con verify 'none' el tap no abre COOLDOWN ni deja pendiente", () => {
   const c = cfg({ verify: 'none' });
   const r = machine.step(state(c, { misses: 5 }), frame(hitAt(10, 20)), 0);
   assert.deepEqual(r.actions, [
-    { type: 'TAP', source: 'template', anchor: { x: 10, y: 20 } },
+    { type: 'TAP', source: 'template', anchor: { x: 10, y: 20, space: 'device' } },
     { type: 'SLEEP', ms: c.cooldownMs },
   ]);
   assert.equal(r.state.phase, 'SCAN');
-  assert.equal(r.state.pendingSource, null);
+  assert.equal(r.state.pendingVerify, null);
   assert.equal(r.state.misses, 0);
   assert.equal(r.state.taps, 1);
 });
@@ -189,13 +189,13 @@ test('regla 3: fallbackNow → TAP fallback en baseResolution SIN tocar misses',
   const s = state(c, { misses: 8, taps: 1 });
   const r = machine.step(s, frame(null), 0);
   assert.deepEqual(r.actions, [
-    { type: 'TAP', source: 'fallback', anchor: { x: 900, y: 300 } },
+    { type: 'TAP', source: 'fallback', anchor: { x: 900, y: 300, space: 'base' } },
     { type: 'SLEEP', ms: c.cooldownMs },
   ]);
   assert.equal(r.state.misses, 8, 'un tap de fallback no reinicia ni incrementa misses');
   assert.equal(r.state.taps, 2);
   assert.equal(r.state.phase, 'COOLDOWN');
-  assert.equal(r.state.pendingSource, 'fallback');
+  assert.equal(r.state.pendingVerify, 'diff');
 });
 
 test('regla 3: el fallback tambien entra con un candidato por debajo del umbral', () => {
@@ -233,7 +233,7 @@ test('regla 4: miss en SCAN → misses++ y SLEEP de escaneo', () => {
   assert.deepEqual(r.actions, [{ type: 'SLEEP', ms: c.scanIntervalMs }]);
   assert.equal(r.state.misses, 4);
   assert.equal(r.state.phase, 'SCAN');
-  assert.equal(r.state.pendingSource, null);
+  assert.equal(r.state.pendingVerify, null);
 });
 
 test('regla 4: el diff de un frame sin tap alimenta noise; null no', () => {
@@ -293,11 +293,11 @@ test("regla 5 template: ok ⇔ !hit, con reason 'gone' | 'visible'", () => {
     },
   ];
   casos.forEach((caso) => {
-    const s = state(c, { phase: 'COOLDOWN', pendingSource: 'template', misses: 4, taps: 1 });
+    const s = state(c, { phase: 'COOLDOWN', pendingVerify: 'gone', misses: 4, taps: 1 });
     const r = machine.step(s, caso.evento, 0);
     assert.deepEqual(r.state.lastVerify, { ok: caso.ok, reason: caso.reason }, caso.nombre);
     assert.equal(r.state.phase, 'SCAN', caso.nombre);
-    assert.equal(r.state.pendingSource, null, caso.nombre);
+    assert.equal(r.state.pendingVerify, null, caso.nombre);
     assert.deepEqual(r.actions, [{ type: 'SLEEP', ms: c.scanIntervalMs }], caso.nombre);
     assert.equal(r.state.taps, 1, `${caso.nombre}: el verify no cuenta taps`);
     // ok reinicia misses; !ok lo incrementa (el tap no surtio efecto).
@@ -307,17 +307,17 @@ test("regla 5 template: ok ⇔ !hit, con reason 'gone' | 'visible'", () => {
 
 test('regla 5 template: el frame de verify no emite TAP aunque el objetivo siga visible', () => {
   const c = cfg();
-  const s = state(c, { phase: 'COOLDOWN', pendingSource: 'template' });
+  const s = state(c, { phase: 'COOLDOWN', pendingVerify: 'gone' });
   const r = machine.step(s, frame(hitAt(50, 60)), 0);
   assert.equal(r.actions.some((a) => a.type === 'TAP'), false);
 });
 
 test('regla 5: el frame de verify no alimenta noise', () => {
   const c = cfg({ fallback: CON_FALLBACK });
-  ['template', 'fallback'].forEach((pendiente) => {
+  ['gone', 'diff'].forEach((pendiente) => {
     const s = state(c, {
       phase: 'COOLDOWN',
-      pendingSource: pendiente,
+      pendingVerify: pendiente,
       noise: [0.01, 0.02, 0.03],
     });
     const r = machine.step(s, frame(null, 0.5), 0);
@@ -336,7 +336,7 @@ test('regla 5: el frame de verify no alimenta noise', () => {
 // bolsa que sigue abierta.
 
 function verifyFallback(c, extra) {
-  const s = state(c, Object.assign({ phase: 'COOLDOWN', pendingSource: 'fallback' }, extra || {}));
+  const s = state(c, Object.assign({ phase: 'COOLDOWN', pendingVerify: 'diff' }, extra || {}));
   return s;
 }
 
@@ -398,7 +398,7 @@ test('regla 5 fallback: un caso por reason', () => {
     assert.deepEqual(r.state.lastVerify, { ok: caso.ok, reason: caso.reason }, caso.nombre);
     assert.equal(r.state.misses, caso.ok ? 0 : 10, `${caso.nombre}: misses`);
     assert.equal(r.state.phase, 'SCAN', caso.nombre);
-    assert.equal(r.state.pendingSource, null, caso.nombre);
+    assert.equal(r.state.pendingVerify, null, caso.nombre);
     assert.deepEqual(r.actions, [{ type: 'SLEEP', ms: c.scanIntervalMs }], caso.nombre);
   });
 });
@@ -487,8 +487,8 @@ test('B5: step no muta el state ni con el state congelado recursivamente', () =>
   const estados = [
     state(c, {}),
     state(c, { misses: 2, noise: [0.01, 0.02, 0.03] }),
-    state(c, { phase: 'COOLDOWN', pendingSource: 'template' }),
-    state(c, { phase: 'COOLDOWN', pendingSource: 'fallback', noise: [0.01, 0.02, 0.03] }),
+    state(c, { phase: 'COOLDOWN', pendingVerify: 'gone' }),
+    state(c, { phase: 'COOLDOWN', pendingVerify: 'diff', noise: [0.01, 0.02, 0.03] }),
     state(c, { phase: 'DONE', stop: { reason: 'maxTaps' } }),
   ];
   estados.forEach((base, i) => {
@@ -527,11 +527,11 @@ test('B5: guion [miss, miss, hit, gone] → exactamente 1 TAP y el bucle vuelve 
     s = congelarProfundo(r.state);
   });
   const taps = acciones.reduce((suma, lista) => suma.concat(lista.filter((a) => a.type === 'TAP')), []);
-  assert.deepEqual(taps, [{ type: 'TAP', source: 'template', anchor: { x: 500, y: 1200 } }]);
+  assert.deepEqual(taps, [{ type: 'TAP', source: 'template', anchor: { x: 500, y: 1200, space: 'device' } }]);
   assert.equal(s.taps, 1);
   assert.equal(s.misses, 0, 'el verify en gone reinicio misses');
   assert.equal(s.phase, 'SCAN');
-  assert.equal(s.pendingSource, null);
+  assert.equal(s.pendingVerify, null);
   assert.deepEqual(s.lastVerify, { ok: true, reason: 'gone' });
   assert.deepEqual(s.noise, [0.01, 0.02], 'ni el frame del tap ni el del verify alimentan noise');
   assert.equal(s.stop, null);
@@ -549,4 +549,100 @@ test('regla 5 fallback: no-diff (sin medida) y below-noise (medida corta) son di
   assert.deepEqual(sinMedida.state.lastVerify, { ok: false, reason: 'no-diff' });
   assert.deepEqual(medidaCorta.state.lastVerify, { ok: false, reason: 'below-noise' });
   assert.equal(sinMedida.state.misses, medidaCorta.state.misses, 'los dos cuentan igual como miss');
+});
+
+// --- C1: el ancla y el verify son dos ejes distintos -----------------------
+//
+// `source` decidia dos cosas a la vez y con dos valores correlacionaban: el
+// template ancla en px nativos y verifica por desaparicion; el fallback ancla
+// en `baseResolution` y verifica por diff. `tapAt` rompe la correlacion —ancla
+// en `baseResolution` COMO el fallback, pero tiene evidencia COMO el template—,
+// asi que los dos ejes viajan separados: `anchor.space` dice en que espacio
+// esta el punto y `pendingVerify` con que criterio se juzga el tap.
+//
+// El contrato esta en `.claude/flywheel/specs/overlay-config-mode.plan.md`
+// §Tap grabado. `source` sobrevive solo para el log (`main.js:41`).
+
+const TAP_AT = { x: 864, y: 1560 };
+
+test('C1: con tapAt el ancla es el punto grabado en space base, y sigue siendo un tap con evidencia', () => {
+  const c = cfg({ tapAt: TAP_AT });
+  const r = machine.step(state(c, { misses: 3 }), frame(hitAt(123, 456)), 0);
+  assert.deepEqual(r.actions, [
+    { type: 'TAP', source: 'template', anchor: { x: 864, y: 1560, space: 'base' } },
+    { type: 'SLEEP', ms: c.cooldownMs },
+  ], 'el ancla es tapAt, no el punto del match');
+  assert.equal(r.state.pendingVerify, 'gone', 'hubo hit: el criterio es que el objetivo desaparezca');
+});
+
+test('C1: automatizacion grabada (tapAt, target-gone, SIN fallback) verifica en gone, no en no-baseline', () => {
+  // Este es el caso que hoy fallaria: con `tapAt` como tercer valor de `source`,
+  // `verificar()` caia a la rama de fallback, que pide `state.noise`; el watcher
+  // solo alimenta `diff` con `fallback.enabled`, asi que el baseline seria null,
+  // el verify {ok:false, reason:'no-baseline'} y cada tap sumaria un miss hasta
+  // parar por maxConsecutiveMisses. Toda automatizacion grabada moria asi.
+  const c = cfg({ tapAt: TAP_AT, fallback: { enabled: false, x: 900, y: 300 }, verify: 'target-gone' });
+  const tap = machine.step(machine.init(c, 0), frame(hitAt(123, 456)), 0);
+  assert.equal(tap.state.phase, 'COOLDOWN');
+  // Frame de verify sin diff y sin ruido acumulado: exactamente lo que produce
+  // el watcher para una grabada.
+  const verify = machine.step(tap.state, frame(null, null), 100);
+  assert.deepEqual(verify.state.lastVerify, { ok: true, reason: 'gone' });
+  assert.equal(verify.state.misses, 0, 'el verify en gone reinicia misses: no hay acumulacion que pare la automatizacion');
+  assert.equal(verify.state.pendingVerify, null);
+});
+
+test('C1: sin tapAt el comportamiento queda intacto — ancla del match en space device', () => {
+  [undefined, null].forEach((valor) => {
+    const c = cfg({ tapAt: valor });
+    const r = machine.step(state(c), frame(hitAt(500, 1200)), 0);
+    assert.deepEqual(r.actions[0], {
+      type: 'TAP',
+      source: 'template',
+      anchor: { x: 500, y: 1200, space: 'device' },
+    }, String(valor));
+    assert.equal(r.state.pendingVerify, 'gone', String(valor));
+  });
+});
+
+test('C1: el tap a ciegas del fallback ancla en base y se juzga por diff', () => {
+  const c = cfg({ fallback: CON_FALLBACK, fallbackAfterMisses: 2 });
+  const r = machine.step(state(c, { misses: 2 }), frame(null), 0);
+  assert.deepEqual(r.actions[0], {
+    type: 'TAP',
+    source: 'fallback',
+    anchor: { x: 900, y: 300, space: 'base' },
+  });
+  assert.equal(r.state.pendingVerify, 'diff');
+});
+
+test('C1: tapAt con verify none no deja pendiente y no abre COOLDOWN', () => {
+  const c = cfg({ tapAt: TAP_AT, verify: 'none' });
+  const r = machine.step(state(c), frame(hitAt(1, 2)), 0);
+  assert.deepEqual(r.actions[0].anchor, { x: 864, y: 1560, space: 'base' });
+  assert.equal(r.state.phase, 'SCAN');
+  assert.equal(r.state.pendingVerify, null);
+});
+
+test('C1: un pendingVerify desconocido LANZA — el default en gone seria fail-open', () => {
+  // Misma politica que `anclaEnPantalla` con un source desconocido: la rama de
+  // fallback es fail-closed a proposito (cuatro reasons y ningun ok por
+  // defecto), y caer en 'gone' daria por bueno un tap a ciegas sin evidencia.
+  const c = cfg({ fallback: CON_FALLBACK });
+  ['template', 'fallback', 'ocr', null, undefined].forEach((valor) => {
+    const s = state(c, { phase: 'COOLDOWN', pendingVerify: valor });
+    assert.throws(() => machine.step(s, frame(null, 0.5), 0), /pendingVerify/, String(valor));
+  });
+});
+
+test('C1: init deja pendingVerify a null y `esHit` es la unica copia del predicado de umbral', () => {
+  const c = cfg({ threshold: 0.85 });
+  assert.equal(machine.init(c, 0).pendingVerify, null);
+  // El watcher cuenta `detections` con este predicado en vez de repetir
+  // `similarity >= cfg.threshold`: la politica del umbral es de la maquina.
+  assert.equal(typeof machine.esHit, 'function');
+  assert.equal(machine.esHit({ similarity: 0.85 }, 0.85), true, 'el umbral es >=');
+  assert.equal(machine.esHit({ similarity: 0.8499 }, 0.85), false);
+  assert.equal(machine.esHit(null, 0.85), false, 'sin candidato no hay hit');
+  assert.equal(machine.esHit(undefined, 0.85), false);
 });
