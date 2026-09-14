@@ -727,7 +727,14 @@ const LAYOUT_PICKER = [
   // el gris venia del canvas, no del frame). Un `<frame>` vacio no pinta nada y
   // recibe los toques igual.
   '<frame id="lienzo" w="*" h="*"/>',
-  '<button id="cancelar" text="✕" layout_gravity="top|right"/>',
+  // Tamano EXPLICITO. Sin el, este boton se estiraba a toda la ventana, y como
+  // un `Button` de Android trae fondo propio, ESE era el rectangulo gris que
+  // tapaba el juego — con el ✕ centrado dentro y el borde del juego asomando
+  // por los insets de su fondo. No era un ✕ mal colocado sobre una pantalla
+  // gris: el ✕ ERA la pantalla gris. Medido el 2026-09-15 con una `rawWindow`
+  // sin fondo declarado, que salio transparente: el gris no lo pinta la
+  // ventana, lo pintaba esta vista.
+  '<button id="cancelar" text="✕" w="48" h="48"/>',
   '</frame>',
 ].join('');
 
