@@ -699,10 +699,14 @@ const LAYOUT_PICKER = [
   // con el juego invisible debajo — y recuadrar lo que no se ve no se puede.
   // El tinte no es decoracion: es la unica senal de que el selector esta
   // armado y comiendose los toques.
-  '<frame id="raiz" bg="#22000000" gravity="top|right">',
-  '<canvas id="lienzo" w="*" h="*" bg="#00000000"/>',
-  // Arriba a la derecha, y no en medio: el centro es donde se arrastra.
-  '<button id="cancelar" text="✕" w="44" h="44" textSize="16sp" padding="0" layout_gravity="top|right"/>',
+  // UN solo cambio sobre el layout que inflaba: el `bg` del frame. La version
+  // anterior traia tres a la vez —`gravity` en el frame, `bg` en el canvas y
+  // tamano explicito en el boton— y el dispositivo devolvio «view must not be
+  // null» en `setTouchable`, es decir, el layout no llego a inflarse. Cual de
+  // los tres lo rompio no se sabe, y por eso vuelven los tres.
+  '<frame id="raiz" bg="#22000000">',
+  '<canvas id="lienzo" w="*" h="*"/>',
+  '<button id="cancelar" text="✕" layout_gravity="top|right"/>',
   '</frame>',
 ].join('');
 
