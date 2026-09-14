@@ -12,7 +12,7 @@
 // Globals cubiertos: `images.{requestScreenCapture,captureScreen,read,matchTemplate,clip,save}`,
 // `press`, `auto.waitFor`, `device.{width,height}`, `toast`, `sleep`, `java`,
 // `files.{read,write,exists,cwd,move,remove}`, `dialogs.{confirm,rawInput}`,
-// `ui.run`, `threads.start` y `floaty.{window,rawWindow,checkPermission,requestPermission}`.
+// `ui.run`, `threads.start` y `floaty.{window,rawWindow,hasPermission,requestPermission}`.
 //
 // `ui.run` y `threads.start` ejecutan **inline**, a proposito. La concurrencia
 // real no se puede reproducir en Node y se valida en el movil (Job 7); lo que
@@ -241,7 +241,7 @@ function install(overrides) {
     dialogs: { confirm: [], rawInput: [] },
     uiRun: 0,
     threads: [],
-    floaty: { windows: [], rawWindows: [], checkPermission: 0, requestPermission: 0 },
+    floaty: { windows: [], rawWindows: [], hasPermission: 0, requestPermission: 0 },
     // Log ordenado de TODAS las llamadas mockeadas. Es lo que convierte «que
     // se manda a cada hilo y en que orden» en un deepEqual de una linea.
     eventos: [],
@@ -482,9 +482,9 @@ function install(overrides) {
   }
 
   globalThis.floaty = {
-    checkPermission: function () {
-      spies.floaty.checkPermission += 1;
-      registrar('floaty.checkPermission');
+    hasPermission: function () {
+      spies.floaty.hasPermission += 1;
+      registrar('floaty.hasPermission');
       return permisoFloaty();
     },
     // Pedirlo no es obtenerlo: el doble lo registra y no cambia el permiso, que

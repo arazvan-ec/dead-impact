@@ -242,7 +242,7 @@ test('floaty: el picker a pantalla completa es setSize(-1,-1) + setTouchable(tru
 
 test('floaty: el permiso de overlay se puede DENEGAR y entonces no hay ventana', () => {
   con({ floatyPermission: false }, (spies) => {
-    assert.equal(floaty.checkPermission(), false);
+    assert.equal(floaty.hasPermission(), false);
     assert.throws(() => floaty.window('<frame/>'), /permiso/i);
     assert.throws(() => floaty.rawWindow('<canvas/>'), /permiso/i);
     assert.equal(spies.floaty.windows.length, 0, 'sin permiso no se crea ninguna ventana');
@@ -251,7 +251,7 @@ test('floaty: el permiso de overlay se puede DENEGAR y entonces no hay ventana',
 
 test('floaty: con permiso concedido (default) se crean ventanas', () => {
   con({}, () => {
-    assert.equal(floaty.checkPermission(), true);
+    assert.equal(floaty.hasPermission(), true);
     assert.doesNotThrow(() => floaty.window('<frame/>'));
   });
 });
@@ -260,7 +260,7 @@ test('floaty: `requestPermission` queda espiado y no concede por sí solo', () =
   con({ floatyPermission: false }, (spies) => {
     floaty.requestPermission();
     assert.equal(spies.floaty.requestPermission, 1);
-    assert.equal(floaty.checkPermission(), false, 'pedirlo no es obtenerlo: el contrato es no reintentar');
+    assert.equal(floaty.hasPermission(), false, 'pedirlo no es obtenerlo: el contrato es no reintentar');
   });
 });
 

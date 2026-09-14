@@ -219,7 +219,7 @@ test('D1 permiso concedido: start() devuelve true y crea la burbuja', () => {
     const overlay = cargarOverlay().createOverlay(armado.deps);
 
     assert.equal(overlay.start(), true);
-    assert.equal(spies.floaty.checkPermission, 1, 'el permiso se comprueba ANTES de crear nada');
+    assert.equal(spies.floaty.hasPermission, 1, 'el permiso se comprueba ANTES de crear nada');
     assert.equal(spies.floaty.windows.length, 1, 'la burbuja es una floaty.window');
     assert.equal(spies.floaty.requestPermission, 0, 'con permiso no hay nada que pedir');
     assert.deepEqual(spies.toasts, []);
@@ -237,7 +237,7 @@ test('D1 permiso denegado: toast + false, sin crear ventanas y SIN reintento', (
     assert.equal(spies.toasts.length, 1, 'el usuario se entera por un toast');
     assert.equal(spies.floaty.requestPermission, 1,
       'se abre los ajustes UNA vez para que el permiso se pueda conceder la próxima');
-    assert.equal(spies.floaty.checkPermission, 1,
+    assert.equal(spies.floaty.hasPermission, 1,
       'una sola comprobación: pedirlo no es obtenerlo y volver a mirar sería el reintento');
   });
 });

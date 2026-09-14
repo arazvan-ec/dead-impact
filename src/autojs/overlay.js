@@ -571,7 +571,7 @@ function createOverlay(deps) {
   // condición para crear nada. Denegado: se abren los ajustes UNA vez (es la
   // única vía por la que el permiso puede llegar a concederse) y se sale con
   // `false`. No se vuelve a comprobar: el usuario no ha tenido ocasión de
-  // tocar nada todavía, así que un segundo `checkPermission()` solo devolvería
+  // tocar nada todavía, así que un segundo `hasPermission()` solo devolvería
   // lo mismo, y encadenarlos es exactamente el reintento que §S prohíbe.
   function crearBurbuja() {
     burbuja = floaty.window(LAYOUT_BURBUJA);
@@ -586,7 +586,7 @@ function createOverlay(deps) {
   function start() {
     if (burbuja) return true;
 
-    if (!floaty.checkPermission()) {
+    if (!floaty.hasPermission()) {
       floaty.requestPermission();
       toast('Sin permiso de superposición: no puedo mostrar la burbuja');
       registrar('overlay: permiso de superposición denegado, saliendo sin reintento');
