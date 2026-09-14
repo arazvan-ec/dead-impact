@@ -678,17 +678,28 @@ const LAYOUT_PICKER = [
   '</frame>',
 ].join('');
 
+// Los cinco controles llevan ancho EXPLICITO. Sin el, un `<button>` de Android
+// arrastra su minWidth de 64dp mas los insets de su fondo, y los cinco no caben
+// en el ancho que mide la ventana `floaty`: comprobado en dispositivo el
+// 2026-09-14, se veian `●` `▶` `■` y medio control, con `dryRun` y `panel`
+// fuera de pantalla — es decir, sin panel y sin poder apagar el dryRun.
+const LADO_CONTROL = 38;
+
 const LAYOUT_BURBUJA = [
-  '<vertical id="raiz" bg="#cc000000" padding="6">',
+  '<vertical id="raiz" bg="#cc000000" padding="4">',
   '<text id="estado" textSize="10sp" textColor="#ffffff"/>',
   '<horizontal>',
-  '<button id="record" text="●"/>',
-  '<button id="run" text="▶"/>',
-  '<button id="stop" text="■"/>',
-  '<button id="dryRun" text="🛡"/>',
-  '<button id="panel" text="☰"/>',
+  boton('record', '●'),
+  boton('run', '▶'),
+  boton('stop', '■'),
+  boton('dryRun', '🛡'),
+  boton('panel', '☰'),
   '</horizontal>',
   '</vertical>',
 ].join('');
+
+function boton(id, texto) {
+  return `<button id="${id}" text="${texto}" w="${LADO_CONTROL}" h="${LADO_CONTROL}" textSize="15sp" padding="0"/>`;
+}
 
 module.exports = { createOverlay: createOverlay };
