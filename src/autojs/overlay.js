@@ -485,7 +485,15 @@ function createOverlay(deps) {
   }
 
   function alternarPanel() {
-    if (!panelVista) panelVista = deps.panel({ onModeChange: alCambiarModo });
+    // `onClose` es el aviso del ✕ propio del panel. Sin el, `panelVisible` se
+    // quedaria en true tras cerrarlo desde ahi y el ☰ siguiente intentaria
+    // cerrar lo que ya esta cerrado en vez de abrirlo.
+    if (!panelVista) {
+      panelVista = deps.panel({
+        onModeChange: alCambiarModo,
+        onClose: () => { panelVisible = false; },
+      });
+    }
     if (panelVisible) {
       panelVisible = false;
       pintar(() => { panelVista.hide(); });

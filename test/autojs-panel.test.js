@@ -66,8 +66,10 @@ test('show: una ventana floaty con DOS conmutadores por automatización', () => 
     assert.equal(spies.floaty.windows.length, 1, 'una sola ventana');
     // Los conmutadores son VISTAS del layout, no handlers planos de la ventana:
     // en el dispositivo la ventana no tiene `on` (comprobado el 2026-09-14).
-    const conConmutador = Object.keys(spies.floaty.windows[0].vistas)
+    const conHandler = Object.keys(spies.floaty.windows[0].vistas)
       .filter((id) => Object.keys(spies.floaty.windows[0].vistas[id].handlers).length > 0);
+    assert.ok(conHandler.indexOf('cerrar-panel') !== -1, 'el ✕ del panel también escucha');
+    const conConmutador = conHandler.filter((id) => id !== 'cerrar-panel');
     assert.deepEqual(conConmutador.sort(), [
       clave('bolsa-de-loot', 'action'),
       clave('bolsa-de-loot', 'detector'),
@@ -449,5 +451,82 @@ test('métrica: el store conmutado se guarda con el formato que hace legible el 
     const texto = spies.files.contenido(RUTA_STORE);
     assert.ok(texto.endsWith('}\n'), 'termina en salto de línea');
     assert.ok(texto.indexOf('\n    "mode": "off"') !== -1, 'indentado a dos espacios');
+  });
+});
+
+// --- ergonomía: mover, cerrar y no saltar ----------------------------------
+//
+// El panel se dibuja ENCIMA de la burbuja y se reconstruye entero en cada
+// conmutación. Las tres cosas de aquí son lo que hace que eso no sea inusable,
+// y las tres salieron de mirarlo en el dispositivo (Job 7, #34).
+
+test('show: la ventana nace movible y redimensionable', () => {
+  conMocks({}, (spies) => {
+    const panel = cargarPanel().createPanel({ onModeChange: () => {} });
+    panel.show(filasDe(UNA));
+
+    assert.equal(spies.floaty.windows[0].ajustable, true,
+      'sin el modo de ajuste el panel no se puede apartar de donde nace');
+  });
+});
+
+test('show: nace por debajo de la burbuja, no encima', () => {
+  conMocks({}, (spies) => {
+    const panel = cargarPanel().createPanel({ onModeChange: () => {} });
+    panel.show(filasDe(UNA));
+
+    // La burbuja vive en y=300 (`overlay.crearBurbuja`).
+    assert.ok(spies.floaty.windows[0].posicion.y > 300,
+      'naciendo encima de la burbuja tapa sus controles');
+  });
+});
+
+test('show: reconstruir NO devuelve el panel a su sitio inicial', () => {
+  conMocks({}, (spies) => {
+    const panel = cargarPanel().createPanel({ onModeChange: () => {} });
+    panel.show(filasDe(UNA));
+
+    // El owner lo aparta.
+    spies.floaty.windows[0].setPosition(120, 900);
+    // Y toca un conmutador, que reconstruye el panel entero.
+    panel.show(filasDe(UNA));
+
+    assert.deepEqual(spies.floaty.windows[1].posicion, { x: 120, y: 900 },
+      'sin recordar la posición, el panel salta cada vez que tocas un conmutador');
+  });
+});
+
+test('el ✕ cierra el panel y AVISA de que se ha cerrado', () => {
+  conMocks({}, (spies) => {
+    let cerrados = 0;
+    const panel = cargarPanel().createPanel({
+      onModeChange: () => {},
+      onClose: () => { cerrados += 1; },
+    });
+    panel.show(filasDe(UNA));
+
+    spies.floaty.windows[0]['cerrar-panel'].emitir('click');
+
+    assert.equal(spies.floaty.windows[0].cerrada, true, 'la ventana se cierra');
+    assert.equal(cerrados, 1,
+      'sin el aviso, quien lleva la cuenta de si está visible se desincroniza y el ☰ deja de abrirlo');
+  });
+});
+
+test('el ✕ de una ventana YA sustituida no cierra la que está viva', () => {
+  conMocks({}, (spies) => {
+    let cerrados = 0;
+    const panel = cargarPanel().createPanel({
+      onModeChange: () => {},
+      onClose: () => { cerrados += 1; },
+    });
+    panel.show(filasDe(UNA));
+    const vieja = spies.floaty.windows[0];
+    panel.show(filasDe(UNA));
+
+    vieja['cerrar-panel'].emitir('click');
+
+    assert.equal(cerrados, 0, 'una ventana vieja no habla en nombre del panel');
+    assert.equal(spies.floaty.windows[1].cerrada, false, 'la viva sigue abierta');
   });
 });

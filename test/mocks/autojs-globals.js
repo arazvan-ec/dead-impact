@@ -216,6 +216,17 @@ function crearVentana(tipo, layout) {
     ventana.posicion = { x: x, y: y };
     return ventana;
   };
+  // `getX`/`getY` y `setAdjustEnabled` son API real de `JsResizableWindow`
+  // (declaraciones oficiales): leer donde quedo la ventana y permitir moverla
+  // y redimensionarla con el modo de ajuste de AutoJS6.
+  ventana.getX = function () { return ventana.posicion ? ventana.posicion.x : 0; };
+  ventana.getY = function () { return ventana.posicion ? ventana.posicion.y : 0; };
+  ventana.ajustable = null;
+  ventana.setAdjustEnabled = function (valor) {
+    anotar('setAdjustEnabled', arguments);
+    ventana.ajustable = valor;
+    return ventana;
+  };
   ventana.exitOnClose = function () {
     anotar('exitOnClose', arguments);
     ventana.exitOnCloseLlamado = true;

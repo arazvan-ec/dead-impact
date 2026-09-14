@@ -77,8 +77,19 @@ function filaXml(entrada, fila, texto, encendido) {
   ].join('\n');
 }
 
+// Id del boton de cierre. No es lo mismo que el ☰ de la burbuja: el panel se
+// dibuja ENCIMA de ella, asi que sin un cierre propio hay que apartarlo antes
+// de poder volver a tocar el ☰ que lo cerraria.
+const ID_CERRAR = 'cerrar-panel';
+
 function layoutDe(filas) {
-  const lineas = ['<vertical padding="8">', '  <text text="AUTOMATIZACIONES" textSize="16sp" textStyle="bold"/>'];
+  const lineas = [
+    '<vertical padding="8">',
+    '  <horizontal>',
+    '    <text text="AUTOMATIZACIONES" textSize="16sp" textStyle="bold" layout_weight="1"/>',
+    `    <button id="${ID_CERRAR}" text="✕" w="34" h="34" textSize="13sp" padding="0"/>`,
+    '  </horizontal>',
+  ];
 
   filas.forEach((entrada) => {
     const estado = encendidas(entrada.mode);
@@ -92,10 +103,22 @@ function layoutDe(filas) {
 }
 
 // createPanel({onModeChange}) -> {show, hide}
+// Donde nace el panel la primera vez. Por debajo de la burbuja, que vive en
+// y=300: naciendo en 0,0 se dibujaba encima de ella y tapaba sus controles.
+const POSICION_INICIAL = { x: 0, y: 520 };
+
 function createPanel(deps) {
   const alConmutar = deps.onModeChange;
+  // Avisa de que el panel se ha cerrado desde SU boton. Sin esto, quien lleva
+  // la cuenta de si esta visible (`overlay`) se queda creyendo que sigue
+  // abierto, y el ☰ siguiente lo «cerraria» otra vez en vez de abrirlo.
+  const alCerrar = deps.onClose;
 
   let ventana = null;
+  // La posicion sobrevive a los `show()`. El panel se reconstruye ENTERO en
+  // cada conmutacion, asi que sin recordarla volveria a su sitio inicial cada
+  // vez que tocas un conmutador — justo despues de haberlo apartado.
+  let posicion = null;
 
   function registrarConmutador(destino, id, fila) {
     // La ventana no tiene `on`: el conmutador es la VISTA con ese id, expuesta
@@ -121,6 +144,8 @@ function createPanel(deps) {
   // y sus conmutadores seguirían avisando desde una lista ya vieja.
   function show(filas) {
     const lista = filas ? filas : [];
+    // ANTES de cerrar: una ventana cerrada ya no dice donde estaba.
+    const donde = posicionActual();
     hide();
 
     ui.run(() => {
@@ -129,8 +154,33 @@ function createPanel(deps) {
         registrarConmutador(nueva, entrada.id, FILA_DETECTOR);
         registrarConmutador(nueva, entrada.id, FILA_ACCION);
       });
+
+      const cierre = nueva[ID_CERRAR];
+      if (!cierre) throw new Error(`panel: el layout no declara '${ID_CERRAR}'`);
+      cierre.on('click', () => {
+        if (ventana !== nueva) return;
+        hide();
+        if (alCerrar) alCerrar();
+      });
+
+      nueva.setPosition(donde.x, donde.y);
+      // Modo de ajuste de AutoJS6: con el activado la ventana se puede mover y
+      // redimensionar. Es de `JsResizableWindow`, asi que solo lo tiene la
+      // ventana de `floaty.window` — el picker (`rawWindow`) no.
+      nueva.setAdjustEnabled(true);
+      posicion = donde;
       ventana = nueva;
     });
+  }
+
+  // Donde esta el panel ahora, o donde debe nacer si no hay ninguno. `getX/getY`
+  // son de la ventana real; si algo fallara al leerlos, la ultima recordada es
+  // mejor respuesta que saltar al origen.
+  function posicionActual() {
+    if (ventana && typeof ventana.getX === 'function') {
+      return { x: ventana.getX(), y: ventana.getY() };
+    }
+    return posicion ? posicion : POSICION_INICIAL;
   }
 
   function hide() {
