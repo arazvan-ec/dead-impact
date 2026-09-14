@@ -14,8 +14,11 @@
 // arranca, la pinta y se queda esperando. El bucle NO arranca solo — lo arranca
 // ▶ — y cuando arranca corre en un worker, porque bloquea durante minutos y el
 // hilo de la interfaz tiene que seguir atendiendo a la burbuja. Que el script
-// siga vivo después de que `main()` retorne es cosa de la ventana `floaty`:
-// `exitOnClose()` ata la vida del script a la burbuja.
+// siga vivo después de que `main()` retorne NO es cosa de la ventana `floaty`
+// —eso se creía aquí y el dispositivo lo desmintió el 2026-09-14: burbuja
+// creada y script terminado en la línea siguiente—: lo sostiene el latido que
+// deja `overlay.start()`, y `exitOnClose()` es lo contrario, la vía para que
+// cerrar la burbuja mate el script.
 
 const settings = require('./src/config/settings');
 const targets = require('./src/config/targets');
