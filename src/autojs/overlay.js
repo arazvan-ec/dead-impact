@@ -694,9 +694,15 @@ const TIPOS_TOQUE = {
 // El picker: un lienzo a pantalla completa que se come los toques, con el
 // único control que puede quedar accesible mientras graba.
 const LAYOUT_PICKER = [
-  '<frame id="raiz">',
-  '<canvas id="lienzo" w="*" h="*"/>',
-  '<button id="cancelar" text="✕" layout_gravity="top|right"/>',
+  // Fondo EXPLICITO y casi transparente. Sin declararlo, el picker salia gris
+  // opaco y tapaba la pantalla entera: comprobado en dispositivo el 2026-09-15,
+  // con el juego invisible debajo — y recuadrar lo que no se ve no se puede.
+  // El tinte no es decoracion: es la unica senal de que el selector esta
+  // armado y comiendose los toques.
+  '<frame id="raiz" bg="#22000000" gravity="top|right">',
+  '<canvas id="lienzo" w="*" h="*" bg="#00000000"/>',
+  // Arriba a la derecha, y no en medio: el centro es donde se arrastra.
+  '<button id="cancelar" text="✕" w="44" h="44" textSize="16sp" padding="0" layout_gravity="top|right"/>',
   '</frame>',
 ].join('');
 
