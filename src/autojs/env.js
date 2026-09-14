@@ -27,6 +27,31 @@ function ensureReady(deps) {
     return null;
   }
 
+  // Ese `true` puede ser MENTIRA. Comprobado en dispositivo el 2026-09-14:
+  // `requestScreenCapture()` devuelve `true` con una proyeccion que Android ya
+  // no acepta, y `captureScreen()` lanza un SecurityException. Creerse el
+  // booleano traslada el fallo al primer frame REAL — que ocurre dentro del
+  // bucle, en un worker, detras del ▶ y a veces minutos despues de arrancar.
+  //
+  // Una captura de prueba aqui cuesta un frame y convierte eso en un aviso
+  // antes de pintar la burbuja. Y dice ADEMAS algo que ningun log tenia: si la
+  // proyeccion estaba viva en el instante de concederla.
+  //
+  // El Image de `captureScreen()` NO se recicla nunca (doc de AutoJS6), ni
+  // siquiera este.
+  try {
+    if (!images.captureScreen()) {
+      avisar('La captura de pantalla no devuelve nada: relanza el script');
+      registrar('env: captura de prueba vacía pese al permiso concedido, abortando');
+      return null;
+    }
+  } catch (error) {
+    avisar('La captura de pantalla no funciona: relanza el script');
+    registrar(`env: la captura falla pese al permiso concedido — ${error.message}`);
+    return null;
+  }
+  registrar('env: captura de prueba OK');
+
   const deviceRes = { width: device.width, height: device.height };
   registrar(`env: listo — resolución del dispositivo ${deviceRes.width}x${deviceRes.height}`);
   return { deviceRes: deviceRes };

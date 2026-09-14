@@ -73,3 +73,67 @@ test('registra por log lo que ha resuelto, para poder depurar el arranque', () =
     );
   });
 });
+
+// --- la captura de prueba ---------------------------------------------------
+//
+// `requestScreenCapture()` puede devolver `true` con una proyección que Android
+// ya no acepta: comprobado en dispositivo el 2026-09-14, con `captureScreen()`
+// lanzando un SecurityException después. Creerse el booleano traslada el fallo
+// al primer frame real — dentro del bucle, en un worker y detrás del ▶.
+
+test('ensureReady captura una vez de prueba antes de darse por listo', () => {
+  conMocks({}, (spies) => {
+    const listo = cargarEnv().ensureReady({ toast: () => {}, log: spies.log });
+
+    assert.notEqual(listo, null);
+    assert.equal(spies.images.captureScreen, 1, 'el permiso concedido se comprueba capturando');
+    const orden = spies.eventos.map((e) => e.nombre !== undefined ? e.nombre : e);
+    assert.ok(JSON.stringify(orden).indexOf('images.requestScreenCapture') <
+      JSON.stringify(orden).indexOf('images.captureScreen'),
+      'primero el permiso, después la prueba');
+  });
+});
+
+test('ensureReady aborta si la captura FALLA pese al permiso concedido', () => {
+  conMocks({
+    captureScreen: function () {
+      throw new Error('Don\'t re-use the resultData to retrieve the same projection instance');
+    },
+  }, (spies) => {
+    const avisos = [];
+    const listo = cargarEnv().ensureReady({ toast: (t) => { avisos.push(t); }, log: spies.log });
+
+    assert.equal(listo, null, 'sin captura no hay nada que automatizar');
+    assert.equal(avisos.length, 1, 'el owner se entera por un toast, no leyendo el log');
+    assert.ok(spies.logs.some((l) => l.indexOf('pese al permiso concedido') !== -1),
+      'el log dice que el permiso decía que sí y la captura que no');
+  });
+});
+
+test('ensureReady aborta si la captura devuelve vacío', () => {
+  conMocks({ captureScreen: function () { return null; } }, (spies) => {
+    const avisos = [];
+    const listo = cargarEnv().ensureReady({ toast: (t) => { avisos.push(t); }, log: spies.log });
+
+    assert.equal(listo, null);
+    assert.equal(avisos.length, 1);
+  });
+});
+
+test('el frame de la captura de prueba NO se recicla', () => {
+  let frame = null;
+  conMocks({
+    captureScreen: function () {
+      frame = mocks.crearImagen({ width: 1080, height: 2316 });
+      return frame;
+    },
+  }, (spies) => {
+    cargarEnv().ensureReady({ toast: () => {}, log: spies.log });
+
+    assert.notEqual(frame, null, 'hubo captura de prueba');
+    // La doc de AutoJS6 lo prohíbe para el Image de `captureScreen()`, y esta
+    // captura no es una excepción por ser de prueba.
+    assert.equal(frame.recycled, false,
+      'el Image de captureScreen() no se recicla nunca, tampoco el de la prueba');
+  });
+});
