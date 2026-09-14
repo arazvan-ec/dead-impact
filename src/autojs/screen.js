@@ -18,6 +18,12 @@
 // cuesta tiempo de CPU en el bucle de escaneo.
 const UMBRAL_SUELO = 0.5;
 
+// Cuantas veces se re-pide la proyeccion de captura antes de rendirse. La
+// proyeccion es POR HILO (ver `capture`), y hoy capturan dos: el bucle y el
+// worker de efectos del grabador. El tope existe para que una captura rota de
+// verdad no dispare el dialogo del sistema una vez por frame.
+const MAX_REPETICIONES_PERMISO = 3;
+
 // createScreen({log}) -> {capture, match, regionDiff, release}
 function createScreen(deps) {
   const registrar = deps.log;
@@ -26,6 +32,9 @@ function createScreen(deps) {
   // Image, y hacerlo en cada frame del bucle de escaneo es fuga de memoria
   // asegurada. Estas SÍ se reciclan, en `release()`.
   const plantillas = {};
+
+  // Veces que se ha re-pedido la proyeccion (ver `trasFallarLaCaptura`).
+  let repeticiones = 0;
 
   function plantillaDe(target) {
     const ruta = target.template;
@@ -43,8 +52,46 @@ function createScreen(deps) {
   // nunca (lo dice la doc de AutoJS6) y no se guarda de un frame a otro salvo
   // como `prev` de `regionDiff`, que es responsabilidad del runner.
   function capture() {
-    const frame = images.captureScreen();
-    return frame ? frame : null;
+    try {
+      const frame = images.captureScreen();
+      return frame ? frame : null;
+    } catch (error) {
+      return trasFallarLaCaptura(error);
+    }
+  }
+
+  // La proyeccion de captura es POR HILO: quien captura tiene que haberla
+  // pedido en SU hilo. Comprobado en dispositivo el 2026-09-15 con un script
+  // suelto — dos capturas seguidas en el hilo principal funcionan, la primera
+  // desde un worker lanza SecurityException, y pedirla dentro del worker y
+  // volver a capturar funciona.
+  //
+  // Se re-pide aqui en vez de exigir que cada worker lo haga al nacer porque
+  // capturan dos (el bucle y el de efectos del grabador), el segundo se crea
+  // tarde y bajo demanda, y cablearlo en cada uno deja el hueco abierto para
+  // el tercero que venga. Un `null` es un frame perdido, que el bucle ya trata
+  // como TICK y acaba parando por `maxConsecutiveMisses`.
+  function trasFallarLaCaptura(error) {
+    if (repeticiones >= MAX_REPETICIONES_PERMISO) {
+      registrar(`screen: captura fallida y sin reintentos de permiso (${error.message}), frame perdido`);
+      return null;
+    }
+
+    repeticiones += 1;
+    registrar(`screen: la captura ha fallado (${error.message}); pidiendo la proyección en este hilo`);
+    if (!images.requestScreenCapture()) {
+      registrar('screen: permiso de captura denegado al re-pedirlo, frame perdido');
+      return null;
+    }
+
+    try {
+      const frame = images.captureScreen();
+      if (frame) registrar('screen: captura recuperada tras pedir la proyección en este hilo');
+      return frame ? frame : null;
+    } catch (segundo) {
+      registrar(`screen: la captura sigue fallando tras re-pedirla (${segundo.message}), frame perdido`);
+      return null;
+    }
   }
 
   // match(img, target, region) -> {point: {x, y}, similarity} | null

@@ -300,3 +300,70 @@ test('regionDiff redondea una región fraccionaria: getPixels no acepta decimale
     );
   });
 });
+
+// --- la proyección de captura es POR HILO ----------------------------------
+//
+// Comprobado en dispositivo el 2026-09-15 con un script suelto: dos capturas
+// seguidas en el hilo principal funcionan; la PRIMERA desde un worker lanza
+// SecurityException; y pedir la proyección dentro del worker y volver a
+// capturar funciona. Los dos que capturan en este proyecto —el bucle y el
+// worker de efectos del grabador— corren en workers.
+
+function capturaQueFallaHasta(veces, frame) {
+  let fallos = 0;
+  return function () {
+    if (fallos < veces) {
+      fallos += 1;
+      throw new Error('Don\'t re-use the resultData to retrieve the same projection instance');
+    }
+    return frame;
+  };
+}
+
+// Los frames de estos tests son MINUSCULOS y se comparan con `===`, nunca con
+// `assert.equal`. Un frame a resolución real son 2,5 millones de píxeles, y al
+// fallar la igualdad Node se pone a serializar ese array para pintar el diff:
+// el test deja de fallar y pasa a parecer que se cuelga.
+test('capture: si la captura lanza, pide la proyección en este hilo y reintenta', () => {
+  const frame = mocks.crearImagen({ width: 2, height: 2 });
+  conMocks({ captureScreen: capturaQueFallaHasta(1, frame) }, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+
+    assert.ok(screen.capture() === frame, 'el frame llega tras re-pedir la proyección');
+    assert.equal(spies.images.requestScreenCapture, 1, 'se pide UNA vez, no por las buenas');
+    assert.ok(spies.logs.some((l) => l.indexOf('captura recuperada') !== -1));
+  });
+});
+
+test('capture: no re-pide cuando la captura va bien', () => {
+  const frame = mocks.crearImagen({ width: 2, height: 2 });
+  conMocks({ captureScreen: () => frame }, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+
+    screen.capture();
+    screen.capture();
+
+    assert.equal(spies.images.requestScreenCapture, 0,
+      'pedir la proyección sin necesidad puede sacar el diálogo del sistema');
+  });
+});
+
+test('capture: si sigue fallando tras re-pedirla, devuelve frame perdido', () => {
+  conMocks({ captureScreen: capturaQueFallaHasta(99, null) }, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+
+    assert.equal(screen.capture(), null, 'un frame perdido, no una excepción que tumbe el bucle');
+  });
+});
+
+test('capture: deja de re-pedir tras unos cuantos intentos', () => {
+  conMocks({ captureScreen: capturaQueFallaHasta(99, null) }, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+
+    for (let i = 0; i < 10; i += 1) screen.capture();
+
+    assert.equal(spies.images.requestScreenCapture, 3,
+      'una captura rota de verdad no puede sacar el diálogo del sistema una vez por frame');
+  });
+});
+
