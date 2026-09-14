@@ -1674,3 +1674,33 @@ test('D1 ✕ cierra la burbuja, cancela el bucle y suelta el latido', () => {
     assert.equal(spies.timers.limpiados.length, 1, 'el latido se suelta: nada que mantenga vivo el script');
   });
 });
+
+// Un picker que no abre NO puede llevarse el script. Comprobado en dispositivo
+// el 2026-09-15: un layout que no inflaba devolvía «view must not be null» y
+// tiraba el proceso entero desde el handler del ●, y con él la burbuja, el
+// panel y el bucle.
+test('D1 si el picker no abre, la burbuja sobrevive y no queda grabación a medias', () => {
+  conMocks({}, (spies) => {
+    const armado = dependencias({ log: spies.log });
+    const overlay = cargarOverlay().createOverlay(armado.deps);
+    overlay.start();
+
+    // El layout del picker no infla: `rawWindow` lanza, como en el dispositivo.
+    const original = floaty.rawWindow;
+    floaty.rawWindow = function () { throw new Error('view must not be null'); };
+    try {
+      assert.doesNotThrow(() => { spies.floaty.windows[0].record.emitir('click'); },
+        'el fallo no puede escapar del handler: fuera está el script entero');
+    } finally {
+      floaty.rawWindow = original;
+    }
+
+    assert.equal(spies.floaty.windows[0].cerrada, false, 'la burbuja sigue en pie');
+    assert.equal(spies.toasts.length, 1, 'el owner se entera de que no se ha grabado nada');
+
+    // Y se puede volver a intentar: no queda media grabación bloqueando el ●.
+    floaty.rawWindow = original;
+    spies.floaty.windows[0].record.emitir('click');
+    assert.equal(spies.floaty.rawWindows.length, 1, 'el segundo intento sí abre el picker');
+  });
+});

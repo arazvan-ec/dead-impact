@@ -227,7 +227,22 @@ function createOverlay(deps) {
     // propio state: los settings entran en `init`, no por un tercer argumento
     // de `step` (nota 1 del PR del Stream B).
     estadoGrabacion = deps.recorder.init(settings);
-    abrirPicker();
+
+    // Que el picker no abra NO puede llevarse el script. Comprobado en
+    // dispositivo el 2026-09-15: un layout que no inflaba tiraba el proceso
+    // entero desde el handler del ●, y con el la burbuja, el panel y el bucle.
+    // Lo que queda tras un fallo aqui es exactamente lo que habia antes de
+    // pulsar: sin grabacion a medias y con la interfaz viva.
+    try {
+      abrirPicker();
+    } catch (error) {
+      toast('No pude abrir el selector de grabación');
+      registrar(`overlay: el picker no abrió (${error.message}); la burbuja sigue viva`);
+      estadoGrabacion = null;
+      cerrarPicker();
+      return;
+    }
+
     entra({ type: 'START' });
   }
 
