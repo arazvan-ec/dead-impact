@@ -102,11 +102,11 @@ function layoutDe(filas) {
   return lineas.join('\n');
 }
 
-// createPanel({onModeChange}) -> {show, hide}
 // Donde nace el panel la primera vez. Por debajo de la burbuja, que vive en
 // y=300: naciendo en 0,0 se dibujaba encima de ella y tapaba sus controles.
 const POSICION_INICIAL = { x: 0, y: 520 };
 
+// createPanel({onModeChange, onClose}) -> {show, hide}
 function createPanel(deps) {
   const alConmutar = deps.onModeChange;
   // Avisa de que el panel se ha cerrado desde SU boton. Sin esto, quien lleva
