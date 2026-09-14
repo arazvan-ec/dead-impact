@@ -720,7 +720,13 @@ const LAYOUT_PICKER = [
   // null» en `setTouchable`, es decir, el layout no llego a inflarse. Cual de
   // los tres lo rompio no se sabe, y por eso vuelven los tres.
   '<frame id="raiz" bg="#22000000">',
-  '<canvas id="lienzo" w="*" h="*"/>',
+  // `lienzo` es SOLO la superficie que recibe los toques: nadie dibuja en el.
+  // Cuando era un `<canvas>` pintaba su fondo por defecto —gris opaco— y tapaba
+  // el juego, que es lo unico que hay que ver para poder recuadrarlo
+  // (comprobado en dispositivo el 2026-09-15, tambien con `bg` en el frame:
+  // el gris venia del canvas, no del frame). Un `<frame>` vacio no pinta nada y
+  // recibe los toques igual.
+  '<frame id="lienzo" w="*" h="*"/>',
   '<button id="cancelar" text="✕" layout_gravity="top|right"/>',
   '</frame>',
 ].join('');
