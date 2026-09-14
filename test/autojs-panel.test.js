@@ -64,7 +64,11 @@ test('show: una ventana floaty con DOS conmutadores por automatización', () => 
     ]));
 
     assert.equal(spies.floaty.windows.length, 1, 'una sola ventana');
-    assert.deepEqual(Object.keys(spies.floaty.windows[0].handlers).sort(), [
+    // Los conmutadores son VISTAS del layout, no handlers planos de la ventana:
+    // en el dispositivo la ventana no tiene `on` (comprobado el 2026-09-14).
+    const conConmutador = Object.keys(spies.floaty.windows[0].vistas)
+      .filter((id) => Object.keys(spies.floaty.windows[0].vistas[id].handlers).length > 0);
+    assert.deepEqual(conConmutador.sort(), [
       clave('bolsa-de-loot', 'action'),
       clave('bolsa-de-loot', 'detector'),
       clave('cofre', 'action'),
@@ -184,8 +188,8 @@ test('conmutar emite onModeChange(id, fila) con la fila cruda', () => {
 
     panel.show(filasDe(UNA));
     const ventana = spies.floaty.windows[0];
-    ventana.emitir(clave('bolsa-de-loot', 'detector'));
-    ventana.emitir(clave('bolsa-de-loot', 'action'));
+    ventana[clave('bolsa-de-loot', 'detector')].emitir('click');
+    ventana[clave('bolsa-de-loot', 'action')].emitir('click');
 
     assert.deepEqual(emitidos, [
       { id: 'bolsa-de-loot', fila: 'detector' },
@@ -206,7 +210,7 @@ test('conmutar NO calcula el modo nuevo ni persiste', () => {
     const filas = filasDe(UNA);
 
     panel.show(filas);
-    spies.floaty.windows[0].emitir(clave('bolsa-de-loot', 'detector'));
+    spies.floaty.windows[0][clave('bolsa-de-loot', 'detector')].emitir('click');
 
     assert.equal(recibidos.length, 1, 'el aviso sale');
     assert.deepEqual(spies.files.writes, [], 'pero el panel no escribe nada');
@@ -225,7 +229,7 @@ test('conmutar una fila no avisa por las demás', () => {
       { id: 'bolsa-de-loot', name: 'Bolsa de loot', actionName: 'Abrir bolsa', mode: 'detect' },
       { id: 'cofre', name: 'Cofre', actionName: 'Abrir cofre', mode: 'act' },
     ]));
-    spies.floaty.windows[0].emitir(clave('cofre', 'action'));
+    spies.floaty.windows[0][clave('cofre', 'action')].emitir('click');
 
     assert.deepEqual(emitidos, ['cofre:action']);
   });
@@ -284,7 +288,7 @@ test('conmutar en una ventana ya oculta no avisa a nadie', () => {
     panel.show(filasDe(UNA));
     const vieja = spies.floaty.windows[0];
     panel.hide();
-    vieja.emitir(clave('bolsa-de-loot', 'detector'));
+    vieja[clave('bolsa-de-loot', 'detector')].emitir('click');
 
     assert.deepEqual(emitidos, []);
   });
@@ -353,7 +357,7 @@ function conPanelSobreStore(spies, targetsIniciales) {
 
   return {
     panel: panel,
-    conmutar: (id, fila) => { spies.floaty.windows[spies.floaty.windows.length - 1].emitir(clave(id, fila)); },
+    conmutar: (id, fila) => { spies.floaty.windows[spies.floaty.windows.length - 1][clave(id, fila)].emitir('click'); },
     persistido: () => JSON.parse(spies.files.contenido(RUTA_STORE)),
   };
 }

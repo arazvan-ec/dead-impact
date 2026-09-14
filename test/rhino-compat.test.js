@@ -230,3 +230,65 @@ test('ningún nombre de nivel superior se declara en dos ficheros del móvil', (
   });
   assert.deepEqual(colisiones, [], `nombres declarados en más de un fichero (en el móvil comparten ámbito):\n${colisiones.join('\n')}`);
 });
+
+// --- La API de AutoJS6 que el codigo invoca tiene que EXISTIR ---------------
+//
+// Un mock no puede validar que un metodo exista: solo confirma la suposicion
+// con la que se escribio. Tres vueltas de dispositivo lo demostraron con la
+// suite en verde — `floaty.checkPermission` (era `hasPermission`),
+// `runtime.getImages` (no existe) y `window.on` (no existe: son las vistas
+// hijas). Contra eso solo vale una fuente externa, y la hay: las declaraciones
+// oficiales de AutoJS6, congeladas en `test/autojs-api.txt`.
+//
+// Lo que esto NO cubre: los metodos de los objetos que devuelve la API (una
+// ventana, una vista, un Image). Esos los sujeta la fidelidad de los dobles.
+const RUTA_API = path.join(__dirname, 'autojs-api.txt');
+
+function apiDeclarada() {
+  const permitidos = {};
+  fs.readFileSync(RUTA_API, 'utf8').split('\n').forEach((linea) => {
+    const limpia = linea.trim();
+    if (!limpia || limpia.charAt(0) === '#') return;
+    const punto = limpia.indexOf('.');
+    const global = limpia.slice(0, punto);
+    if (!permitidos[global]) permitidos[global] = [];
+    permitidos[global].push(limpia.slice(punto + 1));
+  });
+  return permitidos;
+}
+
+test('el snapshot de la API de AutoJS6 existe y trae los globales que usamos', () => {
+  const permitidos = apiDeclarada();
+  ['floaty', 'images', 'files', 'dialogs', 'device', 'ui', 'threads', 'console'].forEach((global) => {
+    assert.ok(permitidos[global] && permitidos[global].length > 0, `sin superficie para '${global}'`);
+  });
+  assert.ok(permitidos.floaty.indexOf('hasPermission') !== -1, 'hasPermission es el nombre real');
+  assert.equal(permitidos.floaty.indexOf('checkPermission'), -1,
+    'checkPermission NO existe: si reaparece aquí, el snapshot está mal generado');
+});
+
+test('el código del móvil solo llama a métodos que AutoJS6 declara', () => {
+  const permitidos = apiDeclarada();
+  const globales = Object.keys(permitidos);
+  const ficheros = ficherosJs(RAIZ_SRC);
+  ficheros.push(ENTRYPOINT);
+
+  const inventados = [];
+  ficheros.forEach((fichero) => {
+    const relativo = path.relative(RAIZ, fichero);
+    soloCodigo(fs.readFileSync(fichero, 'utf8')).split('\n').forEach((linea, indice) => {
+      globales.forEach((global) => {
+        const patron = new RegExp('(?:^|[^.\\w$])' + global + '\\.([A-Za-z_$][\\w$]*)', 'g');
+        let encontrado;
+        while ((encontrado = patron.exec(linea)) !== null) {
+          if (permitidos[global].indexOf(encontrado[1]) === -1) {
+            inventados.push(`${relativo}:${indice + 1} usa ${global}.${encontrado[1]}`);
+          }
+        }
+      });
+    });
+  });
+
+  assert.deepEqual(inventados, [],
+    `métodos que AutoJS6 no declara (si la doc los respalda, regenera test/autojs-api.txt):\n${inventados.join('\n')}`);
+});

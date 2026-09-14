@@ -310,7 +310,7 @@ test('D2 los 5 controles emiten su comando por onCommand (doble plano del Job 0)
     overlay.start();
 
     const burbuja = spies.floaty.windows[0];
-    COMANDOS.forEach((id) => { burbuja.emitir(id); });
+    COMANDOS.forEach((id) => { burbuja[id].emitir('click'); });
 
     assert.deepEqual(recibidos, COMANDOS);
   });
@@ -326,7 +326,7 @@ test('D2 onCommand admite varios suscriptores y ninguno se pierde', () => {
     overlay.onCommand((n) => { b.push(n); });
     overlay.start();
 
-    spies.floaty.windows[0].emitir('panel');
+    spies.floaty.windows[0].panel.emitir('click');
 
     assert.deepEqual(a, ['panel']);
     assert.deepEqual(b, ['panel']);
@@ -343,15 +343,15 @@ test('D2 ▶ y ■ mueven isRunning/isCancelled; ■ es el stop externo del watc
     assert.equal(overlay.isRunning(), false, 'al arrancar no hay run en curso');
     assert.equal(overlay.isCancelled(), false);
 
-    burbuja.emitir('run');
+    burbuja.run.emitir('click');
     assert.equal(overlay.isRunning(), true);
     assert.equal(overlay.isCancelled(), false, 'un run nuevo nace sin cancelar');
 
-    burbuja.emitir('stop');
+    burbuja.stop.emitir('click');
     assert.equal(overlay.isCancelled(), true, '■ es la llave de `isCancelled` del watcher');
     assert.equal(overlay.isRunning(), false);
 
-    burbuja.emitir('run');
+    burbuja.run.emitir('click');
     assert.equal(overlay.isCancelled(), false, '▶ rearma: si no, el run siguiente nacería parado');
   });
 });
@@ -558,7 +558,7 @@ function grabando(spies, over) {
   const armado = dependencias(Object.assign({ log: spies.log }, over || {}));
   const overlay = cargarOverlay().createOverlay(armado.deps);
   overlay.start();
-  spies.floaty.windows[0].emitir('record');
+  spies.floaty.windows[0].record.emitir('click');
   return { overlay: overlay, armado: armado, picker: spies.floaty.rawWindows[0] };
 }
 
@@ -580,7 +580,7 @@ test('D3 ● abre el picker a pantalla completa y táctil, y arranca la máquina
 test('D3 ● dos veces no abre un segundo picker', () => {
   conMocks({}, (spies) => {
     const sesion = grabando(spies, {});
-    spies.floaty.windows[0].emitir('record');
+    spies.floaty.windows[0].record.emitir('click');
     assert.equal(spies.floaty.rawWindows.length, 1);
   });
 });
@@ -590,9 +590,9 @@ test('D3 el MotionEvent de Android se traduce a eventos PUROS antes de la máqui
     const recorder = recorderGuionizado([{ state: { phase: 'PICK_TRIGGER' } }]);
     const sesion = grabando(spies, { recorder: recorder });
 
-    sesion.picker.emitir('touch', motionEvent(ACTION_DOWN, 120, 340));
-    sesion.picker.emitir('touch', motionEvent(ACTION_MOVE, 300, 700));
-    sesion.picker.emitir('touch', motionEvent(ACTION_UP, 504, 772));
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_DOWN, 120, 340));
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_MOVE, 300, 700));
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 504, 772));
 
     assert.deepEqual(recorder.registro.eventos, [
       { type: 'START' },
@@ -613,7 +613,7 @@ test('D3 el listener recibe (view, event) como en Android y traduce igual', () =
     const recorder = recorderGuionizado([{ state: { phase: 'PICK_TRIGGER' } }]);
     const sesion = grabando(spies, { recorder: recorder });
 
-    sesion.picker.emitir('touch', { vista: 'lienzo' }, motionEvent(ACTION_DOWN, 10, 20));
+    sesion.picker.lienzo.emitir('touch', { vista: 'lienzo' }, motionEvent(ACTION_DOWN, 10, 20));
 
     assert.deepEqual(recorder.registro.eventos[1], { type: 'DOWN', x: 10, y: 20 });
   });
@@ -639,7 +639,7 @@ test('D3 una acción que no es DOWN/MOVE/UP se ignora y NO llega a la máquina',
     const recorder = recorderGuionizado([{ state: { phase: 'PICK_TRIGGER' } }]);
     const sesion = grabando(spies, { recorder: recorder });
 
-    sesion.picker.emitir('touch', motionEvent(ACTION_CANCEL, 5, 5));
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_CANCEL, 5, 5));
 
     assert.deepEqual(recorder.registro.eventos, [{ type: 'START' }],
       'ACTION_CANCEL aborta el gesto: no es un UP y no puede cerrar un rectángulo');
@@ -666,7 +666,7 @@ test('D3 cancelar cierra el picker y devuelve la burbuja', () => {
     ]);
     const sesion = grabando(spies, { recorder: recorder });
 
-    sesion.picker.emitir('cancelar');
+    sesion.picker.cancelar.emitir('click');
 
     assert.deepEqual(recorder.registro.eventos[1], { type: 'CANCEL' });
     assert.equal(sesion.picker.cerrada, true, 'el picker se cierra: deja de comerse los toques');
@@ -684,9 +684,9 @@ test('D3 tras cancelar, ● vuelve a abrir un picker nuevo', () => {
       { state: { phase: 'PICK_TRIGGER' } },
     ]);
     const sesion = grabando(spies, { recorder: recorder });
-    sesion.picker.emitir('cancelar');
+    sesion.picker.cancelar.emitir('click');
 
-    spies.floaty.windows[0].emitir('record');
+    spies.floaty.windows[0].record.emitir('click');
 
     assert.equal(spies.floaty.rawWindows.length, 2);
     assert.equal(spies.floaty.rawWindows[1].cerrada, false);
@@ -719,9 +719,9 @@ function guionHastaCaptura(rect) {
 }
 
 function arrastrar(picker) {
-  picker.emitir('touch', motionEvent(ACTION_DOWN, 672, 1344));
-  picker.emitir('touch', motionEvent(ACTION_MOVE, 900, 1600));
-  picker.emitir('touch', motionEvent(ACTION_UP, 1056, 1776));
+  picker.lienzo.emitir('touch', motionEvent(ACTION_DOWN, 672, 1344));
+  picker.lienzo.emitir('touch', motionEvent(ACTION_MOVE, 900, 1600));
+  picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 1056, 1776));
 }
 
 const capturado = {};
@@ -817,7 +817,7 @@ test('D4 ocultar y mostrar son IDEMPOTENTES: dos HIDE seguidos no duplican', () 
     const sesion = grabando(spies, { recorder: recorder });
     const antes = sesion.picker.llamadas.length;
 
-    sesion.picker.emitir('touch', motionEvent(ACTION_DOWN, 1, 1));
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_DOWN, 1, 1));
 
     const metodos = sesion.picker.llamadas.slice(antes).map((l) => l.metodo);
     assert.deepEqual(metodos, ['setTouchable', 'setSize', 'setSize', 'setTouchable'],
@@ -834,7 +834,7 @@ test('D4 un frame perdido no deja el overlay oculto: cancela y se recupera', () 
     ]);
     const sesion = grabando(spies, { recorder: recorder });
 
-    sesion.picker.emitir('touch', motionEvent(ACTION_DOWN, 1, 1));
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_DOWN, 1, 1));
 
     assert.deepEqual(recorder.registro.eventos[2], { type: 'CANCEL' },
       'sin frame no hay nada que grabar: mejor cancelar que esperar oculto');
@@ -852,7 +852,7 @@ test('D4 el efecto TOAST llega al usuario', () => {
     ]);
     const sesion = grabando(spies, { recorder: recorder });
 
-    sesion.picker.emitir('touch', motionEvent(ACTION_UP, 2, 2));
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 2, 2));
 
     assert.deepEqual(spies.toasts, ['Muy pequeño: arrastra un rectángulo']);
   });
@@ -869,7 +869,7 @@ function conEfecto(spies, efecto, over) {
   ]);
   const sesion = grabando(spies, Object.assign({ recorder: recorder }, over || {}));
   sesion.recorder = recorder;
-  sesion.picker.emitir('touch', motionEvent(ACTION_UP, 1, 1));
+  sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 1, 1));
   return sesion;
 }
 
@@ -1000,7 +1000,7 @@ function conEfectoTrasCapturar(spies, efecto, over) {
   ]);
   const sesion = grabando(spies, Object.assign({ recorder: recorder }, over || {}));
   sesion.recorder = recorder;
-  sesion.picker.emitir('touch', motionEvent(ACTION_UP, 1, 1));
+  sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 1, 1));
   return sesion;
 }
 
@@ -1089,7 +1089,7 @@ test('D6 dos self-tests seguidos usan rutas temporales DISTINTAS', () => {
       storeFs: storeFs,
       screen: screenFalso({ match: { point: { x: 1, y: 1 }, similarity: 0.4 } }),
     });
-    sesion.picker.emitir('touch', motionEvent(ACTION_UP, 1, 1));
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 1, 1));
 
     const rutas = storeFs.registro.plantillas.map((p) => p.ruta);
     assert.equal(rutas.length, 2);
@@ -1118,7 +1118,7 @@ test('D6 SAVE mueve el PNG a assets/templates y escribe el JSON de la capa devic
       screen: screenFalso({ match: { point: { x: 1, y: 1 }, similarity: 0.93 } }),
     });
 
-    sesion.picker.emitir('touch', motionEvent(ACTION_UP, 1, 1));
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 1, 1));
 
     const temporal = storeFs.registro.plantillas[0].ruta;
     assert.deepEqual(spies.files.moves, [{ origen: temporal, destino: entry.template }],
@@ -1150,7 +1150,7 @@ test('D6 SELFTEST y SAVE corren en el worker, no en el hilo de la interfaz', () 
       screen: screenFalso({ match: { point: { x: 1, y: 1 }, similarity: 0.93 } }),
     });
 
-    sesion.picker.emitir('touch', motionEvent(ACTION_UP, 1, 1));
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 1, 1));
 
     assert.equal(spies.threads.length, 1, 'un worker para toda la cadena de efectos');
     const enElWorker = spies.threads[0].eventos.map((e) => e.tipo);
@@ -1173,7 +1173,7 @@ test('D6 al terminar en DONE el picker se cierra y la burbuja vuelve', () => {
       screen: screenFalso({ match: { point: { x: 1, y: 1 }, similarity: 0.93 } }),
     });
 
-    sesion.picker.emitir('touch', motionEvent(ACTION_UP, 1, 1));
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 1, 1));
 
     assert.equal(sesion.picker.cerrada, true);
     assert.deepEqual(spies.floaty.windows[0].tamano, { width: -2, height: -2 });
@@ -1203,7 +1203,7 @@ test('D6 lo grabado entra en el store en memoria: la burbuja lo ve al instante',
       spies.floaty.windows[0].record.emitir('click');
       const raiz = spies.floaty.windows[0].raiz;
 
-      spies.floaty.rawWindows[0].emitir('touch', motionEvent(ACTION_UP, 1, 1));
+      spies.floaty.rawWindows[0].lienzo.emitir('touch', motionEvent(ACTION_UP, 1, 1));
 
       const ultimo = raiz.attrs[raiz.attrs.length - 1];
       assert.match(ultimo.valor, /ff0000/i,
@@ -1226,7 +1226,7 @@ function conPanel(spies, over) {
   const armado = dependencias(Object.assign({ log: spies.log }, over || {}));
   const overlay = cargarOverlay().createOverlay(armado.deps);
   overlay.start();
-  spies.floaty.windows[0].emitir('panel');
+  spies.floaty.windows[0].panel.emitir('click');
   return { overlay: overlay, armado: armado, panel: armado.panelFalso.registro };
 }
 
@@ -1254,7 +1254,7 @@ test('panel: ☰ lo muestra con una fila por automatización', () => {
 test('panel: ☰ dos veces lo oculta', () => {
   conMocks({}, (spies) => {
     const sesion = conPanel(spies, {});
-    spies.floaty.windows[0].emitir('panel');
+    spies.floaty.windows[0].panel.emitir('click');
     assert.equal(sesion.panel.hides, 1);
     assert.equal(sesion.panel.shows.length, 1);
   });
@@ -1422,7 +1422,7 @@ function conModulosReales(spies, over) {
   };
   const overlay = cargarOverlay().createOverlay(deps);
   overlay.start();
-  spies.floaty.windows[0].emitir('record');
+  spies.floaty.windows[0].record.emitir('click');
   return {
     overlay: overlay, deps: deps, settings: settings,
     picker: spies.floaty.rawWindows[0],
@@ -1432,11 +1432,11 @@ function conModulosReales(spies, over) {
 // La grabación completa: arrastre, punto de acción, «sí» al verify y nombre.
 function grabar(sesion, punto) {
   const picker = sesion.picker;
-  picker.emitir('touch', motionEvent(ACTION_DOWN, ARRASTRE.desde.x, ARRASTRE.desde.y));
-  picker.emitir('touch', motionEvent(ACTION_MOVE, 900, 1600));
-  picker.emitir('touch', motionEvent(ACTION_UP, ARRASTRE.hasta.x, ARRASTRE.hasta.y));
+  picker.lienzo.emitir('touch', motionEvent(ACTION_DOWN, ARRASTRE.desde.x, ARRASTRE.desde.y));
+  picker.lienzo.emitir('touch', motionEvent(ACTION_MOVE, 900, 1600));
+  picker.lienzo.emitir('touch', motionEvent(ACTION_UP, ARRASTRE.hasta.x, ARRASTRE.hasta.y));
   // Tras CAPTURED la máquina está en PICK_ACTION: este toque elige DÓNDE pulsar.
-  picker.emitir('touch', motionEvent(ACTION_UP, punto.x, punto.y));
+  picker.lienzo.emitir('touch', motionEvent(ACTION_UP, punto.x, punto.y));
 }
 
 function entradaPersistida(spies) {

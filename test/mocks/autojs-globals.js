@@ -148,6 +148,40 @@ function normalizarRuta(ruta, cwd) {
 // Ventana `floaty` falsa. `llamadas` guarda los metodos en orden —la unica
 // forma de afirmar «el picker se oculto ANTES de capturar»— y `on`/`emitir`
 // son el registro de handlers: el adaptador registra, el test dispara.
+// Vista hija de una ventana `floaty`. La ventana NO tiene handlers planos: el
+// unico camino real es `ventana[id].on('click', cb)`, con las vistas expuestas
+// como propiedades por su id. Comprobado en dispositivo el 2026-09-14: el panel
+// llamaba `ventana.on(clave, cb)` y AutoJS6 contesto «on no es una funcion, es
+// undefined» — y la suite lo daba por bueno porque este doble ofrecia ese
+// metodo inventado.
+function crearVistaHija(id) {
+  const vista = { id: id, textos: [], attrs: [], handlers: {} };
+  vista.setText = function (texto) { vista.textos.push(texto); return vista; };
+  vista.attr = function (nombre, valor) { vista.attrs.push({ nombre: nombre, valor: valor }); return vista; };
+  vista.setOnTouchListener = function (cb) { return vista.on('touch', cb); };
+  vista.on = function (nombre, cb) {
+    if (!vista.handlers[nombre]) vista.handlers[nombre] = [];
+    vista.handlers[nombre].push(cb);
+    return vista;
+  };
+  vista.emitir = function (nombre) {
+    const args = Array.prototype.slice.call(arguments, 1);
+    (vista.handlers[nombre] || []).forEach((cb) => { cb.apply(null, args); });
+    return vista;
+  };
+  return vista;
+}
+
+// Los ids que declara el layout. Es lo que decide que vistas existen: una que
+// el layout no declara no existe en el dispositivo tampoco.
+function idsDelLayout(layout) {
+  const encontrados = [];
+  const re = /id="([^"]+)"/g;
+  let m;
+  while ((m = re.exec(String(layout))) !== null) encontrados.push(m[1]);
+  return encontrados;
+}
+
 function crearVentana(tipo, layout) {
   const handlers = {};
 
@@ -193,22 +227,18 @@ function crearVentana(tipo, layout) {
     return ventana;
   };
 
-  ventana.on = function (nombre, cb) {
-    if (!handlers[nombre]) handlers[nombre] = [];
-    handlers[nombre].push(cb);
-    return ventana;
-  };
-  // Alias del API real de AutoJS6 para el picker: cae en el mismo registro,
-  // asi que `emitir('touch', ...)` dispara lo registrado por cualquiera de las dos.
-  ventana.setOnTouchListener = function (cb) { return ventana.on('touch', cb); };
-
-  // Disparar un handler es cosa del TEST, no del adaptador: por eso `emitir`
-  // vive aqui y no en el API que imita. Sin handler registrado no lanza —una
-  // vista que nadie escucha es un caso legitimo, no un fallo.
-  ventana.emitir = function (nombre) {
-    const args = Array.prototype.slice.call(arguments, 1);
-    (handlers[nombre] || []).forEach((cb) => { cb.apply(null, args); });
-    return ventana;
+  // `JsResizableWindow` y `JsRawWindow` NO tienen `on` ni `setOnTouchListener`
+  // (declaraciones oficiales de AutoJS6): lo que exponen es `findView` y las
+  // vistas como propiedades por id. Este doble ofrece solo eso, para que el
+  // codigo no pueda escribirse contra un metodo que el dispositivo no tiene.
+  ventana.vistas = {};
+  idsDelLayout(layout).forEach((id) => {
+    ventana.vistas[id] = crearVistaHija(id);
+    ventana[id] = ventana.vistas[id];
+  });
+  ventana.findView = function (id) {
+    anotar('findView', arguments);
+    return ventana.vistas[id] || null;
   };
 
   return ventana;

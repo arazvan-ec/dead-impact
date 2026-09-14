@@ -76,10 +76,14 @@ function createOverlay(deps) {
     return ventana && ventana[id] ? ventana[id] : null;
   }
 
+  // Una ventana `floaty` NO tiene handlers planos: `on(id, cb)` sobre la ventana
+  // no existe en el dispositivo (comprobado el 2026-09-14 con el panel). El
+  // unico camino es la vista hija, expuesta como propiedad por su id. Si no
+  // esta, el layout no la declara y callar seria dejar un control muerto.
   function enlazar(ventana, id, cb) {
     const vista = vistaDe(ventana, id);
-    if (vista) vista.on('click', cb);
-    else ventana.on(id, cb);
+    if (!vista) throw new Error(`overlay: el layout no declara la vista '${id}'`);
+    vista.on('click', cb);
   }
 
   // Toda mutación de vistas pasa por aquí: un solo sitio que recordar.
@@ -130,7 +134,9 @@ function createOverlay(deps) {
     picker.setPosition(0, 0);
 
     const lienzo = vistaDe(picker, 'lienzo');
-    (lienzo || picker).setOnTouchListener(alTocar);
+    // Mismo motivo: `setOnTouchListener` es de la View, no de la ventana.
+    if (!lienzo) throw new Error("overlay: el layout del picker no declara 'lienzo'");
+    lienzo.setOnTouchListener(alTocar);
     enlazar(picker, 'cancelar', () => { entra({ type: 'CANCEL' }); });
 
     registrar('overlay: picker abierto (pantalla completa, consume los toques)');

@@ -98,7 +98,14 @@ function createPanel(deps) {
   let ventana = null;
 
   function registrarConmutador(destino, id, fila) {
-    destino.on(claveDeFila(id, fila), () => {
+    // La ventana no tiene `on`: el conmutador es la VISTA con ese id, expuesta
+    // como propiedad. Comprobado en dispositivo el 2026-09-14 — «on no es una
+    // funcion, es undefined» al abrir el panel.
+    const clave = claveDeFila(id, fila);
+    const vista = destino ? destino[clave] : null;
+    if (!vista) throw new Error(`panel: el layout no declara el conmutador '${clave}'`);
+
+    vista.on('click', () => {
       // Una ventana ya cerrada —o sustituida por un `show` posterior— no habla
       // en nombre del panel: sus conmutadores describen una lista vieja, y
       // atenderlos conmutaría a partir de un modo que ya cambió.

@@ -121,7 +121,7 @@ function conMain(opciones, cuerpo) {
 }
 
 function arrancarBucle(registro) {
-  registro.burbuja.emitir('run');
+  registro.burbuja.run.emitir('click');
   return registro.watchers[registro.watchers.length - 1];
 }
 
@@ -213,8 +213,8 @@ test('F3 conmutar el modo desde el panel llega al cfg VIVO del bucle', () => {
 
     // Lo que hace el owner en el paso 3 del Job 7: ve que detecta bien y arma
     // la acción. El watcher relee `cfg.mode` en cada vuelta precisamente por esto.
-    registro.burbuja.emitir('panel');
-    spies.floaty.windows[1].emitir('toggle:bolsa-de-loot:action');
+    registro.burbuja.panel.emitir('click');
+    spies.floaty.windows[1]['toggle:bolsa-de-loot:action'].emitir('click');
 
     assert.equal(grabada.cfg.mode, 'act',
       'sin este canal, activar la acción no haría nada hasta el ▶ siguiente');
@@ -233,7 +233,7 @@ test('F3 sin ninguna automatización utilizable se avisa y no se arranca el bucl
   // La capa repo sigue teniendo `close-loot-bag`, así que para quedarse sin
   // nada hay que romperla desde la capa device, que es lo que pisa por campo.
   conMain({ store: { 'close-loot-bag': { threshold: 9 } } }, (spies, registro) => {
-    registro.burbuja.emitir('run');
+    registro.burbuja.run.emitir('click');
 
     assert.deepEqual(registro.watchers, []);
     assert.ok(spies.toasts.some((t) => /graba una/i.test(t)));
@@ -263,7 +263,7 @@ test('F3 una entrada device que declara `fallback` queda en CUARENTENA', () => {
   conMain({
     store: { 'close-loot-bag': { fallback: { x: 999, y: 999, enabled: true } } },
   }, (spies, registro) => {
-    registro.burbuja.emitir('run');
+    registro.burbuja.run.emitir('click');
 
     const deps = registro.watchers[registro.watchers.length - 1];
     const ids = deps ? deps.automations.map((a) => a.id) : [];

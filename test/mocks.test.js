@@ -186,13 +186,15 @@ test('images.save: espía la llamada y deja el fichero EXISTIENDO en el FS', () 
 
 // --- 0.4b: floaty ---------------------------------------------------------
 
+// El handler se registra en la VISTA, no en la ventana: `JsRawWindow` no tiene
+// `on` ni `setOnTouchListener`, solo `findView` y las vistas por id.
 test('floaty.rawWindow: un handler disparado LLEGA', () => {
   con({}, (spies) => {
     const picker = floaty.rawWindow('<canvas id="lienzo"/>');
     const recibidos = [];
-    picker.on('touch', (evento) => { recibidos.push(evento); });
+    picker.lienzo.on('touch', (evento) => { recibidos.push(evento); });
 
-    picker.emitir('touch', { action: 'DOWN', x: 120, y: 340 });
+    picker.lienzo.emitir('touch', { action: 'DOWN', x: 120, y: 340 });
 
     assert.deepEqual(recibidos, [{ action: 'DOWN', x: 120, y: 340 }]);
     assert.equal(spies.floaty.rawWindows.length, 1);
@@ -202,8 +204,8 @@ test('floaty.rawWindow: un handler disparado LLEGA', () => {
 
 test('floaty.rawWindow: `emitir` sin handler registrado no lanza', () => {
   con({}, () => {
-    const picker = floaty.rawWindow('<canvas/>');
-    assert.doesNotThrow(() => picker.emitir('touch', { action: 'UP', x: 0, y: 0 }));
+    const picker = floaty.rawWindow('<canvas id="lienzo"/>');
+    assert.doesNotThrow(() => picker.lienzo.emitir('touch', { action: 'UP', x: 0, y: 0 }));
   });
 });
 
@@ -288,4 +290,25 @@ test('install dos veces seguidas lanza (falta un uninstall)', () => {
   } finally {
     mocks.uninstall();
   }
+});
+
+// El doble de ventana ofrecía `on(id, cb)` y `setOnTouchListener`, que la
+// ventana real NO tiene: por eso el panel se escribió contra ellos y la suite
+// lo bendijo hasta que el dispositivo contestó «on no es una función, es
+// undefined» (2026-09-14). Un doble que ofrece de más es tan falso como uno
+// que ofrece de menos, y este test es el que impide que vuelvan.
+test('la ventana floaty NO expone métodos que el dispositivo no tiene', () => {
+  con({}, () => {
+    const ventana = floaty.window('<frame id="raiz"><button id="uno" text="1"/></frame>');
+
+    assert.equal(typeof ventana.on, 'undefined',
+      'JsResizableWindow no tiene `on`: los handlers viven en las vistas hijas');
+    assert.equal(typeof ventana.setOnTouchListener, 'undefined',
+      'setOnTouchListener es de la View, no de la ventana');
+
+    assert.equal(typeof ventana.findView, 'function', 'findView sí existe');
+    assert.equal(typeof ventana.uno.on, 'function', 'la vista hija sí escucha');
+    assert.equal(ventana.findView('uno'), ventana.uno, 'findView y la propiedad son la misma vista');
+    assert.equal(ventana.findView('noExiste'), null, 'lo que el layout no declara, no existe');
+  });
 });
