@@ -59,4 +59,19 @@ function ensureReady(deps) {
   return { deviceRes: deviceRes };
 }
 
-module.exports = { ensureReady: ensureReady };
+// deviceRes() -> {width, height}
+//
+// La resolucion CAMBIA con la orientacion, asi que medirla una vez al arrancar
+// y usarla para todo el run es escalar contra una pantalla que ya no existe.
+// Comprobado en dispositivo el 2026-09-15: el script arranco en vertical
+// (1080x2316) y la grabacion salio en horizontal (plantilla `@2316x1080`), asi
+// que la `region` de esa automatizacion se habria escalado al reves.
+//
+// Se vuelve a medir al arrancar el bucle. No cubre girar el movil A MITAD de
+// un run —eso es otro problema y tiene su propia respuesta— pero si el caso
+// normal: dejar el script puesto y entrar al juego, que lo gira.
+function deviceRes() {
+  return { width: device.width, height: device.height };
+}
+
+module.exports = { ensureReady: ensureReady, deviceRes: deviceRes };

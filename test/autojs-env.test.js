@@ -141,3 +141,21 @@ test('el frame de la captura de prueba NO se recicla', () => {
       'el Image de captureScreen() no se recicla nunca, tampoco el de la prueba');
   });
 });
+
+// La resolución cambia con la orientación, así que medirla una vez al arrancar
+// y escalar contra ella todo el run es escalar contra una pantalla que ya no
+// existe. Comprobado en dispositivo el 2026-09-15: arranque en vertical
+// (1080x2316) y grabación en horizontal (plantilla `@2316x1080`).
+test('deviceRes mide la pantalla EN EL MOMENTO, no la del arranque', () => {
+  conMocks({ device: { width: 1080, height: 2316 } }, (spies) => {
+    const env = cargarEnv();
+    const alArrancar = env.ensureReady({ toast: () => {}, log: spies.log });
+    assert.deepEqual(alArrancar.deviceRes, { width: 1080, height: 2316 });
+
+    // El móvil gira: el juego va en horizontal.
+    globalThis.device = { width: 2316, height: 1080 };
+
+    assert.deepEqual(env.deviceRes(), { width: 2316, height: 1080 },
+      'leer la de hace minutos escalaría la region al revés');
+  });
+});

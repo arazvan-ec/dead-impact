@@ -289,7 +289,14 @@ function main() {
     // interfaz: arrancarlo aquí dejaría la burbuja congelada, ■ incluido.
     threads.start(() => {
       try {
-        correr(overlay, screen, storeFs, listo.deviceRes, enCurso);
+        // Se mide AQUI, no al arrancar el script: la resolución cambia con la
+        // orientación y `listo.deviceRes` es la de hace minutos, cuando el
+        // móvil podía estar en vertical y el juego va en horizontal.
+        const resAhora = env.deviceRes();
+        if (resAhora.width !== listo.deviceRes.width || resAhora.height !== listo.deviceRes.height) {
+          registrar(`main: la pantalla ha cambiado a ${resAhora.width}x${resAhora.height} desde el arranque`);
+        }
+        correr(overlay, screen, storeFs, resAhora, enCurso);
       } catch (error) {
         // Un error del bucle no se recupera desde la burbuja: lo que queda es
         // cerrar limpio. Las plantillas cacheadas y las ventanas `floaty` son
