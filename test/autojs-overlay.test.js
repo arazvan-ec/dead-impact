@@ -1651,3 +1651,26 @@ test('D1 sin permiso no se deja un latido colgando', () => {
       'si no hay burbuja que sostener, un latido solo impediría que el script salga');
   });
 });
+
+// El ✕ de la burbuja. Sin él no hay forma de cerrar la interfaz desde la propia
+// interfaz: `exitOnClose()` ata la vida del script a la burbuja, pero nada la
+// cerraba. Sale de mirarlo en el dispositivo (Job 7, #34).
+test('D1 ✕ cierra la burbuja, cancela el bucle y suelta el latido', () => {
+  conMocks({}, (spies) => {
+    const armado = dependencias({ log: spies.log });
+    const overlay = cargarOverlay().createOverlay(armado.deps);
+    overlay.start();
+
+    const burbuja = spies.floaty.windows[0];
+    burbuja.run.emitir('click');
+    assert.equal(overlay.isRunning(), true, 'con ▶ el bucle está en marcha');
+
+    burbuja.salir.emitir('click');
+
+    assert.equal(overlay.isCancelled(), true,
+      'el bucle corre en un worker: cerrarle las vistas sin cancelarlo lo deja dando vueltas');
+    assert.equal(overlay.isRunning(), false);
+    assert.equal(burbuja.cerrada, true, 'la burbuja se cierra, y con ella muere el script');
+    assert.equal(spies.timers.limpiados.length, 1, 'el latido se suelta: nada que mantenga vivo el script');
+  });
+});

@@ -563,6 +563,16 @@ function createOverlay(deps) {
       settings.dryRun = !settings.dryRun;
       registrar(`overlay: dryRun ${settings.dryRun ? 'encendido' : 'APAGADO'}`);
       refrescarColor();
+      return;
+    }
+    if (nombre === 'salir') {
+      // Cancelar ANTES de soltar: el bucle corre en un worker y mira
+      // `isCancelled` en cada vuelta. Cerrarle la interfaz sin avisarle lo
+      // dejaria dando vueltas contra unas vistas que ya no existen.
+      cancelado = true;
+      ejecutando = false;
+      registrar('overlay: salir — se cierra la interfaz y con ella el script');
+      release();
     }
   }
 
@@ -668,7 +678,7 @@ const ID_MAX = 32;
 
 // Los cinco controles de la burbuja. El id del control ES el comando que
 // emite: una sola lista, y el layout no puede desalinearse del dispatch.
-const COMANDOS = ['record', 'run', 'stop', 'dryRun', 'panel'];
+const COMANDOS = ['record', 'run', 'stop', 'dryRun', 'panel', 'salir'];
 
 // Acciones de MotionEvent que la máquina entiende. Los enteros son los de
 // `android.view.MotionEvent`; los nombres, la forma en que un doble puede
@@ -706,6 +716,7 @@ const LAYOUT_BURBUJA = [
   boton('stop', '■'),
   boton('dryRun', '🛡'),
   boton('panel', '☰'),
+  boton('salir', '✕'),
   '</horizontal>',
   '</vertical>',
 ].join('');
