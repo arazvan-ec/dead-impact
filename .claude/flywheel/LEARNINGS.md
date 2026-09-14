@@ -1,5 +1,89 @@
 # flywheel learnings
 
+## gotcha: un doble que ofrece API inventada convierte la suite en cómplice
+<!-- fw: type=gotcha; date=2026-09-14; files=test/mocks/autojs-globals.js,test/autojs-api.txt,test/rhino-compat.test.js; spec=overlay-config-mode; branch=claude/proyecto-flywheel-status-jvfz79; evidence=tres errores distintos en dispositivo con la suite verde (floaty.checkPermission, runtime.getImages, window.on); por mutación, reintroducir checkPermission da 1 rojo con fichero:línea y el `destino.on` del panel da 18 -->
+
+Un mock no puede validar que un método EXISTA: solo confirma la suposición con
+la que se escribió. El doble definía `floaty.checkPermission` y handlers planos
+`ventana.on(id, cb)`; ninguno de los dos existe en AutoJS6, y 528 tests verdes
+los certificaron hasta que el móvil contestó «no se puede encontrar la función»
+y «on no es una función». Peor: el fichero de test tenía un helper
+(`conVistasHijas`) que documentaba el hueco del doble en vez de cerrarlo, así
+que el camino real del dispositivo solo se probaba donde alguien se acordaba de
+parchearlo. La salida no es escribir mejores mocks sino **una fuente externa**:
+`test/autojs-api.txt` congela la superficie declarada y un test falla si `src/`
+o `main.js` llaman a algo que no está. Un doble que ofrece de más es tan falso
+como uno que ofrece de menos.
+
+## fixture: el snapshot de la API de AutoJS6 desde las declaraciones oficiales
+<!-- fw: type=fixture; date=2026-09-14; files=test/autojs-api.txt,test/rhino-compat.test.js; spec=overlay-config-mode; branch=claude/proyecto-flywheel-status-jvfz79; evidence=422 miembros generados; el test «el código del móvil solo llama a métodos que AutoJS6 declara» pasa en verde y se pone rojo al inyectar floaty.checkPermission -->
+
+La fuente es `SuperMonster003/AutoJs6-TypeScript-Declarations` (público, clon
+shallow). La superficie de cada global vive en
+`declarations/autojs6/aj6-int-<modulo>.d.ts`: `floaty`, `images`, `files`,
+`dialogs`, `device`, `ui`, `threads`, `console`, y `auto` en `aj6-int-automator`.
+Se extraen con `^\s+(?:public |static |readonly |get |set )*([A-Za-z_$][\w$]*)\s*(?:<[^>()]*>)?\s*(?:\(|\??:)`
+sobre cada fichero, saltando las líneas que empiezan por `*`. Dos trampas
+medidas: sin la parte `(?:<[^>()]*>)?` se pierden los genéricos y `ui.run` sale
+como inexistente (falso positivo que costó una iteración), y los getters
+(`get width(): number`) necesitan el `get ` en la alternancia o `device.width`
+desaparece. Los métodos de los OBJETOS que devuelve la API —una ventana, una
+vista, un Image— no salen de ahí: esos los sujeta la fidelidad de los dobles.
+
+## gotcha: en AutoJS6 los módulos NO tienen ámbito propio
+<!-- fw: type=gotcha; date=2026-09-14; files=src/core/recorder-machine.js,src/core/target-store.js,test/rhino-compat.test.js; spec=overlay-config-mode; branch=claude/proyecto-flywheel-status-jvfz79; evidence=TypeError «redeclaración de variable ("const targetStore" existe)» en main.js:22 antes de que main.js:27 se ejecute; repro en un vm de contexto único: recortar([1000,2300,400,400]) sobre 1080x2400 devolvía el rect intacto en vez de [1000,2300,80,100] -->
+
+jvm-npm evalúa todos los cuerpos de módulo en un ámbito compartido, así que los
+nombres de nivel superior son globales de facto. Un `const` repetido aborta el
+arranque —ruidoso, se ve enseguida—; una **función** repetida se sobrescribe en
+silencio y gana la última cargada. `recortar` eran dos funciones sin relación
+(recortar un rect a la pantalla en `recorder-machine`, truncar un id en
+`target-store`) y ganaba la del id por cargarse después, de modo que el grabador
+dejaba de recortar a los bordes sin que nada fallara. Node da ámbito por módulo
+y por eso la suite entera puede estar verde. Lo vigila
+`test/rhino-compat.test.js`, que prohíbe declarar un mismo nombre de nivel
+superior en dos ficheros de `src/` + `main.js`.
+
+## gotcha: una ventana `floaty` no mantiene vivo el script
+<!-- fw: type=gotcha; date=2026-09-14; files=src/autojs/overlay.js,main.js; spec=overlay-config-mode; branch=claude/proyecto-flywheel-status-jvfz79; evidence=log del dispositivo: «overlay: burbuja creada» y en la línea siguiente «terminó en 8,363 segundos», sin error y sin burbuja; por mutación, quitar el latido da 2 rojos -->
+
+AutoJS6 termina el script en cuanto `main()` retorna si no queda nada
+pendiente, y la ventana `floaty` no cuenta. `exitOnClose()` hace lo CONTRARIO
+de lo que su presencia sugiere —mata el script cuando se cierra la ventana— y
+solo tiene sentido si algo más lo sostiene mientras tanto. Ese algo es un
+temporizador pendiente: el ejemplo oficial de `floaty` en las declaraciones
+sobrevive sus 1,5 s por el `setTimeout` que cierra la ventana, no por la
+ventana. `overlay.start()` deja un `setInterval` vacío y `release()` lo limpia,
+para que el script tampoco sobreviva a su propia interfaz.
+
+## gotcha: `files.move` resuelve la ruta de origen y la de destino no
+<!-- fw: type=gotcha; date=2026-09-14; files=src/autojs/store-fs.js,src/autojs/overlay.js,test/mocks/autojs-globals.js; spec=overlay-config-mode; branch=claude/proyecto-flywheel-status-jvfz79; evidence=log del dispositivo «no se pudo mover data/targets.json.tmp a data/targets.json» en cada conmutación del panel; por mutación, volver al destino relativo da 10 rojos -->
+
+La doc oficial lo declara así: `PFiles.move(path(path), newPath)`. El ORIGEN
+pasa por `path()` —que resuelve contra el directorio del script— y el DESTINO
+no, de modo que un destino relativo acaba en `new File("data/targets.json")`,
+que la JVM resuelve contra la raíz del sistema, donde no se puede escribir, y
+`renameTo` devuelve false. El destino va siempre por `files.path()`. El doble
+lo modelaba al revés —resolvía las dos rutas—, así que un destino relativo
+funcionaba en Node y fallaba en el móvil; ahora rechaza el destino relativo
+igual que el dispositivo.
+
+## gotcha: la captura de pantalla falla con permiso concedido, y el hilo no es la causa
+<!-- fw: type=gotcha; date=2026-09-14; files=src/autojs/env.js,src/autojs/screen.js; spec=overlay-config-mode; branch=claude/proyecto-flywheel-status-jvfz79; evidence=script suelto de diagnóstico: captura en hilo principal y en worker fallan las DOS («Don't re-use the resultData» y «non-current MediaProjection»); en otra ejecución capturó 1080x2316 correctamente 0,7 s después de conceder el permiso. MECANISMO SIN VERIFICAR -->
+
+`images.requestScreenCapture()` devuelve `true` con una proyección que Android
+ya no acepta, y el fallo no aparece hasta el `captureScreen()`, que en este
+proyecto ocurre minutos después (al pulsar ▶). Lo que SÍ está descartado por
+medición: no es el hilo — pedir la captura en el principal y capturar en un
+worker no es el problema, porque los dos fallan igual. Y el dispositivo SÍ
+puede capturar: una ejecución lo hizo 0,7 s después de conceder el diálogo.
+`runtime.getImages()` no existe, así que `releaseScreenCapturer()` no es
+alcanzable desde JS. Queda SIN VERIFICAR por qué una proyección se vuelve
+«non-current» sin que nadie la sustituya, y si pedir la captura donde se usa
+—en el ▶ en vez de en el arranque— lo arregla. Lo próximo que hay que medir es
+exactamente eso: conceder el diálogo y pulsar ▶ en los dos segundos siguientes.
+
+
 ## gotcha: cinco streams pueden cumplir el contrato cada uno y no conectar ninguno
 
 <!-- fw: type=gotcha; date=2026-09-13; files=main.js,src/autojs/overlay.js,test/autojs-overlay.test.js,.claude/flywheel/specs/overlay-config-mode.plan.md; spec=overlay-config-mode; branch=claude/plugin-update-job-6-mlnnl1; evidence=el e2e con modulos reales (F1) fallo en el primer intento con `Cannot read properties of undefined (reading 'minRectPx')`; las 33 notas de contrato de los cinco PRs no mencionaban ninguno de los cuatro fallos -->
