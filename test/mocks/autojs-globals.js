@@ -32,7 +32,10 @@
 // que dejaría el camino real sin cubrir.
 
 const GLOBALES = ['images', 'press', 'auto', 'device', 'toast', 'sleep', 'java',
-  'files', 'dialogs', 'ui', 'threads', 'floaty'];
+  'files', 'dialogs', 'ui', 'threads', 'floaty',
+  // Node ya los tiene: entran aqui para que `uninstall` restaure los suyos y
+  // ningun test deje al runner con el doble puesto.
+  'setInterval', 'clearInterval'];
 
 let previos = null;
 
@@ -242,6 +245,7 @@ function install(overrides) {
     uiRun: 0,
     threads: [],
     floaty: { windows: [], rawWindows: [], hasPermission: 0, requestPermission: 0 },
+    timers: { intervalos: [], limpiados: [] },
     // Log ordenado de TODAS las llamadas mockeadas. Es lo que convierte «que
     // se manda a cada hilo y en que orden» en un deepEqual de una linea.
     eventos: [],
@@ -480,6 +484,24 @@ function install(overrides) {
       throw new Error('floaty: sin permiso de superposicion (overlay)');
     }
   }
+
+  // Temporizadores. No corren: lo que el codigo necesita del entorno es que
+  // exista un intervalo PENDIENTE, porque eso es lo que mantiene vivo el script
+  // en AutoJS6 (overlay.js, `latido`). El doble registra el alta y la baja para
+  // que la suite pueda comprobar el par, que es lo unico comprobable en Node:
+  // que el script sobreviva de verdad solo lo dice el dispositivo.
+  let siguienteIntervalo = 1;
+  globalThis.setInterval = function (fn, ms) {
+    const id = siguienteIntervalo;
+    siguienteIntervalo += 1;
+    spies.timers.intervalos.push({ id: id, ms: ms });
+    registrar('setInterval');
+    return id;
+  };
+  globalThis.clearInterval = function (id) {
+    spies.timers.limpiados.push(id);
+    registrar('clearInterval');
+  };
 
   globalThis.floaty = {
     hasPermission: function () {

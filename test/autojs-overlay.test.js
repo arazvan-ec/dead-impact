@@ -1607,3 +1607,44 @@ test('F1 e2e: un nombre del que no sale un id usable se RECHAZA y no escribe nad
     });
   });
 });
+
+// El script muere en cuanto `main()` retorna si no queda nada pendiente: la
+// ventana `floaty` NO lo sostiene. Comprobado en dispositivo el 2026-09-14 —
+// «overlay: burbuja creada» y acto seguido «terminó en 8,363 segundos», sin
+// error y sin burbuja en pantalla. Lo que Node puede comprobar es el par
+// alta/baja; que el script sobreviva de verdad lo dice el móvil y solo él.
+test('D1 start() deja un temporizador pendiente que mantiene vivo el script', () => {
+  conMocks({}, (spies) => {
+    const armado = dependencias({ log: spies.log });
+    const overlay = cargarOverlay().createOverlay(armado.deps);
+
+    assert.deepEqual(spies.timers.intervalos, [], 'antes de start no hay nada pendiente');
+    overlay.start();
+    assert.equal(spies.timers.intervalos.length, 1,
+      'sin un temporizador pendiente el script termina y se lleva la burbuja');
+    assert.equal(spies.timers.limpiados.length, 0, 'mientras la burbuja viva, el latido sigue');
+  });
+});
+
+test('D1 release() apaga el latido: el script no sobrevive a su propia interfaz', () => {
+  conMocks({}, (spies) => {
+    const armado = dependencias({ log: spies.log });
+    const overlay = cargarOverlay().createOverlay(armado.deps);
+
+    overlay.start();
+    const id = spies.timers.intervalos[0].id;
+    overlay.release();
+    assert.deepEqual(spies.timers.limpiados, [id], 'se limpia exactamente el que se creó');
+  });
+});
+
+test('D1 sin permiso no se deja un latido colgando', () => {
+  conMocks({ floatyPermission: false }, (spies) => {
+    const armado = dependencias({ log: spies.log });
+    const overlay = cargarOverlay().createOverlay(armado.deps);
+
+    assert.equal(overlay.start(), false);
+    assert.deepEqual(spies.timers.intervalos, [],
+      'si no hay burbuja que sostener, un latido solo impediría que el script salga');
+  });
+});

@@ -28,6 +28,11 @@ const BG_ARMADO = '#ccff0000';
 // es para el compositor del dispositivo y no se nota al grabar.
 const MS_TRAS_OCULTAR = 80;
 
+// Periodo del latido que mantiene vivo el script mientras la burbuja existe
+// (ver `start`). No hace nada: lo unico que importa es que haya un temporizador
+// pendiente, asi que el periodo solo fija cada cuanto se despierta en balde.
+const LATIDO_MS = 1000;
+
 // createOverlay(deps) -> {start, setStatus, onCommand, isRunning, isCancelled, release}
 function createOverlay(deps) {
   const registrar = deps.log;
@@ -42,6 +47,7 @@ function createOverlay(deps) {
   const repoTargets = deps.repoTargets || {};
 
   let burbuja = null;
+  let latido = null;
   let picker = null;
   let deviceTargets = {};
   let ejecutando = false;
@@ -599,6 +605,17 @@ function createOverlay(deps) {
 
     crearBurbuja();
     refrescarColor();
+
+    // AutoJS6 termina el script en cuanto `main()` retorna: la ventana `floaty`
+    // NO lo mantiene vivo por si sola. `exitOnClose()` hace lo contrario —matar
+    // el script cuando se cierra la burbuja— y solo tiene sentido si algo mas lo
+    // sostiene. Ese algo es un temporizador pendiente, que es lo que mantiene
+    // vivo el bucle del runtime; el ejemplo oficial de `floaty` sobrevive sus
+    // 1,5 s por el `setTimeout` que lo cierra, no por la ventana.
+    //
+    // Comprobado en dispositivo el 2026-09-14: «overlay: burbuja creada» y en la
+    // linea siguiente «terminó en 8,363 segundos», sin error y sin burbuja.
+    latido = setInterval(() => {}, LATIDO_MS);
     return true;
   }
 
@@ -611,6 +628,12 @@ function createOverlay(deps) {
     if (burbuja) {
       burbuja.close();
       burbuja = null;
+    }
+    // Sin esto el script sobrevive a su propia interfaz: el latido solo existe
+    // para que no muera mientras la burbuja esta en pantalla.
+    if (latido !== null) {
+      clearInterval(latido);
+      latido = null;
     }
     registrar('overlay: liberado');
   }
