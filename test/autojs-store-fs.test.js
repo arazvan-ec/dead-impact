@@ -143,7 +143,15 @@ test('saveDevice: escribe COMPLETO a un temporal y lo mueve encima del destino',
 
     assert.equal(spies.files.writes.length, 1, 'un solo write, y no al destino');
     assert.notEqual(spies.files.writes[0].ruta, RUTA, 'el destino no se escribe directamente');
-    assert.deepEqual(spies.files.moves, [{ origen: spies.files.writes[0].ruta, destino: RUTA }]);
+    // El destino va ABSOLUTO: `files.move` no resuelve el suyo contra el
+    // directorio del script (solo el origen), asi que uno relativo apunta a la
+    // raiz del sistema y el move falla. Es el fallo que el dispositivo dio el
+    // 2026-09-14 en cada conmutacion del panel.
+    assert.equal(spies.files.moves.length, 1);
+    assert.equal(spies.files.moves[0].origen, spies.files.writes[0].ruta);
+    assert.equal(spies.files.moves[0].destino.charAt(0), '/',
+      'un destino relativo no lo resuelve nadie y el move devuelve false');
+    assert.equal(spies.files.moves[0].destino, files.path(RUTA));
     assert.equal(spies.files.contenido(RUTA), spies.files.writes[0].contenido);
   });
 });

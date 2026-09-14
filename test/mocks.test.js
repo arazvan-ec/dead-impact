@@ -31,7 +31,8 @@ function con(overrides, cuerpo) {
 test('files: write → exists → read → move → read devuelve lo escrito', () => {
   con({}, () => {
     const origen = 'data/targets.json';
-    const destino = 'data/targets.json.tmp';
+    // Absoluto a proposito: `files.move` no resuelve su destino (ver el doble).
+    const destino = files.path('data/targets.json.tmp');
     const contenido = '{"bolsa-de-loot":{"mode":"detect"}}';
 
     assert.equal(files.exists(origen), false, 'no debe existir antes de escribirlo');

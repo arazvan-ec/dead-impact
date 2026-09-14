@@ -1121,7 +1121,10 @@ test('D6 SAVE mueve el PNG a assets/templates y escribe el JSON de la capa devic
     sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 1, 1));
 
     const temporal = storeFs.registro.plantillas[0].ruta;
-    assert.deepEqual(spies.files.moves, [{ origen: temporal, destino: entry.template }],
+    // El destino va ABSOLUTO: `files.move` solo resuelve el ORIGEN contra el
+    // directorio del script, asi que uno relativo apunta a la raiz y el move
+    // devuelve false — el fallo que el dispositivo dio el 2026-09-14.
+    assert.deepEqual(spies.files.moves, [{ origen: temporal, destino: files.path(entry.template) }],
       'temporal + move: la misma disciplina que el JSON, nunca un fichero a medias');
     assert.notEqual(spies.files.contenido(entry.template), undefined,
       'el PNG acaba en assets/templates/<id>@<W>x<H>.png');
@@ -1528,7 +1531,7 @@ test('F1 e2e: el PNG es el recorte EXACTO y aterriza en assets/templates tras el
     }, 'la plantilla es el rectángulo EXACTO, sin el margen que sí lleva la region');
 
     const destino = 'assets/templates/bolsa-de-loot@1080x2400.png';
-    const movido = spies.files.moves.filter((m) => m.destino === destino);
+    const movido = spies.files.moves.filter((m) => m.destino === files.path(destino));
     assert.equal(movido.length, 1, 'el PNG sale de la ruta temporal del self-test');
     assert.notEqual(spies.files.contenido(destino), undefined);
     assert.equal(spies.images.save[0].ruta, movido[0].origen,

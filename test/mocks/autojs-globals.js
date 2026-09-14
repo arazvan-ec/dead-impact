@@ -424,11 +424,30 @@ function install(overrides) {
       sistemaFicheros[normalizarRuta(ruta, cwd)] = contenido;
       return true;
     },
+    // `files.path(relativa)` resuelve contra el directorio del script. Existe
+    // porque `move` NO lo hace con su destino: ver abajo.
+    path: function (ruta) {
+      registrar('files.path', { ruta: ruta });
+      return normalizarRuta(ruta, cwd);
+    },
+    // ASIMETRIA REAL, no una simplificacion del doble. La doc oficial de
+    // AutoJS6 declara `move` asi:
+    //
+    //     public boolean move(String path, String newPath) {
+    //         return PFiles.move(path(path), newPath);
+    //     }
+    //
+    // El ORIGEN pasa por `path()` y el DESTINO no, asi que un destino relativo
+    // acaba en `new File("data/targets.json")`, que la JVM resuelve contra la
+    // raiz del sistema — donde no se puede escribir, y `renameTo` devuelve
+    // false. Comprobado en dispositivo el 2026-09-14: cada conmutacion del
+    // panel fallaba al persistir y el modo no sobrevivia a un reinicio.
     move: function (origen, destino) {
       spies.files.moves.push({ origen: origen, destino: destino });
       registrar('files.move', { origen: origen, destino: destino });
       const claveOrigen = normalizarRuta(origen, cwd);
       if (!Object.prototype.hasOwnProperty.call(sistemaFicheros, claveOrigen)) return false;
+      if (String(destino).charAt(0) !== '/') return false;
       sistemaFicheros[normalizarRuta(destino, cwd)] = sistemaFicheros[claveOrigen];
       delete sistemaFicheros[claveOrigen];
       return true;

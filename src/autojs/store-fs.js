@@ -75,7 +75,12 @@ function createStoreFs(deps) {
     const temporal = `${ruta}.tmp`;
 
     files.write(temporal, texto);
-    if (!files.move(temporal, ruta)) {
+    // El destino va ABSOLUTO a proposito. `files.move` resuelve la ruta de
+    // ORIGEN contra el directorio del script y la de DESTINO no (doc oficial:
+    // `PFiles.move(path(path), newPath)`), asi que un destino relativo acaba en
+    // `new File("data/targets.json")` — contra la raiz del sistema, donde no se
+    // puede escribir. Comprobado en dispositivo el 2026-09-14.
+    if (!files.move(temporal, files.path(ruta))) {
       registrar(`store-fs: no se pudo mover ${temporal} a ${ruta}, el store no se ha tocado`);
       files.remove(temporal);
       return false;

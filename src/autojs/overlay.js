@@ -415,7 +415,8 @@ function createOverlay(deps) {
     const id = entry.task.targetId;
 
     if (temporalEnCurso) {
-      files.move(temporalEnCurso, entry.template);
+      // Destino ABSOLUTO: `files.move` no resuelve el suyo (ver `store-fs.js`).
+      files.move(temporalEnCurso, files.path(entry.template));
       temporalEnCurso = null;
     }
 
