@@ -39,18 +39,20 @@ function ensureReady(deps) {
   //
   // El Image de `captureScreen()` NO se recicla nunca (doc de AutoJS6), ni
   // siquiera este.
+  // AVISA, no aborta. La prueba nacio como gate, y dejo de tener sentido en
+  // cuanto se supo que la proyeccion es POR HILO: este fallo en el hilo
+  // principal es recuperable, porque `screen.capture()` pide la proyeccion en
+  // el suyo y reintenta. Comprobado en dispositivo el 2026-09-15: con el gate
+  // puesto, el script no arrancaba por un fallo que el bucle ya arregla solo.
+  //
+  // Se conserva porque sigue siendo la unica medida de si la proyeccion nace
+  // viva, y eso es lo que separa «no hay permiso» de «hay que pedirla aqui».
   try {
-    if (!images.captureScreen()) {
-      avisar('La captura de pantalla no devuelve nada: relanza el script');
-      registrar('env: captura de prueba vacía pese al permiso concedido, abortando');
-      return null;
-    }
+    if (images.captureScreen()) registrar('env: captura de prueba OK');
+    else registrar('env: la captura de prueba no devuelve nada; el bucle la pedirá en su hilo');
   } catch (error) {
-    avisar('La captura de pantalla no funciona: relanza el script');
-    registrar(`env: la captura falla pese al permiso concedido — ${error.message}`);
-    return null;
+    registrar(`env: la captura de prueba falla aquí (${error.message}); el bucle la pedirá en su hilo`);
   }
-  registrar('env: captura de prueba OK');
 
   const deviceRes = { width: device.width, height: device.height };
   registrar(`env: listo — resolución del dispositivo ${deviceRes.width}x${deviceRes.height}`);

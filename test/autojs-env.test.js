@@ -94,29 +94,33 @@ test('ensureReady captura una vez de prueba antes de darse por listo', () => {
   });
 });
 
-test('ensureReady aborta si la captura FALLA pese al permiso concedido', () => {
+// La prueba AVISA, no aborta. Nació como gate y dejó de tener sentido al saber
+// que la proyección es por hilo: este fallo en el principal es recuperable,
+// porque `screen.capture()` la pide en el suyo. Comprobado en dispositivo el
+// 2026-09-15 — con el gate puesto, el script no arrancaba por algo que el bucle
+// ya arregla solo.
+test('ensureReady sigue adelante si la captura de prueba falla aquí', () => {
   conMocks({
-    captureScreen: function () {
+        captureScreen: function () {
       throw new Error('Don\'t re-use the resultData to retrieve the same projection instance');
     },
   }, (spies) => {
     const avisos = [];
     const listo = cargarEnv().ensureReady({ toast: (t) => { avisos.push(t); }, log: spies.log });
 
-    assert.equal(listo, null, 'sin captura no hay nada que automatizar');
-    assert.equal(avisos.length, 1, 'el owner se entera por un toast, no leyendo el log');
-    assert.ok(spies.logs.some((l) => l.indexOf('pese al permiso concedido') !== -1),
-      'el log dice que el permiso decía que sí y la captura que no');
+    assert.notEqual(listo, null, 'abortar aquí sería abortar por algo recuperable');
+    assert.deepEqual(avisos, [], 'no es un problema del owner: es una nota para el log');
+    assert.ok(spies.logs.some((l) => l.indexOf('la pedirá en su hilo') !== -1),
+      'el log dice dónde se va a resolver, que es lo que lo hace legible');
   });
 });
 
-test('ensureReady aborta si la captura devuelve vacío', () => {
+test('ensureReady sigue adelante si la captura de prueba devuelve vacío', () => {
   conMocks({ captureScreen: function () { return null; } }, (spies) => {
-    const avisos = [];
-    const listo = cargarEnv().ensureReady({ toast: (t) => { avisos.push(t); }, log: spies.log });
+    const listo = cargarEnv().ensureReady({ toast: () => {}, log: spies.log });
 
-    assert.equal(listo, null);
-    assert.equal(avisos.length, 1);
+    assert.notEqual(listo, null);
+    assert.ok(spies.logs.some((l) => l.indexOf('la pedirá en su hilo') !== -1));
   });
 });
 
