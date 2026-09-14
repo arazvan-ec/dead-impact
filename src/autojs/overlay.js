@@ -67,11 +67,8 @@ function createOverlay(deps) {
   // --- vistas --------------------------------------------------------------
   //
   // En AutoJS6 los ids del layout cuelgan de la ventana: `ventana.estado`,
-  // `ventana.record`. El doble de `floaty` del Job 0 no tiene vistas hijas y
-  // modela los handlers PLANOS sobre la ventana (`ventana.on(id, cb)`), así
-  // que el adaptador sabe hablar las dos formas. La rama del dispositivo es la
-  // primera; la segunda existe solo para que el doble sea utilizable, y se va
-  // en cuanto el doble tenga hijas (anotado en el PR para el Job 6).
+  // `ventana.record`. Es el único camino: la ventana no tiene handlers planos
+  // —`ventana.on(id, cb)` no existe—, y el doble tampoco los ofrece ya.
   function vistaDe(ventana, id) {
     return ventana && ventana[id] ? ventana[id] : null;
   }
