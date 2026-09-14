@@ -68,21 +68,33 @@ lo modelaba al revés —resolvía las dos rutas—, así que un destino relativ
 funcionaba en Node y fallaba en el móvil; ahora rechaza el destino relativo
 igual que el dispositivo.
 
-## gotcha: la captura de pantalla falla con permiso concedido, y el hilo no es la causa
-<!-- fw: type=gotcha; date=2026-09-14; files=src/autojs/env.js,src/autojs/screen.js; spec=overlay-config-mode; branch=claude/proyecto-flywheel-status-jvfz79; evidence=script suelto de diagnóstico: captura en hilo principal y en worker fallan las DOS («Don't re-use the resultData» y «non-current MediaProjection»); en otra ejecución capturó 1080x2316 correctamente 0,7 s después de conceder el permiso. MECANISMO SIN VERIFICAR -->
+## gotcha: un diagnostico sobre un sistema ya roto no discrimina nada
+<!-- fw: type=gotcha; date=2026-09-14; files=src/autojs/env.js,src/autojs/screen.js; spec=overlay-config-mode; branch=claude/proyecto-flywheel-status-jvfz79; evidence=con proyeccion demostrada MUERTA (prueba-captura.js) fallan hilo principal y worker por igual, de donde se concluyo mal que el hilo no era la causa; con proyeccion demostrada VIVA (log 23:53, «env: captura de prueba OK») el principal captura y el worker falla -->
 
-`images.requestScreenCapture()` devuelve `true` con una proyección que Android
-ya no acepta, y el fallo no aparece hasta el `captureScreen()`, que en este
-proyecto ocurre minutos después (al pulsar ▶). Lo que SÍ está descartado por
-medición: no es el hilo — pedir la captura en el principal y capturar en un
-worker no es el problema, porque los dos fallan igual. Y el dispositivo SÍ
-puede capturar: una ejecución lo hizo 0,7 s después de conceder el diálogo.
-`runtime.getImages()` no existe, así que `releaseScreenCapturer()` no es
-alcanzable desde JS. Queda SIN VERIFICAR por qué una proyección se vuelve
-«non-current» sin que nadie la sustituya, y si pedir la captura donde se usa
-—en el ▶ en vez de en el arranque— lo arregla. Lo próximo que hay que medir es
-exactamente eso: conceder el diálogo y pulsar ▶ en los dos segundos siguientes.
+Se probo capturar en el hilo principal y en un worker para ver si el hilo era
+la causa del SecurityException. Fallaron los dos, y de ahi se escribio —aqui
+mismo, como conclusion— que el hilo quedaba descartado. Era falso: en aquella
+ejecucion la proyeccion ya estaba muerta antes de empezar, asi que el
+experimento no podia distinguir «falla por el hilo» de «falla porque no hay
+proyeccion». Un diagnostico solo discrimina si el resto del sistema esta sano,
+y eso hay que ESTABLECERLO antes, no suponerlo: la captura de prueba en
+`ensureReady()` es lo que lo establecio. La forma general: antes de concluir
+«X no es la causa» porque el caso de control tambien falla, comprobar que el
+caso de control deberia haber pasado.
 
+## gotcha: la captura de pantalla sobrevive al arranque y muere antes del bucle
+<!-- fw: type=gotcha; date=2026-09-14; files=src/autojs/env.js,src/autojs/screen.js,main.js; spec=overlay-config-mode; branch=claude/proyecto-flywheel-status-jvfz79; evidence=log del dispositivo 23:53 — «env: captura de prueba OK» en el hilo principal y 14,6 s despues, al pulsar ▶, «Don't re-use the resultData» desde el worker. CAUSA NO CONFIRMADA -->
+
+`images.requestScreenCapture()` puede devolver `true` con una proyeccion
+inservible, asi que `ensureReady()` captura una vez de prueba y aborta si falla.
+Con esa prueba en verde quedo establecido que la proyeccion nace viva y que lo
+que falla es la captura del BUCLE, que ocurre en un worker (`threads.start`) y
+segundos despues. Las dos diferencias entre la que funciona y la que no son el
+hilo y el ser la segunda captura; cual de las dos manda esta SIN CONFIRMAR, y
+se separa con un script suelto que capture dos veces seguidas en el principal.
+El bucle corre en un worker a proposito —bloquea minutos y el hilo de la
+interfaz tiene que seguir atendiendo la burbuja—, asi que si manda el hilo, el
+arreglo no es mover el bucle sino pedir la proyeccion donde se usa.
 
 ## gotcha: cinco streams pueden cumplir el contrato cada uno y no conectar ninguno
 
