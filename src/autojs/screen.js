@@ -36,14 +36,33 @@ function createScreen(deps) {
   // Veces que se ha re-pedido la proyeccion (ver `trasFallarLaCaptura`).
   let repeticiones = 0;
 
+  // Rutas de plantilla que ya se sabe que no estan, para avisar una sola vez.
+  const ausentes = {};
+
+  // Una plantilla ausente devuelve `null`, NO lanza. Lanzar aqui tumbaba el run
+  // entero: comprobado en dispositivo el 2026-09-15, con `close-loot-bag` sin
+  // su PNG (falta calibrarlo, Job 7 de #11) el bucle se paraba en la primera
+  // vuelta — y con el se paraban todas las demas automatizaciones, incluidas
+  // las que el owner acabara de grabar y si tienen plantilla. `docs/BACKLOG.md`
+  // ya describia el comportamiento correcto («avisa y continua con las demas»);
+  // el codigo no lo cumplia.
+  //
+  // El aviso sale UNA vez por ruta: en el bucle de escaneo, una por frame seria
+  // el log inservible.
   function plantillaDe(target) {
     const ruta = target.template;
-    if (!plantillas[ruta]) {
-      const leida = images.read(ruta);
-      if (!leida) throw new Error(`plantilla ausente: ${ruta}`);
-      plantillas[ruta] = leida;
-      registrar(`screen: plantilla cargada ${ruta}`);
+    if (plantillas[ruta]) return plantillas[ruta];
+    if (ausentes[ruta]) return null;
+
+    const leida = images.read(ruta);
+    if (!leida) {
+      ausentes[ruta] = true;
+      registrar(`screen: plantilla ausente ${ruta} — esa automatización no detectará nada`);
+      return null;
     }
+
+    plantillas[ruta] = leida;
+    registrar(`screen: plantilla cargada ${ruta}`);
     return plantillas[ruta];
   }
 
@@ -101,6 +120,9 @@ function createScreen(deps) {
   // `best()` es un método del MatchingResult (verificado en docs.autojs6.com).
   function match(img, target, region) {
     const plantilla = plantillaDe(target);
+    // Sin plantilla no hay match posible. Es lo mismo que un frame sin el
+    // objetivo en pantalla, y el bucle ya sabe tratarlo.
+    if (!plantilla) return null;
 
     const opciones = { threshold: UMBRAL_SUELO, max: 1 };
     if (region) opciones.region = region;

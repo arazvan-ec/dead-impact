@@ -92,14 +92,38 @@ test('match sin región no manda el campo region al motor', () => {
   });
 });
 
-test('plantilla ausente: error explícito, no un match silencioso', () => {
+// Antes esto LANZABA, y el aviso explícito era la razón. Pero lanzar aquí
+// tumbaba el run entero: comprobado en dispositivo el 2026-09-15 — con
+// `close-loot-bag` sin su PNG, el bucle se paraba en la primera vuelta y con él
+// todas las demás automatizaciones, incluidas las que sí tuvieran plantilla.
+// El aviso se mantiene; lo que se va es el run-killing. Es lo que
+// `docs/BACKLOG.md` describía desde el principio y el código no cumplía.
+test('plantilla ausente: avisa y no detecta, sin tumbar el run', () => {
   conMocks({ read: () => null, matchTemplate: () => mocks.crearResultado([]) }, (spies) => {
     const screen = cargarScreen().createScreen({ log: spies.log });
-    assert.throws(
-      () => screen.match(mocks.crearImagen({ width: 8, height: 8 }), TARGET, REGION),
-      /plantilla ausente/i,
-    );
+
+    const encontrado = screen.match(mocks.crearImagen({ width: 8, height: 8 }), TARGET, REGION);
+
+    assert.equal(encontrado, null, 'sin plantilla no hay match, como un frame sin el objetivo');
+    assert.equal(spies.images.matchTemplate.length, 0,
+      'ni se llama al motor: pasarle una plantilla nula es pedirle que reviente por dentro');
+    assert.ok(spies.logs.some((l) => l.indexOf('plantilla ausente') !== -1),
+      'silencioso escondería una ruta mal escrita para siempre');
     assert.match(String(spies.images.read[0]), /close-loot-bag@1080x2400\.png$/);
+  });
+});
+
+test('plantilla ausente: el aviso sale UNA vez, no una por frame', () => {
+  conMocks({ read: () => null, matchTemplate: () => mocks.crearResultado([]) }, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+
+    for (let i = 0; i < 5; i += 1) {
+      screen.match(mocks.crearImagen({ width: 8, height: 8 }), TARGET, REGION);
+    }
+
+    const avisos = spies.logs.filter((l) => l.indexOf('plantilla ausente') !== -1);
+    assert.equal(avisos.length, 1, 'un aviso por frame deja el log inservible');
+    assert.equal(spies.images.read.length, 1, 'ni se reintenta leer el fichero en cada vuelta');
   });
 });
 
