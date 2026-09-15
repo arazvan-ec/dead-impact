@@ -1704,3 +1704,22 @@ test('D1 si el picker no abre, la burbuja sobrevive y no queda grabación a medi
     assert.equal(spies.floaty.rawWindows.length, 1, 'el segundo intento sí abre el picker');
   });
 });
+
+// El grabador retiene el frame mientras el owner elige el punto, contesta al
+// verify y escribe el nombre — segundos o minutos. Mientras tanto el bucle
+// sigue capturando en SU hilo y AutoJS6 recicla los frames que devuelve.
+// Comprobado en dispositivo el 2026-09-15 grabando con ▶ puesto: «images.clip:
+// La imagen ha sido reciclada» al llegar al self-test.
+test('D6 el grabador se queda una COPIA del frame, no el del bucle', () => {
+  conMocks({}, (spies) => {
+    const sesion = grabando(spies, {
+      recorder: recorderGuionizado(guionHastaCaptura([100, 100, 300, 300])),
+    });
+
+    arrastrar(sesion.picker);
+
+    assert.equal(spies.images.copy.length, 1,
+      'sin copia, el frame que retiene el grabador es el que el bucle va a reciclar');
+    assert.equal(spies.images.captureScreen, 1, 'y se captura una sola vez');
+  });
+});

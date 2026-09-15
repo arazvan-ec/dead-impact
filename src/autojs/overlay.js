@@ -139,11 +139,21 @@ function createOverlay(deps) {
     registrar('overlay: picker abierto (pantalla completa, consume los toques)');
   }
 
+  // La copia del frame se suelta aquí y en cada captura nueva: retenerla entre
+  // grabaciones es una fuga, y son frames de pantalla completa.
+  function soltarFrame() {
+    if (!ultimoFrame) return;
+    const soltando = ultimoFrame;
+    ultimoFrame = null;
+    if (typeof soltando.recycle === 'function' && !soltando.recycled) soltando.recycle();
+  }
+
   function cerrarPicker() {
     if (!picker) return;
     const cerrando = picker;
     picker = null;
     estadoGrabacion = null;
+    soltarFrame();
     pintar(() => { cerrando.close(); });
     registrar('overlay: picker cerrado');
   }
@@ -322,7 +332,17 @@ function createOverlay(deps) {
       return;
     }
 
-    ultimoFrame = frame;
+    // COPIA, no el frame del bucle. El grabador retiene este frame mientras el
+    // owner elige el punto, contesta al verify y escribe el nombre — segundos o
+    // minutos—, y mientras tanto el bucle sigue capturando en su hilo y AutoJS6
+    // recicla los frames que devuelve. Comprobado en dispositivo el 2026-09-15
+    // grabando con ▶ puesto: «images.clip: La imagen ha sido reciclada» al
+    // llegar al self-test, con la grabación ya escrita a medias.
+    //
+    // La copia es NUESTRA, así que a esta sí hay que soltarla (a diferencia del
+    // Image de `captureScreen()`, que no se recicla nunca).
+    soltarFrame();
+    ultimoFrame = images.copy(frame);
     entra({ type: 'CAPTURED', frame: { width: frame.width, height: frame.height } });
   }
 

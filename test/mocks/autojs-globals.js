@@ -271,6 +271,7 @@ function install(overrides) {
     images: {
       requestScreenCapture: 0,
       captureScreen: 0,
+      copy: [],
       read: [],
       matchTemplate: [],
       clip: [],
@@ -347,6 +348,13 @@ function install(overrides) {
       spies.images.matchTemplate.push({ img: img, template: plantilla, options: opcionesMatch });
       registrar('images.matchTemplate');
       return emparejar(img, plantilla, opcionesMatch);
+    },
+    // Copia INDEPENDIENTE: reciclar el original no la toca. Es la propiedad que
+    // el grabador necesita, porque el bucle recicla los frames que captura.
+    copy: function (img) {
+      spies.images.copy.push(img);
+      registrar('images.copy');
+      return crearImagen({ width: img.width, height: img.height, nombre: 'copia' });
     },
     clip: function (img, x, y, w, h) {
       spies.images.clip.push({ img: img, x: x, y: y, w: w, h: h });
