@@ -746,6 +746,143 @@ test('effective: una entrada grabada entera compone sin tocar la capa repo', () 
   assert.equal(cfg.verify, 'target-gone');
 });
 
+// --- T3: la tabla de rechazos de una secuencia ----------------------------
+//
+// `validate` ve el fundido repo⊕device y es la red del arranque: una entrada
+// inválida cae en la cuarentena que ya existe en vez de tumbar el arranque, y
+// por eso cada error tiene que quedar colgado de SU id.
+
+// Pone `tapSequence` en el target del fixture, quitando el `tapAt` que trae por
+// defecto salvo que el caso quiera justamente los dos.
+function conSecuencia(secuencia, extra) {
+  return validarCon((ajustes, targets) => {
+    delete targets.t.tapAt;
+    targets.t.tapSequence = secuencia;
+    Object.keys(extra || {}).forEach((clave) => { targets.t[clave] = extra[clave]; });
+  });
+}
+
+test('validate: una secuencia de dos pasos bien formada es válida', () => {
+  assert.deepEqual(conSecuencia([null, { x: 100, y: 200 }]), { ok: true });
+});
+
+test('validate: los ocho pasos del límite superior siguen siendo válidos', () => {
+  const ocho = [];
+  for (let i = 0; i < 8; i += 1) ocho.push({ x: 10 + i, y: 20 + i });
+  assert.deepEqual(conSecuencia(ocho), { ok: true });
+});
+
+test('validate: tapAt y tapSequence en la misma entrada → error', () => {
+  assertError(
+    validarCon((ajustes, targets) => {
+      targets.t.tapAt = { x: 10, y: 20 };
+      targets.t.tapSequence = [null, { x: 100, y: 200 }];
+    }),
+    'excluyentes'
+  );
+});
+
+test('validate: tapAt null junto a tapSequence también es error', () => {
+  // `tapAt: null` declara «pulsa el punto del match»: es un primer paso, no una
+  // ausencia. Dejarlo pasar sería cerrar la puerta a medias.
+  assertError(
+    validarCon((ajustes, targets) => {
+      targets.t.tapAt = null;
+      targets.t.tapSequence = [null, { x: 100, y: 200 }];
+    }),
+    'excluyentes'
+  );
+});
+
+test('validate: una secuencia de un solo paso → error (eso es un tapAt)', () => {
+  assertError(conSecuencia([{ x: 100, y: 200 }]), 'pasos (tiene 1)');
+});
+
+test('validate: una secuencia vacía → error', () => {
+  assertError(conSecuencia([]), 'pasos (tiene 0)');
+});
+
+test('validate: una secuencia más larga que el límite → error', () => {
+  const nueve = [];
+  for (let i = 0; i < 9; i += 1) nueve.push({ x: 10 + i, y: 20 + i });
+  assertError(conSecuencia(nueve), 'pasos (tiene 9)');
+});
+
+test('validate: tapSequence que no es una lista → error', () => {
+  ['x', 42, {}, true].forEach((valor) => {
+    assertError(conSecuencia(valor), 'debe ser una lista de pasos');
+  });
+});
+
+test('validate: un null fuera de la primera posición → error, con su índice', () => {
+  assertError(conSecuencia([{ x: 10, y: 20 }, null]), 'tapSequence[1] no puede ser null');
+  assertError(conSecuencia([null, { x: 10, y: 20 }, null]), 'tapSequence[2] no puede ser null');
+});
+
+test('validate: un primer paso null es válido — es el punto del match', () => {
+  assert.deepEqual(conSecuencia([null, { x: 100, y: 200 }]), { ok: true });
+});
+
+test('validate: un paso con una coordenada no numérica → error', () => {
+  assertError(conSecuencia([null, { x: '100', y: 200 }]), 'tapSequence[1].x debe ser un número');
+  assertError(conSecuencia([null, { x: 100, y: null }]), 'tapSequence[1].y debe ser un número');
+});
+
+test('validate: un paso con una coordenada negativa → error', () => {
+  assertError(conSecuencia([null, { x: -1, y: 200 }]), 'tapSequence[1].x debe ser un número ≥ 0');
+});
+
+test('validate: un paso que no es ni null ni objeto → error', () => {
+  assertError(conSecuencia([null, 'ahí']), 'tapSequence[1] debe ser {x, y, waitMs?}');
+  assertError(conSecuencia([7, { x: 1, y: 2 }]), 'tapSequence[0] debe ser {x, y, waitMs?} o null');
+});
+
+test('validate: un paso fuera de la baseResolution de la entrada → error', () => {
+  // La misma baseResolution que mide `tapAt`: la de la entrada, que es la del
+  // móvil que la grabó, no la de settings.
+  assertError(conSecuencia([null, { x: 100, y: 2401 }]), 'tapSequence[1] se sale de baseResolution');
+});
+
+test('validate: un paso se mide contra la baseResolution propia del target, no la de settings', () => {
+  const resultado = conSecuencia(
+    [null, { x: 100, y: 2900 }],
+    { baseResolution: { width: 1440, height: 3200 }, region: [0, 0, 1440, 3200] }
+  );
+  assert.deepEqual(resultado, { ok: true });
+});
+
+test('validate: un waitMs por debajo del mínimo → error', () => {
+  assertError(conSecuencia([null, { x: 10, y: 20, waitMs: 99 }]), 'tapSequence[1].waitMs debe ser un número entre');
+});
+
+test('validate: un waitMs por encima del máximo → error', () => {
+  assertError(conSecuencia([null, { x: 10, y: 20, waitMs: 5001 }]), 'tapSequence[1].waitMs debe ser un número entre');
+});
+
+test('validate: un waitMs no numérico → error', () => {
+  assertError(conSecuencia([null, { x: 10, y: 20, waitMs: '800' }]), 'tapSequence[1].waitMs debe ser un número entre');
+});
+
+test('validate: los waitMs de los dos extremos del rango son válidos', () => {
+  assert.deepEqual(conSecuencia([{ x: 1, y: 2, waitMs: 100 }, { x: 3, y: 4, waitMs: 5000 }]), { ok: true });
+});
+
+test('validate: un waitMs ausente es válido — lo resuelve effective', () => {
+  assert.deepEqual(conSecuencia([null, { x: 10, y: 20 }]), { ok: true });
+});
+
+test('validate: el error de una secuencia queda colgado de SU id, para la cuarentena', () => {
+  const ajustes = settingsValidos();
+  const targets = targetsValidos();
+  targets.otro = Object.assign({}, targets.t, { template: 'assets/templates/otro@1080x2400.png' });
+  delete targets.t.tapAt;
+  targets.t.tapSequence = [{ x: 10, y: 20 }];
+  const resultado = validate(ajustes, targets);
+  assert.equal(resultado.ok, false);
+  assert.deepEqual(Object.keys(resultado.byId), ['t'], 'solo la entrada inválida entra en cuarentena');
+  assert.ok(resultado.byId.t.some((e) => e.indexOf('tapSequence') !== -1));
+});
+
 // --- T2: la secuencia normalizada a UNA lista -----------------------------
 //
 // `effective` es quien funde `tapAt` y `tapSequence` en `cfg.tapSteps`, la
