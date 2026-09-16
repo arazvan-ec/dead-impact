@@ -1508,3 +1508,95 @@ test('T5: la reservada sigue dando sus pasos — la reserva es para las OTRAS', 
   ], 'los dos pasos seguidos, sin nada en medio');
   assert.equal(r.resultado.byId.otra.taps, 0);
 });
+
+// --- T7: dryRun y mode suprimen la secuencia ENTERA ------------------------
+//
+// Con la maquina REAL, no con el doble: lo que se afirma aqui es el camino
+// completo —maquina, arbitro y las dos llaves del gesto— sobre una secuencia de
+// verdad. Un `detect` que ejecutara el paso 2 seria la peor sorpresa posible, y
+// es un fallo que un doble de maquina no podria delatar porque la secuencia la
+// lleva ella.
+
+const maquinaReal = require('../src/core/task-machine');
+
+// Los tres pasos en la forma que produce `effective()`: el primero al punto del
+// match —el caso que pide el plan—, los otros dos ciegos.
+function TRES_PASOS_REALES() {
+  return [
+    { point: null, waitMs: 800 },
+    { point: { x: 100, y: 200 }, waitMs: 300 },
+    { point: { x: 300, y: 400 }, waitMs: 500 },
+  ];
+}
+
+function cuatroVueltas() {
+  let vueltas = 0;
+  return function () { vueltas += 1; return vueltas > 4; };
+}
+
+// Corre una secuencia de tres pasos con la maquina real, cuatro frames con hit.
+function correrSecuenciaReal(modo, dryRun) {
+  return arrancar({
+    automations: [automatizacion('seq', { mode: modo, tapAt: undefined, tapSteps: TRES_PASOS_REALES() })],
+    machine: maquinaReal,
+    guion: [{ match: HIT }, { match: HIT }, { match: HIT }, { match: HIT }],
+    settings: { dryRun: dryRun },
+    isCancelled: cuatroVueltas(),
+  });
+}
+
+test('T7/control: en act y sin dryRun, la secuencia real da sus tres gestos', () => {
+  // El control que hace discriminar a los dos casos de abajo: sin el, «0 taps»
+  // podria significar que la secuencia no corrio en absoluto.
+  const r = correrSecuenciaReal('act', false);
+  assert.equal(r.taps.length, 3);
+  assert.deepEqual(r.toTapArgs.map((a) => a.anchor), [
+    { x: 500, y: 1200, space: 'device' },
+    { x: 100, y: 200, space: 'base' },
+    { x: 300, y: 400, space: 'base' },
+  ], 'el primero es el punto del match; los otros dos, los grabados');
+});
+
+test('T7/metrica-3: dryRun registra los 3 pasos y ejecuta 0', () => {
+  const r = correrSecuenciaReal('act', true);
+  const registrados = r.logs.filter((e) => e.kind === 'tap');
+  assert.equal(registrados.length, 3, 'los tres pasos se registran, con su tap resuelto');
+  assert.deepEqual(registrados.map((e) => e.suppressedBy), ['dryRun', 'dryRun', 'dryRun']);
+  assert.deepEqual(r.taps, [], 'y ninguno se ejecuta');
+});
+
+test("T7/metrica-3: mode 'detect' registra los 3 pasos y ejecuta 0", () => {
+  const r = correrSecuenciaReal('detect', false);
+  const registrados = r.logs.filter((e) => e.kind === 'tap');
+  assert.equal(registrados.length, 3);
+  assert.deepEqual(registrados.map((e) => e.suppressedBy), ['mode', 'mode', 'mode']);
+  assert.deepEqual(r.taps, [], 'un detect que ejecutara el paso 2 seria la peor sorpresa posible');
+});
+
+test('T7: suprimida o no, la secuencia empieza en el punto del match y avanza igual', () => {
+  // El `dryRun` es una simulacion FIEL: los mismos pasos, los mismos anclajes y
+  // el mismo ritmo que en real. Si la supresion cambiara el recorrido, lo que
+  // el owner ve al calibrar no seria lo que va a pasar.
+  const real = correrSecuenciaReal('act', false);
+  const seco = correrSecuenciaReal('act', true);
+  const anclas = (r) => r.toTapArgs.map((a) => a.anchor);
+  assert.deepEqual(anclas(seco), anclas(real));
+  assert.deepEqual(seco.sleeps, real.sleeps, 'y el mismo ritmo entre paso y paso');
+});
+
+test('T7: en detect la secuencia tampoco se queda con el slot de las demas', () => {
+  // La otra mitad de A2-D2 sobre una secuencia entera: observar no puede dejar
+  // sin pulsar a quien si esta trabajando, ni siquiera durante tres pasos.
+  const r = arrancar({
+    automations: [
+      automatizacion('observadora', { mode: 'detect', tapAt: undefined, tapSteps: TRES_PASOS_REALES() }),
+      automatizacion('otra', { tapAt: undefined, tapSteps: [{ point: null, waitMs: 800 }] }),
+    ],
+    machine: maquinaReal,
+    guion: [{ match: HIT }, { match: HIT }, { match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: tresVueltas(),
+  });
+  assert.equal(r.taps.length, 1, 'la de act pulsa su unico paso');
+  assert.equal(r.resultado.byId.otra.taps, 1);
+});
