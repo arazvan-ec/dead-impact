@@ -12,97 +12,40 @@ añade es el reparto, el orden y el check de cada paso.
 | 2 por defecto | `sonnet/medium` | T2, T3, T5, T7 |
 | 3 juicio | `opus/high` | T4, T6 |
 
-El paso más arriesgado es **T4** (la fase de secuencia en `task-machine`): es la
-única pieza que toca a la vez el invariante «un TAP por step» del que depende la
-regla 6 del watcher, el orden de evaluación de los stops y la compatibilidad con
-las automatizaciones de un tap que ya corren en el móvil. Romper cualquiera de
-las tres no da un test rojo evidente: da una automatización que pulsa de más.
+El paso más arriesgado corre en el tier de arriba: **T4**, la fase de secuencia
+en `task-machine`, porque es la única pieza que toca a la vez el invariante «un
+TAP por step» del que depende la regla 6 del watcher, el orden de evaluación de
+los stops, y la compatibilidad con las automatizaciones de un tap que ya corren
+en el móvil. Romper cualquiera de las tres no da un test rojo evidente: da una
+automatización que pulsa de más.
 
 ## Comprobación de diseño
 
-`src/core/watcher.js` y `main.js` **no aparecen en ninguna tarea**. Si el trabajo
-acaba abriéndolos, el enfoque del spec §A está mal elegido y toca volver al
-spec, no improvisar en el job.
+Ver spec §S: `watcher.js` y `main.js` no aparecen en ninguna tarea. Si el
+trabajo acaba abriéndolos, toca volver al spec, no improvisar en el job.
 
 ## Tareas
 
-### T1 — `DATA.md`: declarar `taps` en el schema
-- route: `haiku/low+delegate`
-- changes: `.claude/flywheel/DATA.md` §Schema
-- check: `grep -q "taps" .claude/flywheel/DATA.md` y el bloque declara los tres
-  invariantes del spec §E (exclusión con `tapAt`, espacio de coordenadas, y el
-  default de `waitMs`), sin copiar el texto del spec
-- test-first: no
-
-### T2 — `effective()` normaliza `tapAt` y `taps` a UNA lista
-- route: `sonnet/medium`
-- changes: `src/core/config-validate.js` (`effective`), `test/config-validate.test.js`
-- check: `bash run-tests.sh` verde con un caso que afirma que una entrada con
-  `tapAt` y otra con `taps` de un paso producen la MISMA forma interna, y que la
-  máquina no tiene que distinguirlas
-- test-first: yes
-
-### T3 — `validate()` rechaza una secuencia imposible
-- route: `sonnet/medium`
-- changes: `src/core/config-validate.js` (`validate`), `test/config-validate.test.js`
-- check: `bash run-tests.sh` verde con la tabla de rechazos del spec §E y §S —
-  `tapAt` + `taps` a la vez, menos de 2 o más de 8 pasos, `waitMs` fuera de
-  [100, 5000], punto no numérico — y con el error agrupado bajo el id, que es lo
-  que deja a `main.js` ponerla en cuarentena sin tumbar el arranque
-- test-first: yes
-
-### T4 — `task-machine`: la fase de secuencia
-- route: `opus/high`
-- risk: highest
-- changes: `src/core/task-machine.js`, `test/task-machine.test.js`
-- check: `bash run-tests.sh` verde con los puntos 1, 2 y 4 de la métrica del
-  spec —3 pasos → 3 TAP en orden con su SLEEP; `maxTaps` cortando a mitad de
-  secuencia; y una entrada con `tapAt` produciendo EXACTAMENTE la misma lista de
-  acciones que antes de esta tarea— y cada uno comprobado por mutación
-- test-first: yes
-
-### T5 — el bucle real ejecuta la secuencia y la suprime entera
-- route: `sonnet/medium`
-- changes: `test/watcher.test.js` (solo tests: el watcher no cambia)
-- check: `bash run-tests.sh` verde con el punto 3 de la métrica —`dryRun: true` y
-  `mode: 'detect'` registran los 3 taps y ejecutan 0— y con un caso que afirma
-  que dos automatizaciones en secuencia siguen sin pulsar dos veces en el mismo
-  frame (regla 6)
-- test-first: yes
-
-### T6 — `recorder-machine`: capturar N puntos de acción
-- route: `opus/high`
-- changes: `src/core/recorder-machine.js`, `test/recorder-machine.test.js`
-- check: `bash run-tests.sh` verde con: tres toques seguidos producen tres pasos
-  en orden; el evento de «ya está» cierra la secuencia; una secuencia de un solo
-  punto se graba como `tapAt` y no como `taps` (eso no es una secuencia); y
-  cancelar a mitad no deja nada escrito
-- test-first: yes
-
-### T7 — `overlay`: grabar la secuencia sin salir del juego
-- route: `sonnet/medium`
-- changes: `src/autojs/overlay.js`, `test/autojs-overlay.test.js`
-- check: `bash run-tests.sh` verde con: el marco señala el paso en curso; el
-  aviso de cada paso va por `STATUS` y no por `TOAST` (§N); el picker sigue
-  consumiendo los toques mientras se marcan los puntos; y ninguna ventana queda
-  visible en el instante de capturar
-- test-first: yes
-
-### T8 — la guía del móvil cuenta cómo se graba una secuencia
-- route: `haiku/low+delegate`
-- changes: `docs/DEVICE-SETUP.md` §7, `docs/BACKLOG.md`
-- check: §7 describe los N puntos y el final de la secuencia sin transcribir los
-  textos literales de `recorder-machine`, y `bash run-tests.sh` sigue verde
-- test-first: no
+| # | Route | Tarea | Ficheros | Check local | TF |
+| --- | --- | --- | --- | --- | --- |
+| T1 | `haiku/low+delegate` | Declarar `taps` en el schema, con los tres invariantes del spec §E | `.claude/flywheel/DATA.md` | el bloque de `taps` en §Schema nombra los tres identificadores de sus invariantes: `for k in taps tapAt baseResolution cooldownMs; do grep -q "$k" .claude/flywheel/DATA.md \|\| exit 1; done`, y `bash run-tests.sh` exit 0. Que no copie el texto del spec se revisa en el PR: no es pass/fail | — |
+| T2 | `sonnet/medium` | `effective()` normaliza `tapAt` y `taps` a UNA lista, sin compartir referencia con el registro del store | `src/core/config-validate.js`, `test/config-validate.test.js` | `bash run-tests.sh` verde con tres casos: (a) `tapAt` y una lista de un paso producen la misma forma interna; (b) un paso sin `waitMs` hereda el de la entrada según spec §E, y con `waitMs` explícito lo conserva; (c) mutar `cfg` no toca el registro del store (lo que `region` ya garantiza con su copia). Cada aserción comprobada por mutación | TF |
+| T3 | `sonnet/medium` | `validate()` rechaza una secuencia imposible, con el error agrupado bajo su id | `src/core/config-validate.js`, `test/config-validate.test.js` | `bash run-tests.sh` verde con la tabla de rechazos del spec §E y §S —los cuatro ejes: exclusión, número de pasos, `waitMs`, punto no numérico— sin reimprimir aquí sus valores, y con el error bajo `byId`, que es lo que deja a `main.js` ponerla en cuarentena sin tumbar el arranque. Comprobado por mutación | TF |
+| T4 | `opus/high` | La fase de secuencia: un TAP por step, índice de paso, verify al final | `src/core/task-machine.js`, `test/task-machine.test.js` | `bash run-tests.sh` verde con los puntos 1, 2 y 4 de la métrica del spec, más: tras el último paso la fase entra en COOLDOWN con el mismo `pendingVerify` que una automatización de un solo tap. Cada uno comprobado por mutación. La línea base del punto 4 es un fixture capturado en T2, no «como estaba antes» | TF |
+| T5 | `sonnet/medium` | El bucle real ejecuta la secuencia: supresión entera y quién pulsa entre paso y paso | `test/watcher.test.js` (el watcher no cambia) | `bash run-tests.sh` verde con el punto 3 de la métrica del spec y con la respuesta AFIRMADA a: ¿puede otra automatización en `act` consumir el tap del frame que hay entre el paso 1 y el paso 2? El test fija la respuesta que el owner haya decidido en la nota de altitud, sea cual sea | TF |
+| T6 | `opus/high` | `recorder-machine`: capturar N puntos de acción | `src/core/recorder-machine.js`, `test/recorder-machine.test.js` | `bash run-tests.sh` verde con la tabla de casos del spec §O.4, más dos que son de esta tarea: cancelar a mitad no deja nada escrito, y el estado intermedio no retiene puntos de una grabación abortada. Comprobado por mutación | TF |
+| T7 | `sonnet/medium` | `overlay`: grabar la secuencia sin salir del juego | `src/autojs/overlay.js`, `test/autojs-overlay.test.js` | `bash run-tests.sh` verde con: el marco señala el paso en curso; el aviso de cada paso usa el canal que fija spec §N; el picker sigue consumiendo los toques mientras se marcan los puntos; ninguna ventana visible en el instante de capturar. Comprobado por mutación | TF |
+| T8 | `haiku/low+delegate` | La guía del móvil cuenta cómo se graba una secuencia | `docs/DEVICE-SETUP.md`, `docs/BACKLOG.md` | §7 describe los N puntos y el cierre de la secuencia, y `bash run-tests.sh` exit 0. Que no transcriba los textos literales de `recorder-machine` se revisa en el PR: no es pass/fail | — |
 
 ## Cómo cubre las salvaguardas del spec
 
 | Salvaguarda (spec §S) | Dónde se comprueba |
 | --- | --- |
-| `maxTaps` cuenta cada paso | T4, check 2 |
-| Stop a mitad no deja la secuencia pendiente | T4, check 2 |
+| `maxTaps` cuenta cada paso | T4 |
+| Stop a mitad de secuencia | T4 — **ver nota de altitud 3**: la salvaguarda, tal y como está redactada en el spec, no es implementable |
 | `dryRun` y `mode` suprimen TODOS los pasos | T5 |
 | Límites de pasos y de `waitMs` | T3 |
-| El verify es del final | T4 (la fase entra en COOLDOWN tras el último paso) |
-| Compatibilidad con `tapAt` | T2 y T4, check 3 |
+| El verify es del final | T4 |
+| Compatibilidad con `tapAt` | T2 y T4 |
+| `tapAt` + `taps` a la vez → cuarentena | T3 |
 | Grabar sigue sin pulsar nada | T7 |

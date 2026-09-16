@@ -1,6 +1,6 @@
 # Spec: tap-sequence — una automatización que pulsa varios puntos en orden
 
-**Slug:** tap-sequence · **Created:** 2026-09-16 · **Status:** **firmado el 2026-09-16; plan escrito y pendiente de aprobación** (`.claude/flywheel/specs/tap-sequence.plan.md`, 8 tareas, el paso arriesgado es T4) — al aprobarlo, `/flywheel-work`. Nada de esto está implementado · **Backlog:** docs/BACKLOG.md
+**Slug:** tap-sequence · **Created:** 2026-09-16 · **Status:** **firmado el 2026-09-16; plan escrito (`tap-sequence.plan.md`) y pendiente de aprobación** — al aprobarlo, `/flywheel-work`. Nada de esto está implementado · **Backlog:** docs/BACKLOG.md
 
 Hoy una automatización pulsa UN punto. La secuencia «cuando se abra el
 ahumadero, pulsa Crear y después Cerrar» solo se puede montar con dos
@@ -45,7 +45,7 @@ schema: `.claude/flywheel/DATA.md` §Schema — este spec lo modifica, no lo cop
 
 | Campo | Hoy | Con este spec |
 | --- | --- | --- |
-| `tapAt` | `{x, y} \| null` — null = pulsar el punto del match | igual, sin tocar |
+| `tapAt` | tal y como lo declara `DATA.md` §Schema | igual, sin tocar |
 | `taps` | — | `[{x, y, waitMs?}]`, opcional, 2..8 pasos |
 
 Invariantes:
@@ -117,8 +117,9 @@ encaja donde debe. Si el plan acaba abriéndolos, el enfoque está mal elegido.
 
 ## N — Norms
 
-- Rhino: nada de la lista de `test/rhino-compat.test.js` §REGLAS, y **ningún
-  nombre de nivel superior repetido** entre ficheros de `src/` y `main.js`.
+- Rhino: nada de la lista de `test/rhino-compat.test.js` §REGLAS, y el invariante
+  de nombres de nivel superior únicos que vigila ese mismo fichero
+  (`CLAUDE.md` §Convenciones).
 - `src/core/` es JS puro; solo `main.js` requiere entre directorios.
 - La política vive en la máquina; los adaptadores ejecutan efectos.
 - Cada cambio de comportamiento con su test, y el test **comprobado por
