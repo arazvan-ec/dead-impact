@@ -817,7 +817,11 @@ function createOverlay(deps) {
   // lo mismo, y encadenarlos es exactamente el reintento que §S prohíbe.
   function crearBurbuja() {
     burbuja = floaty.window(LAYOUT_BURBUJA);
-    burbujaPos = { x: POSICION_BURBUJA.x, y: POSICION_BURBUJA.y };
+    const d = densidad();
+    burbujaPos = {
+      x: Math.round(POSICION_BURBUJA.x * d),
+      y: Math.round(POSICION_BURBUJA.y * d),
+    };
     burbuja.setPosition(burbujaPos.x, burbujaPos.y);
     burbuja.exitOnClose();
     COMANDOS.forEach((nombre) => {
@@ -936,9 +940,13 @@ function createOverlay(deps) {
 
   function moverBurbuja(x, y) {
     const margen = margenBurbuja();
+    // El suelo de `y` no es 0: es la franja del sistema. Arrastrarla ahí arriba
+    // la deja tan inalcanzable como sacarla de la pantalla, solo que sin
+    // parecerlo — la burbuja se ve, y los toques se los queda Android.
+    const suelo = Math.round(MARGEN_SISTEMA * densidad());
     const destino = {
       x: acotar(x, 0, Math.max(0, device.width - margen.x)),
-      y: acotar(y, 0, Math.max(0, device.height - margen.y)),
+      y: acotar(y, suelo, Math.max(suelo, device.height - margen.y)),
     };
     if (burbujaPos.x === destino.x && burbujaPos.y === destino.y) return;
 
@@ -1101,8 +1109,19 @@ const LADO_PUNTO = 40;
 // dónde va a pulsar.
 const FASES_CON_PUNTO = { ASK_VERIFY: true, ASK_NAME: true, SAVING: true };
 
-// Dónde nace la burbuja, en píxeles.
-const POSICION_BURBUJA = { x: 0, y: 300 };
+// Dónde nace la burbuja, en dp (como todo lo que sale de un layout; se
+// convierte con la densidad). Nacía en píxeles y pegada al borde: en un móvil
+// denso eso la dejaba dentro de la franja de la barra de estado, donde el
+// sistema se queda los toques y bajar el dedo abre las notificaciones en vez de
+// pulsar el control. Comprobado con el owner el 2026-09-16: no se podía pulsar.
+const POSICION_BURBUJA = { x: 8, y: 120 };
+
+// Franja superior que NUNCA se ocupa, en dp. La barra de estado y el gesto de
+// las notificaciones viven ahí y ganan siempre: una burbuja dentro de esa
+// franja es una interfaz que no responde, y con ella se van ■ y 🛡. No es
+// simétrico con los otros bordes a propósito — abajo y a los lados el sistema
+// no intercepta el toque, así que ahí sí se puede aparcar pegada.
+const MARGEN_SISTEMA = 56;
 
 // Densidad que se supone si `device.density` no viniera: la de un móvil normal
 // de hoy. Suponer 1 —es decir, tratar los dp como píxeles— es justo el error

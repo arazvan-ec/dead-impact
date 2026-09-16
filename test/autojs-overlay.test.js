@@ -1983,14 +1983,17 @@ test('F2 la burbuja se mueve arrastrando su línea de estado', () => {
   conMocks({}, (spies) => {
     const sesion = conBurbuja(spies);
 
-    assert.deepEqual(sesion.ventana.posicion, { x: 0, y: 300 }, 'nace donde nacía');
+    // 8 y 120 dp por la densidad 3 del doble. Nace SEPARADA del borde superior:
+    // dentro de la franja de la barra de estado los toques se los queda Android
+    // y la burbuja se ve pero no responde (dispositivo, 2026-09-16).
+    assert.deepEqual(sesion.ventana.posicion, { x: 24, y: 360 });
     assert.equal(sesion.asa.textos[0], 'arrastra aquí para mover',
       'un `<text>` vacío no se puede agarrar: el asa tiene que decir que lo es');
 
     sesion.asa.emitir('touch', motionEvent(ACTION_DOWN, 10, 310));
     sesion.asa.emitir('touch', motionEvent(ACTION_MOVE, 60, 360));
 
-    assert.deepEqual(sesion.ventana.posicion, { x: 50, y: 350 },
+    assert.deepEqual(sesion.ventana.posicion, { x: 74, y: 410 },
       'el desplazamiento se suma a la posición, no se salta a la del dedo');
   });
 });
@@ -2012,7 +2015,10 @@ test('F2 la burbuja no se puede sacar de la pantalla: con ella se irían ■ y �
 
     sesion.asa.emitir('touch', motionEvent(ACTION_MOVE, -9000, -9000));
 
-    assert.deepEqual(sesion.ventana.posicion, { x: 0, y: 0 });
+    // Arriba el suelo NO es 0: son los 56 dp de la barra de estado por la
+    // densidad. Ahí el sistema se queda el toque, así que una burbuja en esa
+    // franja está tan inalcanzable como fuera de la pantalla, solo que se ve.
+    assert.deepEqual(sesion.ventana.posicion, { x: 0, y: 168 });
   });
 });
 
@@ -2022,14 +2028,14 @@ test('F2 sin DOWN previo no hay arrastre, y tras el UP tampoco', () => {
 
     const sueltoAntes = sesion.asa.handlers.touch[0](motionEvent(ACTION_MOVE, 500, 500));
     assert.equal(sueltoAntes, false, 'un MOVE sin ancla saltaría a la posición absoluta del dedo');
-    assert.deepEqual(sesion.ventana.posicion, { x: 0, y: 300 });
+    assert.deepEqual(sesion.ventana.posicion, { x: 24, y: 360 });
 
     sesion.asa.emitir('touch', motionEvent(ACTION_DOWN, 10, 310));
     sesion.asa.emitir('touch', motionEvent(ACTION_MOVE, 60, 360));
     sesion.asa.emitir('touch', motionEvent(ACTION_UP, 60, 360));
     sesion.asa.emitir('touch', motionEvent(ACTION_MOVE, 900, 900));
 
-    assert.deepEqual(sesion.ventana.posicion, { x: 50, y: 350 },
+    assert.deepEqual(sesion.ventana.posicion, { x: 74, y: 410 },
       'soltada el asa, el dedo ya no la lleva');
   });
 });
@@ -2135,10 +2141,10 @@ test('F2 si la pantalla gira, la burbuja vuelve a estar a mano', () => {
     const sesion = conBurbuja(spies);
 
     // Abajo del todo en vertical: válido mientras la pantalla mida 2400.
-    sesion.asa.emitir('touch', motionEvent(ACTION_DOWN, 10, 310));
-    sesion.asa.emitir('touch', motionEvent(ACTION_MOVE, 10, 9000));
-    sesion.asa.emitir('touch', motionEvent(ACTION_UP, 10, 9000));
-    assert.deepEqual(sesion.ventana.posicion, { x: 0, y: 2400 - 210 });
+    sesion.asa.emitir('touch', motionEvent(ACTION_DOWN, 30, 370));
+    sesion.asa.emitir('touch', motionEvent(ACTION_MOVE, 30, 9000));
+    sesion.asa.emitir('touch', motionEvent(ACTION_UP, 30, 9000));
+    assert.deepEqual(sesion.ventana.posicion, { x: 24, y: 2400 - 210 });
 
     // El juego gira el móvil, que es el caso normal de este repo.
     device.width = 2400;
