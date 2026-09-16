@@ -165,6 +165,16 @@ le quede debajo no hay forma de recuadrarlo sin apartarla antes.
    cuadrado marca sobre la pantalla el punto elegido —o el recuadro, si
    elegiste pulsar el propio disparador—, para que puedas comprobar que quedó
    donde creías antes de seguir.
+
+   Tras marcar un punto, el grabador pregunta si quieres marcar otro. Si
+   respondes que no, termina la secuencia de pulsaciones (una grabación con un
+   único punto es una automatización normal, no una secuencia). Si respondes
+   que sí, el grabador vuelve a solicitar un punto, pero esta vez **fuera** del
+   recuadro — solo el primer punto puede ser el disparador; los siguientes se
+   pulsan a ciegas sobre la pantalla sin referencia al elemento detectado. El
+   grabador puede aceptar hasta ocho puntos; al llegar a ese límite, te avisa y
+   pasa a la verificación sin preguntar más (paso 5). En cada punto marcado, un
+   cuadrado señala su posición sobre la pantalla.
 5. Responde a **«¿el disparador desaparece al pulsarlo?»**. Un sí graba el
    verify `target-gone` (el propio elemento desapareciendo es la confirmación);
    un no, `none`.
