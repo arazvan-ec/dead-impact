@@ -68,9 +68,9 @@ referencian en vez de duplicar los campos.
   Su rango válido es 2–8 pasos. El primer elemento de la lista puede ser `null`,
   con idéntico significado que `tapAt: null` (pulsar el punto del match); los
   siguientes son ciegos y no pueden ser `null`. Las coordenadas se expresan en la
-  `baseResolution` de la entrada. El intervalo `waitMs` entre paso y paso es
-  obligatorio en la estructura pero puede omitirse en el JSON; cuando falta,
-  adopta el valor de `cooldownMs` de la entrada.
+  `baseResolution` de la entrada. `waitMs` —lo que se espera ANTES de dar ese
+  paso— es opcional en cada elemento; cuando falta, vale el `cooldownMs` de la
+  entrada.
 
   `fallback` es un campo **de la capa repo**: obligatorio en
   `src/config/targets.js` y **prohibido** aquí. El porqué —y las otras dos
