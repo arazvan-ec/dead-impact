@@ -16,6 +16,21 @@
 // necesitan `minRectPx`, `regionMarginPx` y `defaultThreshold`. `step` solo lee
 // `state.settings`, nunca lo escribe, asi que el state sigue siendo congelable.
 
+// Los avisos de progreso de la grabacion. Entre el ● y la primera pregunta no
+// hay NADA en pantalla que diga en que paso esta: el picker no pinta, el
+// arrastre no deja rastro y la captura dura 80 ms. El 2026-09-16 eso dejo al
+// owner convencido de que el grabador no arrancaba —cuando arrancaba, tomaba su
+// recuadro y llegaba hasta la pregunta del verify—, asi que la falta de aviso
+// no es una incomodidad: es lo que hace que una grabacion correcta se lea como
+// una averia.
+//
+// Viven aqui y no en el adaptador porque los avisos de rechazo de este mismo
+// flujo (recuadro pequeño, nombre rechazado, self-test fallido) ya viven aqui.
+// Partirlos entre los dos modulos es como se acaba con dos voces distintas
+// contando el mismo paso.
+const PASO_TRIGGER = '1/3 · Arrastra un recuadro sobre lo que hay que detectar';
+const PASO_ACCION = '2/3 · Recuadro tomado. Ahora toca donde hay que pulsar';
+
 // Copia superficial del state con los campos indicados sobrescritos: `step`
 // jamas muta su entrada.
 function conCambiosRec(state, cambios) {
@@ -143,7 +158,10 @@ function stepRecorder(state, event) {
   }
 
   if (event.type === 'START' && state.phase === 'IDLE') {
-    return { state: conCambiosRec(state, { phase: 'PICK_TRIGGER' }), effects: [] };
+    return {
+      state: conCambiosRec(state, { phase: 'PICK_TRIGGER' }),
+      effects: [{ type: 'TOAST', text: PASO_TRIGGER }],
+    };
   }
 
   // Reglas 2-3: el arrastre que delimita el disparador. Solo en PICK_TRIGGER, y
@@ -194,7 +212,10 @@ function stepRecorder(state, event) {
         frame: event.frame,
         rect: recortarAPantalla(state.rect, event.frame),
       }),
-      effects: [{ type: 'SHOW_OVERLAY' }],
+      // El aviso va DETRAS del `SHOW_OVERLAY`: primero vuelve la interfaz y
+      // luego se dice que toca. Al reves el toast sale sobre una pantalla que
+      // todavia no ha recuperado ni la burbuja.
+      effects: [{ type: 'SHOW_OVERLAY' }, { type: 'TOAST', text: PASO_ACCION }],
     };
   }
 

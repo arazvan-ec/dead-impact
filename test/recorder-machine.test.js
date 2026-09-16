@@ -48,10 +48,14 @@ test('init deja el estado inicial de IDLE', () => {
   });
 });
 
-test('regla 1: START abre PICK_TRIGGER sin efectos', () => {
+test('regla 1: START abre PICK_TRIGGER y dice qué hay que hacer', () => {
   const r = machine.step(machine.init(settingsFalsos()), START);
   assert.equal(r.state.phase, 'PICK_TRIGGER');
-  assert.deepEqual(r.effects, []);
+  // Sin este aviso el ● no deja NADA en pantalla: el picker es transparente y
+  // el arrastre no pinta hasta que hay un DOWN. El owner no tenía forma de
+  // saber si el grabador había arrancado (2026-09-16).
+  assert.deepEqual(r.effects.map((e) => e.type), ['TOAST']);
+  assert.match(r.effects[0].text, /arrastra/i);
 });
 
 test('regla 1: START solo actua en IDLE', () => {
@@ -224,7 +228,11 @@ test('regla 4: CAPTURED guarda el frame, pasa a PICK_ACTION y emite SHOW_OVERLAY
   const r = machine.step(capturando(), { type: 'CAPTURED', frame: FRAME });
   assert.equal(r.state.phase, 'PICK_ACTION');
   assert.deepEqual(r.state.frame, FRAME);
-  assert.deepEqual(r.effects, [{ type: 'SHOW_OVERLAY' }]);
+  // El aviso del paso siguiente va DETRÁS del SHOW_OVERLAY: primero vuelve la
+  // interfaz y luego se dice qué toca. La captura dura 80 ms y sin este aviso
+  // PICK_ACTION es indistinguible de «no ha pasado nada».
+  assert.deepEqual(r.effects.map((e) => e.type), ['SHOW_OVERLAY', 'TOAST']);
+  assert.match(r.effects[1].text, /toca/i);
 });
 
 test('regla 4: CAPTURED recorta el rectangulo a los limites del frame', () => {
@@ -472,8 +480,9 @@ test('regla 6: SELFTEST en verde emite SAVE con la entrada y el rectangulo, y ci
 test('B5: el guion feliz emite los efectos del contrato, en orden', () => {
   const r = reproducir(guion({ type: 'SELFTEST', ok: true, similarity: 0.97 }));
   assert.deepEqual(r.effects.map((e) => e.type), [
-    'HIDE_OVERLAY', 'CAPTURE', 'SHOW_OVERLAY', 'ASK_VERIFY', 'ASK_NAME', 'SELFTEST', 'SAVE',
-  ]);
+    'TOAST', 'HIDE_OVERLAY', 'CAPTURE', 'SHOW_OVERLAY', 'TOAST', 'ASK_VERIFY', 'ASK_NAME',
+    'SELFTEST', 'SAVE',
+  ], 'los dos avisos de progreso son parte del guion feliz: el paso ciego es el que se lee como avería');
   // Cada HIDE_OVERLAY tiene su SHOW_OVERLAY, y el HIDE va primero.
   assert.ok(
     r.effects.map((e) => e.type).indexOf('HIDE_OVERLAY') < r.effects.map((e) => e.type).indexOf('CAPTURE'),
