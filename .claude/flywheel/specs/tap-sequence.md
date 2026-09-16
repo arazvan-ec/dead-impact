@@ -73,7 +73,7 @@ Invariantes:
   lleva hoy una comprobación por capa.
 - Un paso `null` solo vale el PRIMERO: los siguientes son ciegos por definición
   y no tienen match al que anclarse.
-- Los puntos de `taps` están en la `baseResolution` **de la entrada**, igual
+- Los puntos de `tapSequence` están en la `baseResolution` **de la entrada**, igual
   que `tapAt` (D4: la del móvil que la grabó, no la de `settings`).
 - `waitMs` ausente vale `cooldownMs` de la entrada: el mismo ritmo que ya
   separa un tap de su verify.
@@ -123,8 +123,8 @@ en medio y los stops cuentan de verdad.
 
 | Fichero | Cambio |
 | --- | --- |
-| `.claude/flywheel/DATA.md` | `taps` en §Schema, con sus invariantes |
-| `src/core/config-validate.js` | valida `taps` y la exclusión con `tapAt`; normaliza los dos a una lista interna, para que la máquina tenga un solo camino |
+| `.claude/flywheel/DATA.md` | `tapSequence` en §Schema, con sus invariantes |
+| `src/core/config-validate.js` | valida `tapSequence` y la exclusión con `tapAt`; normaliza los dos a una lista interna, para que la máquina tenga un solo camino |
 | `src/core/task-machine.js` | fase de secuencia, índice de paso, un TAP por step |
 | `src/core/recorder-machine.js` | captura N puntos de acción en vez de uno |
 | `src/autojs/overlay.js` | el marco señala el paso en curso; preguntar «¿otro punto?» tras cada uno |
@@ -139,7 +139,7 @@ abriendo su captura, su ritmo o sus stops, el enfoque está mal elegido.
 
 ## O — Operations
 
-1. `DATA.md`: declarar `taps` y sus invariantes (es la fuente; todo lo demás
+1. `DATA.md`: declarar `tapSequence` y sus invariantes (es la fuente; todo lo demás
    apunta aquí).
 2. `config-validate`: validar y normalizar. Una entrada inválida cae en la
    cuarentena que ya existe (`main.js` §componer), no tumba el arranque.
@@ -204,7 +204,7 @@ como casos afirmables, no como comentario:
    con su `SLEEP` intermedio;
 2. `maxTaps` alcanzado a mitad de secuencia corta y emite `STOP`;
 3. `dryRun: true` y `mode: 'detect'` registran los 3 taps y ejecutan 0;
-4. una entrada con `tapAt` (sin `taps`) produce exactamente la misma lista de
+4. una entrada con `tapAt` (sin `tapSequence`) produce exactamente la misma lista de
    acciones que produce hoy;
 5. una entrada con `tapAt` **y** `tapSequence` queda en cuarentena, también
    cuando el segundo llega por la capa task, que `validate` no ve;
