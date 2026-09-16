@@ -646,3 +646,39 @@ test('C1: init deja pendingVerify a null y `esHit` es la unica copia del predica
   assert.equal(machine.esHit(null, 0.85), false, 'sin candidato no hay hit');
   assert.equal(machine.esHit(undefined, 0.85), false);
 });
+
+// --- T2: la línea base de compatibilidad ----------------------------------
+//
+// Capturado de la máquina ANTES de que existiera la secuencia (commit d929387,
+// suite en 572 verdes), ejecutando `step` sobre un hit con `tapAt` y sobre un
+// hit sin él. Es el fixture contra el que T4 afirma el punto 4 de la métrica
+// del spec: «una entrada con `tapAt` produce exactamente la misma lista de
+// acciones que produce hoy».
+//
+// Se escribe como literal y no se deriva de la propia máquina a propósito: un
+// baseline calculado por el código que vigila no vigila nada. Si la secuencia
+// cambia lo que emite un tap único, este literal es lo que lo delata.
+const BASE_TAP_GRABADO = [
+  { type: 'TAP', source: 'template', anchor: { x: 864, y: 1560, space: 'base' } },
+  { type: 'SLEEP', ms: 800 },
+];
+const BASE_TAP_DEL_MATCH = [
+  { type: 'TAP', source: 'template', anchor: { x: 500, y: 600, space: 'device' } },
+  { type: 'SLEEP', ms: 800 },
+];
+
+test('T2/compat: un hit con tapAt emite la misma lista de acciones que antes de la secuencia', () => {
+  const c = cfg({ tapAt: { x: 864, y: 1560 }, cooldownMs: 800 });
+  const salida = machine.step(state(c), frame(hitAt(500, 600)), 10);
+  assert.deepEqual(salida.actions, BASE_TAP_GRABADO);
+  // La compatibilidad no es solo la lista: el tap cuenta igual y el verify
+  // pendiente es el mismo, que es lo que decide el frame siguiente.
+  assert.equal(salida.state.taps, 1);
+  assert.equal(salida.state.phase, 'COOLDOWN');
+  assert.equal(salida.state.pendingVerify, 'gone');
+});
+
+test('T2/compat: un hit sin tapAt sigue pulsando el punto del match, en px del dispositivo', () => {
+  const salida = machine.step(state(cfg()), frame(hitAt(500, 600)), 10);
+  assert.deepEqual(salida.actions, BASE_TAP_DEL_MATCH);
+});

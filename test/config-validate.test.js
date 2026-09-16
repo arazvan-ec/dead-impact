@@ -745,3 +745,280 @@ test('effective: una entrada grabada entera compone sin tocar la capa repo', () 
   assert.equal(cfg.threshold, ajustes.defaultThreshold);
   assert.equal(cfg.verify, 'target-gone');
 });
+
+// --- T3: la tabla de rechazos de una secuencia ----------------------------
+//
+// `validate` ve el fundido repo⊕device y es la red del arranque: una entrada
+// inválida cae en la cuarentena que ya existe en vez de tumbar el arranque, y
+// por eso cada error tiene que quedar colgado de SU id.
+
+// Pone `tapSequence` en el target del fixture, quitando el `tapAt` que trae por
+// defecto salvo que el caso quiera justamente los dos.
+function conSecuencia(secuencia, extra) {
+  return validarCon((ajustes, targets) => {
+    delete targets.t.tapAt;
+    targets.t.tapSequence = secuencia;
+    Object.keys(extra || {}).forEach((clave) => { targets.t[clave] = extra[clave]; });
+  });
+}
+
+test('validate: una secuencia de dos pasos bien formada es válida', () => {
+  assert.deepEqual(conSecuencia([null, { x: 100, y: 200 }]), { ok: true });
+});
+
+test('validate: los ocho pasos del límite superior siguen siendo válidos', () => {
+  const ocho = [];
+  for (let i = 0; i < 8; i += 1) ocho.push({ x: 10 + i, y: 20 + i });
+  assert.deepEqual(conSecuencia(ocho), { ok: true });
+});
+
+test('validate: tapAt y tapSequence en la misma entrada → error', () => {
+  assertError(
+    validarCon((ajustes, targets) => {
+      targets.t.tapAt = { x: 10, y: 20 };
+      targets.t.tapSequence = [null, { x: 100, y: 200 }];
+    }),
+    'excluyentes'
+  );
+});
+
+test('validate: tapAt null junto a tapSequence también es error', () => {
+  // `tapAt: null` declara «pulsa el punto del match»: es un primer paso, no una
+  // ausencia. Dejarlo pasar sería cerrar la puerta a medias.
+  assertError(
+    validarCon((ajustes, targets) => {
+      targets.t.tapAt = null;
+      targets.t.tapSequence = [null, { x: 100, y: 200 }];
+    }),
+    'excluyentes'
+  );
+});
+
+test('validate: una secuencia de un solo paso → error (eso es un tapAt)', () => {
+  assertError(conSecuencia([{ x: 100, y: 200 }]), 'pasos (tiene 1)');
+});
+
+test('validate: una secuencia vacía → error', () => {
+  assertError(conSecuencia([]), 'pasos (tiene 0)');
+});
+
+test('validate: una secuencia más larga que el límite → error', () => {
+  const nueve = [];
+  for (let i = 0; i < 9; i += 1) nueve.push({ x: 10 + i, y: 20 + i });
+  assertError(conSecuencia(nueve), 'pasos (tiene 9)');
+});
+
+test('validate: tapSequence que no es una lista → error', () => {
+  ['x', 42, {}, true].forEach((valor) => {
+    assertError(conSecuencia(valor), 'debe ser una lista de pasos');
+  });
+});
+
+test('validate: un null fuera de la primera posición → error, con su índice', () => {
+  assertError(conSecuencia([{ x: 10, y: 20 }, null]), 'tapSequence[1] no puede ser null');
+  assertError(conSecuencia([null, { x: 10, y: 20 }, null]), 'tapSequence[2] no puede ser null');
+});
+
+test('validate: un primer paso null es válido — es el punto del match', () => {
+  assert.deepEqual(conSecuencia([null, { x: 100, y: 200 }]), { ok: true });
+});
+
+test('validate: un paso con una coordenada no numérica → error', () => {
+  assertError(conSecuencia([null, { x: '100', y: 200 }]), 'tapSequence[1].x debe ser un número');
+  assertError(conSecuencia([null, { x: 100, y: null }]), 'tapSequence[1].y debe ser un número');
+});
+
+test('validate: un paso con una coordenada negativa → error', () => {
+  assertError(conSecuencia([null, { x: -1, y: 200 }]), 'tapSequence[1].x debe ser un número ≥ 0');
+});
+
+test('validate: un paso que no es ni null ni objeto → error', () => {
+  assertError(conSecuencia([null, 'ahí']), 'tapSequence[1] debe ser {x, y, waitMs?}');
+  assertError(conSecuencia([7, { x: 1, y: 2 }]), 'tapSequence[0] debe ser {x, y, waitMs?} o null');
+});
+
+test('validate: un paso fuera de la baseResolution de la entrada → error', () => {
+  // La misma baseResolution que mide `tapAt`: la de la entrada, que es la del
+  // móvil que la grabó, no la de settings.
+  assertError(conSecuencia([null, { x: 100, y: 2401 }]), 'tapSequence[1] se sale de baseResolution');
+});
+
+test('validate: un paso se mide contra la baseResolution propia del target, no la de settings', () => {
+  const resultado = conSecuencia(
+    [null, { x: 100, y: 2900 }],
+    { baseResolution: { width: 1440, height: 3200 }, region: [0, 0, 1440, 3200] }
+  );
+  assert.deepEqual(resultado, { ok: true });
+});
+
+test('validate: un waitMs por debajo del mínimo → error', () => {
+  assertError(conSecuencia([null, { x: 10, y: 20, waitMs: 99 }]), 'tapSequence[1].waitMs debe ser un número entre');
+});
+
+test('validate: un waitMs por encima del máximo → error', () => {
+  assertError(conSecuencia([null, { x: 10, y: 20, waitMs: 5001 }]), 'tapSequence[1].waitMs debe ser un número entre');
+});
+
+test('validate: un waitMs no numérico → error', () => {
+  assertError(conSecuencia([null, { x: 10, y: 20, waitMs: '800' }]), 'tapSequence[1].waitMs debe ser un número entre');
+});
+
+test('validate: los waitMs de los dos extremos del rango son válidos', () => {
+  assert.deepEqual(conSecuencia([{ x: 1, y: 2, waitMs: 100 }, { x: 3, y: 4, waitMs: 5000 }]), { ok: true });
+});
+
+test('validate: un waitMs ausente es válido — lo resuelve effective', () => {
+  assert.deepEqual(conSecuencia([null, { x: 10, y: 20 }]), { ok: true });
+});
+
+test('validate: el error de una secuencia queda colgado de SU id, para la cuarentena', () => {
+  const ajustes = settingsValidos();
+  const targets = targetsValidos();
+  targets.otro = Object.assign({}, targets.t, { template: 'assets/templates/otro@1080x2400.png' });
+  delete targets.t.tapAt;
+  targets.t.tapSequence = [{ x: 10, y: 20 }];
+  const resultado = validate(ajustes, targets);
+  assert.equal(resultado.ok, false);
+  assert.deepEqual(Object.keys(resultado.byId), ['t'], 'solo la entrada inválida entra en cuarentena');
+  assert.ok(resultado.byId.t.some((e) => e.indexOf('tapSequence') !== -1));
+});
+
+// --- T2: la secuencia normalizada a UNA lista -----------------------------
+//
+// `effective` es quien funde `tapAt` y `tapSequence` en `cfg.tapSteps`, la
+// única forma que lee la máquina. Y es también la única capa que ve las TRES
+// capas, así que la exclusión entre los dos campos se comprueba aquí — donde
+// `validate` no llega.
+
+// El paso que produce `effective` para `tapAt: null` (o ausente): el punto del
+// match, esperando el `cooldownMs` de la entrada.
+function pasoDelMatch(esperaMs) {
+  return { point: null, waitMs: esperaMs };
+}
+
+test('effective: sin tapSequence, tapAt se normaliza a una secuencia de un paso', () => {
+  const cfg = effective(settingsValidos(), grabadaValida({ tapAt: { x: 864, y: 1560 } }), grabadaTask());
+  assert.deepEqual(cfg.tapSteps, [{ point: { x: 864, y: 1560 }, waitMs: 800 }]);
+});
+
+test('effective: tapAt y una lista de un paso dan la misma forma interna', () => {
+  // (a) del check de T2: la máquina tiene UN camino, no dos. Si estas dos
+  // formas no coincidieran, `tapAt` sería un caso especial dentro de la
+  // máquina y la compatibilidad pasaría a depender de que nadie lo rompa.
+  const porTapAt = effective(
+    settingsValidos(),
+    grabadaValida({ tapAt: { x: 864, y: 1560 } }),
+    grabadaTask()
+  );
+  const porSecuencia = effective(
+    settingsValidos(),
+    grabadaValida({ tapAt: undefined, tapSequence: [{ x: 864, y: 1560 }] }),
+    grabadaTask()
+  );
+  assert.deepEqual(porSecuencia.tapSteps, porTapAt.tapSteps);
+});
+
+test('effective: tapAt null y ausente dan el mismo paso — el punto del match', () => {
+  const conNull = effective(settingsValidos(), grabadaValida({ tapAt: null }), grabadaTask());
+  const sinCampo = effective(settingsValidos(), grabadaValida({ tapAt: undefined }), grabadaTask());
+  assert.deepEqual(conNull.tapSteps, [pasoDelMatch(800)]);
+  assert.deepEqual(sinCampo.tapSteps, [pasoDelMatch(800)]);
+});
+
+test('effective: un primer paso null es el punto del match, como tapAt null', () => {
+  const cfg = effective(
+    settingsValidos(),
+    grabadaValida({ tapAt: undefined, tapSequence: [null, { x: 10, y: 20 }] }),
+    grabadaTask()
+  );
+  assert.deepEqual(cfg.tapSteps, [pasoDelMatch(800), { point: { x: 10, y: 20 }, waitMs: 800 }]);
+});
+
+test('effective: el waitMs ausente de un paso vale el cooldownMs de la entrada', () => {
+  // (b) del check de T2. El default NO es el de settings a secas: es el
+  // `cooldownMs` ya resuelto por el merge, así que un override del target lo
+  // arrastra. Con `cooldownMs` solo en settings saldría 800; con el del target,
+  // 250.
+  const propio = effective(
+    settingsValidos(),
+    grabadaValida({ tapAt: undefined, cooldownMs: 250, tapSequence: [null, { x: 10, y: 20 }] }),
+    grabadaTask()
+  );
+  assert.deepEqual(propio.tapSteps.map((p) => p.waitMs), [250, 250]);
+});
+
+test('effective: el waitMs explícito de un paso se conserva, paso a paso', () => {
+  const cfg = effective(
+    settingsValidos(),
+    grabadaValida({ tapAt: undefined, tapSequence: [null, { x: 10, y: 20, waitMs: 150 }, { x: 30, y: 40 }] }),
+    grabadaTask()
+  );
+  assert.deepEqual(cfg.tapSteps.map((p) => p.waitMs), [800, 150, 800]);
+});
+
+test('effective: mutar cfg.tapSteps no toca el registro del store', () => {
+  // (c) del check de T2, y la trampa que `region` ya lleva resuelta con su
+  // `.slice()`: el merge es LLANO, así que sin copia `cfg` compartiría la lista
+  // —y cada uno de sus pasos— con la entrada del store.
+  const entrada = grabadaValida({ tapAt: undefined, tapSequence: [{ x: 1, y: 2 }, { x: 3, y: 4 }] });
+  const cfg = effective(settingsValidos(), entrada, grabadaTask());
+  cfg.tapSteps[0].point.x = 999;
+  cfg.tapSteps.pop();
+  cfg.tapSequence[1].y = 999;
+  cfg.tapSequence.length = 0;
+  assert.deepEqual(entrada.tapSequence, [{ x: 1, y: 2 }, { x: 3, y: 4 }]);
+});
+
+test('effective: tapAt en el target y tapSequence en la capa task → rechazo', () => {
+  // (d) del check de T2: EL caso que `validate` no puede ver, porque `main.js`
+  // le pasa el fundido repo⊕device y la capa task no entra ahí.
+  const tarea = Object.assign(grabadaTask(), { tapSequence: [{ x: 1, y: 2 }, { x: 3, y: 4 }] });
+  assert.throws(
+    () => effective(settingsValidos(), grabadaValida({ tapAt: { x: 5, y: 6 } }), tarea),
+    /excluyentes/
+  );
+});
+
+test('effective: el rechazo nombra las dos capas que declaran cada campo', () => {
+  const tarea = Object.assign(grabadaTask(), { tapSequence: [{ x: 1, y: 2 }, { x: 3, y: 4 }] });
+  try {
+    effective(settingsValidos(), grabadaValida({ tapAt: { x: 5, y: 6 } }), tarea);
+    assert.fail('se esperaba que lanzara');
+  } catch (error) {
+    const dicho = error.errors.join('\n');
+    assert.ok(dicho.indexOf('tapAt (capa target)') !== -1, dicho);
+    assert.ok(dicho.indexOf('tapSequence (capa task)') !== -1, dicho);
+  }
+});
+
+test('effective: tapAt null junto a una secuencia también se rechaza', () => {
+  // `tapAt: null` es una declaración con significado propio, no una ausencia.
+  // Admitirla junto a la secuencia dejaría la puerta a medio cerrar, igual que
+  // admitir `fallback` con `enabled: false`.
+  const tarea = Object.assign(grabadaTask(), { tapSequence: [{ x: 1, y: 2 }, { x: 3, y: 4 }] });
+  assert.throws(
+    () => effective(settingsValidos(), grabadaValida({ tapAt: null }), tarea),
+    /excluyentes/
+  );
+});
+
+test('effective: una secuencia declarada en la task sola (sin tapAt) compone', () => {
+  const entrada = grabadaValida({ tapAt: undefined });
+  const tarea = Object.assign(grabadaTask(), { tapSequence: [null, { x: 3, y: 4 }] });
+  const cfg = effective(settingsValidos(), entrada, tarea);
+  assert.deepEqual(cfg.tapSteps, [pasoDelMatch(800), { point: { x: 3, y: 4 }, waitMs: 800 }]);
+});
+
+test('effective: tapSequence declarada pero no lista → rechazo, no un tap inventado', () => {
+  // Sin esto, `normalizarTapSteps` caería por la rama de `tapAt` y devolvería
+  // UN paso al punto del match: un tap que nadie declaró, y en la capa que
+  // `validate` no revisa.
+  ['x', 42, {}, true].forEach((valor) => {
+    const tarea = Object.assign(grabadaTask(), { tapSequence: valor });
+    assert.throws(
+      () => effective(settingsValidos(), grabadaValida({ tapAt: undefined }), tarea),
+      /tapSequence \(capa task\) debe ser una lista/,
+      String(valor)
+    );
+  });
+});

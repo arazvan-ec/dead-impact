@@ -16,6 +16,14 @@ const targetStore = require('./target-store');
 
 const SUFIJO_TEMPLATE = /@[0-9]+x[0-9]+\.png$/;
 const NOMBRES_STOPS = ['maxRuntimeMs', 'maxTaps', 'maxConsecutiveMisses'];
+// Límites duros de una secuencia (spec §S): una secuencia larga a ciegas es
+// exactamente el dedo fantasma que el repo evita, y una espera fuera de rango
+// convierte la secuencia en otra cosa —por abajo, una ráfaga que el bucle no
+// puede cortar; por arriba, dos automatizaciones sueltas con un hueco enorme.
+const PASOS_MIN = 2;
+const PASOS_MAX = 8;
+const ESPERA_PASO_MIN = 100;
+const ESPERA_PASO_MAX = 5000;
 // Los modos y su default los define `target-store`, que es quien gobierna la
 // transición: aquí se importan en vez de copiarse.
 const MODOS_STORE = targetStore.MODOS;
@@ -141,6 +149,67 @@ function validarTapAt(prefijo, tapAt, base, errors) {
   }
 }
 
+// Un paso de la secuencia mide sus coordenadas contra la MISMA baseResolution
+// que `tapAt`: la de la entrada, que es la del móvil que la grabó (D4).
+function validarPuntoDePaso(prefijo, punto, base, errors) {
+  let bienFormado = true;
+  ['x', 'y'].forEach((eje) => {
+    if (!esNumero(punto[eje]) || punto[eje] < 0) {
+      errors.push(prefijo + '.' + eje + ' debe ser un número ≥ 0');
+      bienFormado = false;
+    }
+  });
+  if (!bienFormado || !base) return;
+  if (punto.x > base.width || punto.y > base.height) {
+    errors.push(prefijo + ' se sale de baseResolution (' + base.width + 'x' + base.height + ')');
+  }
+}
+
+// La tabla de rechazos de una secuencia, sobre el fundido repo⊕device. La otra
+// mitad —la capa task, que aquí no se ve— la cubre `effective`.
+function validarTapSequence(prefijo, target, base, errors) {
+  const secuencia = target.tapSequence;
+  if (secuencia === undefined) return;
+  // La exclusión, en la capa que `validate` SÍ ve. `!== undefined` y no el
+  // valor: `tapAt: null` declara «pulsa el punto del match», que es un primer
+  // paso, no una ausencia.
+  if (target.tapAt !== undefined) {
+    errors.push(prefijo + 'tapAt y tapSequence son excluyentes: una entrada declara '
+      + 'UN punto o una secuencia, no las dos');
+  }
+  if (!Array.isArray(secuencia)) {
+    errors.push(prefijo + 'tapSequence debe ser una lista de pasos');
+    return;
+  }
+  if (secuencia.length < PASOS_MIN || secuencia.length > PASOS_MAX) {
+    errors.push(prefijo + 'tapSequence debe tener entre ' + PASOS_MIN + ' y ' + PASOS_MAX
+      + ' pasos (tiene ' + secuencia.length + '): con uno solo eso es un tapAt, '
+      + 'y una secuencia larga a ciegas es un dedo fantasma');
+  }
+  secuencia.forEach((paso, indice) => {
+    const suyo = prefijo + 'tapSequence[' + indice + ']';
+    if (paso === null) {
+      // Solo el PRIMERO: los siguientes son ciegos por definición y no tienen
+      // match al que anclarse, así que un null ahí no significa nada.
+      if (indice !== 0) {
+        errors.push(suyo + ' no puede ser null: solo el primer paso puede pulsar '
+          + 'el punto del match, los siguientes son ciegos');
+      }
+      return;
+    }
+    if (!paso || typeof paso !== 'object') {
+      errors.push(suyo + ' debe ser {x, y, waitMs?}' + (indice === 0 ? ' o null' : ''));
+      return;
+    }
+    validarPuntoDePaso(suyo, paso, base, errors);
+    if (paso.waitMs !== undefined
+        && (!esNumero(paso.waitMs) || paso.waitMs < ESPERA_PASO_MIN || paso.waitMs > ESPERA_PASO_MAX)) {
+      errors.push(suyo + '.waitMs debe ser un número entre ' + ESPERA_PASO_MIN
+        + ' y ' + ESPERA_PASO_MAX + ' si está presente');
+    }
+  });
+}
+
 // `fallback` es un campo de la capa REPO: obligatorio allí y PROHIBIDO en la
 // capa device. La asimetría es el contrato entero, y las dos mitades sostienen
 // salvaguardas distintas:
@@ -195,6 +264,7 @@ function validarTarget(id, target, settings, repoTargets, errors) {
   const contra = dimensionesUsables(base) ? base : null;
   validarRegion(prefijo, target.region, contra, errors);
   validarTapAt(prefijo, target.tapAt, contra, errors);
+  validarTapSequence(prefijo, target, contra, errors);
   validarFallbackPorCapa(prefijo, id, target, repoTargets, errors);
   validarOverrideOpcional(prefijo, 'cooldownMs', target.cooldownMs, errors);
   validarOverrideOpcional(prefijo, 'fallbackAfterMisses', target.fallbackAfterMisses, errors);
@@ -252,6 +322,50 @@ function copiarLlano(origen, excluir) {
     if (excluir.indexOf(clave) === -1) copia[clave] = origen[clave];
   });
   return copia;
+}
+
+// --- la secuencia, en la forma que consume la máquina ----------------------
+
+// `tapAt` y `tapSequence` son dos formas de declarar lo mismo —qué se pulsa y
+// en qué orden—, y la máquina no debe tener dos caminos para eso: aquí se
+// funden en UNA lista de pasos, que es lo único que ella lee. Un `tapAt` es,
+// por definición, una secuencia de un paso.
+//
+// Cada paso lleva su punto (`null` = el punto del match, igual que `tapAt:
+// null`) y su `waitMs`, que es lo que se espera ANTES de dar ese paso —la
+// fuente es `.claude/flywheel/DATA.md` §Schema, no este comentario—. Ausente,
+// vale el `cooldownMs` YA RESUELTO de la entrada: se lee de `cfg` y no de la
+// capa target para que un override de settings o de la task no se quede fuera.
+//
+// El paso se construye entero, campo a campo: copiar el objeto declarado
+// dejaría `cfg` compartiendo referencia con el registro del store, que es la
+// misma razón por la que `region` lleva su `.slice()`.
+function pasoNormalizado(paso, esperaPorDefecto) {
+  if (paso === null || paso === undefined) {
+    return { point: null, waitMs: esperaPorDefecto };
+  }
+  const declarado = objetoOCfg(paso);
+  return {
+    point: { x: declarado.x, y: declarado.y },
+    waitMs: declarado.waitMs === undefined ? esperaPorDefecto : declarado.waitMs,
+  };
+}
+
+function normalizarTapSteps(cfg) {
+  if (Array.isArray(cfg.tapSequence)) {
+    return cfg.tapSequence.map((paso) => pasoNormalizado(paso, cfg.cooldownMs));
+  }
+  return [pasoNormalizado(cfg.tapAt, cfg.cooldownMs)];
+}
+
+// De qué capa sale un campo, mirándolas en el orden en que el merge las apila:
+// la última que lo declara es la que gana, y por eso es la que hay que nombrar
+// en el error.
+function capaQueDeclara(nombre, ajustes, objetivo, tarea) {
+  if (tarea[nombre] !== undefined) return 'task';
+  if (objetivo[nombre] !== undefined) return 'target';
+  if (ajustes[nombre] !== undefined) return 'settings';
+  return null;
 }
 
 // effective(settings, target, task) → cfg
@@ -312,6 +426,15 @@ function effective(settings, target, task) {
   if (cfg.actionName === undefined) cfg.actionName = ajustes.defaultActionName;
 
   if (Array.isArray(cfg.region)) cfg.region = cfg.region.slice();
+  // Misma razón que `region`: el merge es LLANO, así que una lista se copia por
+  // referencia y `cfg` acabaría compartiendo con el registro del store tanto la
+  // lista como cada uno de sus pasos.
+  if (Array.isArray(cfg.tapSequence)) {
+    cfg.tapSequence = cfg.tapSequence.map((paso) => (
+      paso === null || paso === undefined ? null : Object.assign({}, paso)
+    ));
+  }
+  cfg.tapSteps = normalizarTapSteps(cfg);
   cfg.targetId = objetivo.id;
 
   const errors = [];
@@ -322,6 +445,29 @@ function effective(settings, target, task) {
         + capa + '): habilitar el tap por coordenadas exige haberlas calibrado en el dispositivo');
     }
   });
+  // La mitad de la exclusión que `validate` NO puede hacer: `main.js` le pasa el
+  // fundido repo⊕device y la capa task no entra ahí, así que un `tapSequence`
+  // embebido en una task se colaría entero junto al `tapAt` del target. Es el
+  // mismo agujero que el repo ya pagó con `fallback.enabled`, y por eso la
+  // comprobación va donde sí se ven las tres capas.
+  //
+  // Se mira `!== undefined` y no el valor: `tapAt: null` es una declaración con
+  // significado propio (pulsar el punto del match), no una ausencia. Admitirlo
+  // junto a una secuencia dejaría la puerta a medio cerrar, igual que admitir
+  // `fallback` con `enabled: false`.
+  const capaTapAt = capaQueDeclara('tapAt', ajustes, objetivo, tarea);
+  const capaSecuencia = capaQueDeclara('tapSequence', ajustes, objetivo, tarea);
+  if (capaTapAt !== null && capaSecuencia !== null) {
+    errors.push('tapAt (capa ' + capaTapAt + ') y tapSequence (capa ' + capaSecuencia
+      + ') son excluyentes: una entrada declara UN punto o una secuencia, no las dos');
+  }
+  // Precondición de la normalización, no la tabla de rechazos de `validate`: si
+  // `tapSequence` está declarada pero no es una lista, `normalizarTapSteps` cae
+  // por la rama de `tapAt` y devolvería UN paso al punto del match sin que nada
+  // lo delate. Un tap que nadie declaró es justo lo que este repo evita.
+  if (capaSecuencia !== null && !Array.isArray(cfg.tapSequence)) {
+    errors.push('tapSequence (capa ' + capaSecuencia + ') debe ser una lista de pasos');
+  }
   if (objetivo.id === undefined) {
     errors.push('target.id ausente: effective() lo necesita para comprobar task.targetId');
   } else if (tarea.targetId !== objetivo.id) {
