@@ -276,6 +276,16 @@ function createOverlay(deps) {
     return [punto.x - mitad, punto.y - mitad, lado, lado];
   }
 
+  // El ultimo punto marcado, que es el que el marco señala. Desde
+  // `tap-sequence` la maquina lleva una LISTA de puntos de accion en vez de uno
+  // suelto: leer el ultimo es lo que mantiene el marco enseñando el punto
+  // recien tocado tanto en una grabacion de un toque como a mitad de secuencia.
+  function ultimoPunto(estado) {
+    const puntos = estado.actionPoints;
+    if (!puntos || !puntos.length) return null;
+    return puntos[puntos.length - 1];
+  }
+
   // El marco lo dicta el STATE y nunca el evento: la máquina ya normaliza el
   // rectángulo en cada MOVE (regla 2) y deja escrito que el overlay lo lee de
   // ahí. Normalizarlo otra vez aquí sería una segunda copia de esa política, y
@@ -298,11 +308,12 @@ function createOverlay(deps) {
     if (estado.phase === 'PICK_ACTION' && estado.rect) return pintarMarco(estado.rect);
 
     // Elegido el punto, el marco pasa a señalar DÓNDE se va a pulsar: es la
-    // única confirmación de que el toque se registró donde el owner creía.
-    // `actionPoint` nulo es «pulsar el propio disparador», y entonces lo que
-    // hay que enseñar es el rectángulo.
+    // única confirmación de que el toque se registró donde el owner creía. Un
+    // punto nulo es «pulsar el propio disparador», y entonces lo que hay que
+    // enseñar es el rectángulo.
     if (FASES_CON_PUNTO[estado.phase] && estado.rect) {
-      return pintarMarco(estado.actionPoint ? rectDelPunto(estado.actionPoint) : estado.rect);
+      const punto = ultimoPunto(estado);
+      return pintarMarco(punto ? rectDelPunto(punto) : estado.rect);
     }
 
     return ocultarMarco();
@@ -637,6 +648,22 @@ function createOverlay(deps) {
     if (efecto.type === 'HIDE_OVERLAY') return ocultar();
     if (efecto.type === 'SHOW_OVERLAY') return mostrar();
     if (efecto.type === 'CAPTURE') return capturar();
+    // La pregunta que cierra la lista de puntos de una secuencia. Es lo unico
+    // que puede cerrarla: la maquina no sabe cuantos puntos hay, y el picker no
+    // distingue «otro punto» de «ya termine» mirando un toque.
+    //
+    // Por dialogo y no por un control nuevo en el picker: el layout del picker
+    // es el que el dispositivo ya rechazo una vez por traer una vista de mas
+    // («view must not be null»), mientras que `prompts.confirm` es el camino
+    // que la pregunta del verify ya recorre en el movil.
+    //
+    // El texto vive aqui, como el del verify: en la maquina viven los AVISOS
+    // del flujo (spec §N), y las preguntas las redacta quien abre el dialogo.
+    if (efecto.type === 'ASK_MORE') {
+      const otro = deps.prompts.confirm('¿Hay otro punto que pulsar después?');
+      entra({ type: 'MORE', more: otro === true });
+      return undefined;
+    }
     if (efecto.type === 'ASK_VERIFY') {
       const gone = deps.prompts.confirm('¿El disparador desaparece al pulsarlo?');
       entra({ type: 'VERIFY', gone: gone === true });

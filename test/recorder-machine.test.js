@@ -17,7 +17,7 @@ const { settingsFalsos, entradaGrabada, congelarProfundo } = require('./fixtures
 
 // Fases no terminales, en el orden del contrato. `DONE` y `CANCELLED` quedan
 // fuera a proposito: absorben eventos, y por eso se prueban aparte.
-const FASES = ['IDLE', 'PICK_TRIGGER', 'CAPTURING', 'PICK_ACTION', 'ASK_VERIFY', 'ASK_NAME', 'SAVING'];
+const FASES = ['IDLE', 'PICK_TRIGGER', 'CAPTURING', 'PICK_ACTION', 'ASK_MORE', 'ASK_VERIFY', 'ASK_NAME', 'SAVING'];
 
 // Estado arbitrario a partir de `init`, para entrar directo al caso a probar.
 function state(extra, over) {
@@ -41,7 +41,11 @@ test('init deja el estado inicial de IDLE', () => {
     phase: 'IDLE',
     rect: null,
     origin: null,
-    actionPoint: null,
+    // Una LISTA de puntos de accion desde `tap-sequence`, no un punto suelto:
+    // uno solo sale como `tapAt` y dos o mas como `tapSequence`. Un unico campo
+    // y no ademas un «punto en curso», porque dos sitios contando lo mismo
+    // acaban discrepando.
+    actionPoints: [],
     verify: null,
     frame: null,
     entry: null,
@@ -263,17 +267,20 @@ test('regla 4: CAPTURED solo aplica en CAPTURING', () => {
 test('regla 4: ACTION con punto fija tapAt y pregunta el verify', () => {
   const s = state({ phase: 'PICK_ACTION', rect: RECT, frame: FRAME });
   const r = machine.step(s, { type: 'ACTION', point: { x: 864, y: 1560 } });
-  assert.equal(r.state.phase, 'ASK_VERIFY');
-  assert.deepEqual(r.state.actionPoint, { x: 864, y: 1560 });
-  assert.deepEqual(r.effects, [{ type: 'ASK_VERIFY' }]);
+  // El punto se acumula y la grabacion pregunta si hay otro: es el bucle que
+  // convierte «captura un punto» en «captura N» (spec §O.4). La pregunta del
+  // verify llega despues, cuando la lista se cierra.
+  assert.equal(r.state.phase, 'ASK_MORE');
+  assert.deepEqual(r.state.actionPoints, [{ x: 864, y: 1560 }]);
+  assert.deepEqual(r.effects, [{ type: 'ASK_MORE' }]);
 });
 
 test('regla 4: ACTION con point null deja tapAt nulo — pulsar el propio disparador', () => {
   const s = state({ phase: 'PICK_ACTION', rect: RECT, frame: FRAME });
   const r = machine.step(s, { type: 'ACTION', point: null });
-  assert.equal(r.state.phase, 'ASK_VERIFY');
-  assert.equal(r.state.actionPoint, null);
-  assert.deepEqual(r.effects, [{ type: 'ASK_VERIFY' }]);
+  assert.equal(r.state.phase, 'ASK_MORE');
+  assert.deepEqual(r.state.actionPoints, [null]);
+  assert.deepEqual(r.effects, [{ type: 'ASK_MORE' }]);
 });
 
 test('D3: VERIFY traduce el booleano a los dos unicos verificadores del corte', () => {
@@ -313,7 +320,17 @@ function hastaElNombre(opciones) {
   s = machine.step(s, { type: 'MOVE', x: hasta[0], y: hasta[1] }).state;
   s = machine.step(s, { type: 'UP', x: hasta[0], y: hasta[1] }).state;
   s = machine.step(s, { type: 'CAPTURED', frame: o.frame || FRAME }).state;
-  s = machine.step(s, { type: 'ACTION', point: o.point === undefined ? null : o.point }).state;
+  // `puntos` lista los N puntos de accion; sin el, el guion es el de siempre:
+  // un solo punto, que sale como `tapAt`.
+  const puntos = o.puntos || [o.point === undefined ? null : o.point];
+  puntos.forEach((punto, i) => {
+    s = machine.step(s, { type: 'ACTION', point: punto }).state;
+    // Cada punto abre la pregunta de «hay otro?»: se contesta que si hasta el
+    // ultimo, que la cierra. Al llegar al techo la maquina ya no pregunta.
+    if (s.phase === 'ASK_MORE') {
+      s = machine.step(s, { type: 'MORE', more: i < puntos.length - 1 }).state;
+    }
+  });
   s = machine.step(s, { type: 'VERIFY', gone: o.gone === undefined ? true : o.gone }).state;
   assert.equal(s.phase, 'ASK_NAME', 'el guion llega a ASK_NAME');
   return s;
@@ -466,6 +483,10 @@ function guion(selftest) {
     { type: 'UP', x: 1056, y: 1776 },
     { type: 'CAPTURED', frame: FRAME },
     { type: 'ACTION', point: null },
+    // La pregunta de «otro punto?» es parte del guion feliz desde
+    // `tap-sequence`: es lo unico que puede cerrar una lista cuya longitud la
+    // maquina no conoce. Contestar que no deja la grabacion de un solo toque.
+    { type: 'MORE', more: false },
     { type: 'VERIFY', gone: true },
     NAME,
     selftest,
@@ -483,8 +504,8 @@ test('regla 6: SELFTEST en verde emite SAVE con la entrada y el rectangulo, y ci
 test('B5: el guion feliz emite los efectos del contrato, en orden', () => {
   const r = reproducir(guion({ type: 'SELFTEST', ok: true, similarity: 0.97 }));
   assert.deepEqual(r.effects.map((e) => e.type), [
-    'STATUS', 'HIDE_OVERLAY', 'CAPTURE', 'SHOW_OVERLAY', 'STATUS', 'ASK_VERIFY', 'ASK_NAME',
-    'SELFTEST', 'SAVE',
+    'STATUS', 'HIDE_OVERLAY', 'CAPTURE', 'SHOW_OVERLAY', 'STATUS', 'ASK_MORE', 'ASK_VERIFY',
+    'ASK_NAME', 'SELFTEST', 'SAVE',
   ], 'los dos avisos de progreso son parte del guion feliz: el paso ciego es el que se lee como avería');
   // Cada HIDE_OVERLAY tiene su SHOW_OVERLAY, y el HIDE va primero.
   assert.ok(
@@ -562,7 +583,7 @@ test('B5: step no muta el state ni con el state congelado recursivamente', () =>
     eventos.forEach((evento) => {
       const s = congelarProfundo(state({
         phase: fase, rect: RECT, frame: FRAME, origin: { x: 672, y: 1344 },
-        actionPoint: null, verify: 'target-gone', entry: entradaGrabada(),
+        actionPoints: [], verify: 'target-gone', entry: entradaGrabada(),
       }));
       const antes = JSON.stringify(s);
       const r = machine.step(s, congelarProfundo(evento));
@@ -571,4 +592,197 @@ test('B5: step no muta el state ni con el state congelado recursivamente', () =>
       assert.ok(Array.isArray(r.effects), `${fase} / ${evento.type}: devuelve efectos`);
     });
   });
+});
+
+// --- B6: `tap-sequence` — N puntos de accion -------------------------------
+//
+// Spec §O.4: la maquina captura N puntos, con el evento de «ya esta» que cierra
+// la lista y el rechazo de la secuencia de un solo punto —eso es un `tapAt`, no
+// una secuencia—. El schema del campo vive en `.claude/flywheel/DATA.md`.
+
+// Dos puntos FUERA del recuadro [672, 1344, 384, 432]: el overlay traduce a
+// `null` todo toque dentro, asi que un punto de secuencia es siempre uno de
+// fuera.
+const P1 = { x: 300, y: 2000 };
+const P2 = { x: 320, y: 2100 };
+const P3 = { x: 340, y: 2200 };
+
+// Lleva la grabacion hasta PICK_ACTION con los puntos ya marcados que se le
+// pasen, contestando «si» a cada pregunta de «otro punto?».
+function conPuntosMarcados(puntos) {
+  let s = state({ phase: 'PICK_ACTION', rect: RECT, frame: FRAME });
+  puntos.forEach((punto) => {
+    s = machine.step(s, { type: 'ACTION', point: punto }).state;
+    if (s.phase === 'ASK_MORE') s = machine.step(s, { type: 'MORE', more: true }).state;
+  });
+  return s;
+}
+
+test('§O.4: tres puntos en orden dan un tapSequence de tres, y NINGUN tapAt', () => {
+  const r = machine.step(hastaElNombre({ puntos: [P1, P2, P3] }), NAME);
+  assert.deepEqual(r.state.entry.tapSequence, [P1, P2, P3], 'el orden es el de marcado');
+  // Excluyentes por contrato (spec §E): con las dos claves la entrada entera se
+  // va a cuarentena, asi que grabarla seria grabar algo que no arranca.
+  assert.equal(Object.prototype.hasOwnProperty.call(r.state.entry, 'tapAt'), false,
+    'tapAt y tapSequence son excluyentes: la entrada lleva UNO');
+  assert.deepEqual(Object.keys(r.state.entry).sort(), [
+    'baseResolution', 'mode', 'name', 'region', 'tapSequence', 'task', 'template', 'threshold',
+  ]);
+});
+
+test('§O.4: un solo punto NO es una secuencia — sale `tapAt`, campo por campo como antes', () => {
+  // La compatibilidad del spec §R, afirmada contra el mismo fixture que usaba
+  // la grabacion de un toque antes de que `tapSequence` existiera.
+  const r = machine.step(hastaElNombre({ puntos: [P1] }), NAME);
+  assert.deepEqual(r.state.entry, entradaGrabada({ tapAt: P1 }));
+  assert.equal(Object.prototype.hasOwnProperty.call(r.state.entry, 'tapSequence'), false,
+    'una secuencia de un paso no existe: eso es un tapAt');
+});
+
+test('§O.4: MORE es lo UNICO que cierra la lista de puntos', () => {
+  // La maquina no puede saber cuantos puntos hay: sin este evento, o cierra al
+  // primero —y no hay secuencias— o no cierra nunca.
+  const s = conPuntosMarcados([P1]);
+  assert.equal(s.phase, 'PICK_ACTION', 'el «si» devuelve el turno al picker');
+
+  const cerrando = machine.step(machine.step(state({ phase: 'PICK_ACTION', rect: RECT, frame: FRAME }),
+    { type: 'ACTION', point: P1 }).state, { type: 'MORE', more: false });
+  assert.equal(cerrando.state.phase, 'ASK_VERIFY');
+  assert.deepEqual(cerrando.effects, [{ type: 'ASK_VERIFY' }]);
+});
+
+test('§O.4: cada punto nuevo se avisa por STATUS y lleva su numero', () => {
+  // Entre un punto y el siguiente no hay nada en pantalla: el picker es
+  // transparente y el dialogo acaba de cerrarse. Sin el aviso, marcar el punto
+  // 3 de 4 es indistinguible de que la grabacion se haya colgado.
+  //
+  // Por `STATUS` y no por `TOAST`, que es lo que fija el spec §N: un toast es
+  // ventana del sistema y se queda dentro del PNG de la siguiente captura.
+  const uno = machine.step(machine.step(state({ phase: 'PICK_ACTION', rect: RECT, frame: FRAME }),
+    { type: 'ACTION', point: P1 }).state, { type: 'MORE', more: true });
+  assert.deepEqual(uno.effects.map((e) => e.type), ['STATUS']);
+  assert.match(uno.effects[0].text, /2/, 'el que toca marcar ahora es el punto 2');
+
+  const dos = machine.step(conPuntosMarcados([P1, P2]), { type: 'ACTION', point: P3 });
+  const tercero = machine.step(dos.state, { type: 'MORE', more: true });
+  assert.match(tercero.effects[0].text, /4/, 'con tres marcados, el siguiente es el 4');
+  assert.notEqual(uno.effects[0].text, tercero.effects[0].text, 'sin el numero el aviso no dice nada');
+});
+
+test('§E: el PRIMER punto dentro del recuadro se graba como null, y la secuencia sigue', () => {
+  // `null` = pulsar el punto del match, que es lo unico que SIGUE al disparador
+  // alla donde aparezca. El overlay traduce a `null` todo toque dentro del
+  // recuadro, y en el primer paso eso es exactamente lo que se quiere decir.
+  const r = machine.step(hastaElNombre({ puntos: [null, P2] }), NAME);
+  assert.deepEqual(r.state.entry.tapSequence, [null, P2]);
+});
+
+test('§E: un null que NO es el primero se rechaza y no se acumula', () => {
+  // Los pasos ciegos no tienen match al que anclarse. Sin esta puerta el
+  // segundo toque dentro del recuadro grabaria una entrada que `validate` manda
+  // entera a cuarentena, y el owner lo descubriria al reiniciar.
+  const s = conPuntosMarcados([P1]);
+  const r = machine.step(s, { type: 'ACTION', point: null });
+  assert.equal(r.state.phase, 'PICK_ACTION', 'se sigue esperando un punto valido');
+  assert.deepEqual(r.state.actionPoints, [P1], 'el punto ilegal no entra en la lista');
+  assert.deepEqual(r.effects.map((e) => e.type), ['TOAST']);
+  assert.ok(r.effects[0].text.length > 0);
+  // Y el punto anterior sigue ahi: rechazar el toque no tira la secuencia.
+  const sigue = machine.step(r.state, { type: 'ACTION', point: P2 });
+  assert.deepEqual(sigue.state.actionPoints, [P1, P2]);
+});
+
+test('§S: ocho puntos es el techo — el octavo no pregunta por otro y no hay noveno', () => {
+  // Limite duro del spec §S (2..8): una secuencia larga a ciegas es el dedo
+  // fantasma que el repo evita. Se aplica al TOMAR el punto: preguntar «otro?»
+  // y rechazarlo despues seria ofrecer algo que ya no se puede dar.
+  const ocho = [P1, P2, P3, P1, P2, P3, P1, P2];
+  let s = state({ phase: 'PICK_ACTION', rect: RECT, frame: FRAME });
+  let ultimo = null;
+  ocho.forEach((punto, i) => {
+    ultimo = machine.step(s, { type: 'ACTION', point: punto });
+    s = ultimo.state;
+    if (i < ocho.length - 1) {
+      assert.equal(s.phase, 'ASK_MORE', `tras el punto ${i + 1} todavia se pregunta`);
+      s = machine.step(s, { type: 'MORE', more: true }).state;
+    }
+  });
+  assert.equal(s.phase, 'ASK_VERIFY', 'llegado el techo se pasa al verify sin preguntar');
+  assert.equal(s.actionPoints.length, 8);
+  assert.deepEqual(ultimo.effects.map((e) => e.type), ['STATUS', 'ASK_VERIFY'],
+    'se dice por que deja de preguntar: callar se lee como una averia');
+
+  // El noveno toque llega a una fase que no lo espera y no cuenta.
+  const noveno = machine.step(s, { type: 'ACTION', point: P3 });
+  assert.equal(noveno.state.actionPoints.length, 8, 'nunca hay un noveno punto');
+});
+
+test('§S: la entrada de 8 puntos no pasa de 8 ni por el camino de NAME', () => {
+  const r = machine.step(hastaElNombre({ puntos: [P1, P2, P3, P1, P2, P3, P1, P2] }), NAME);
+  assert.equal(r.state.entry.tapSequence.length, 8);
+});
+
+test('T6: cancelar a mitad de la secuencia no deja NADA escrito', () => {
+  // Un CANCEL entre el punto 2 y el 3 tiene que dejar lo mismo que un CANCEL
+  // en cualquier otro punto del guion: cero. Lo que no puede pasar es que una
+  // secuencia a medias llegue al self-test —que es quien toca el disco— con
+  // los puntos que se alcanzaron a marcar.
+  const feliz = [
+    START,
+    { type: 'DOWN', x: 672, y: 1344 },
+    { type: 'MOVE', x: 900, y: 1600 },
+    { type: 'UP', x: 1056, y: 1776 },
+    { type: 'CAPTURED', frame: FRAME },
+    { type: 'ACTION', point: P1 },
+    { type: 'MORE', more: true },
+    { type: 'ACTION', point: P2 },
+    { type: 'MORE', more: true },
+    { type: 'ACTION', point: P3 },
+    { type: 'MORE', more: false },
+    { type: 'VERIFY', gone: true },
+    NAME,
+    { type: 'SELFTEST', ok: true, similarity: 0.97 },
+  ];
+  // Sin cortar, el guion SI escribe: si no, este test pasaria por no llegar.
+  assert.equal(reproducir(feliz).effects.filter((e) => e.type === 'SAVE').length, 1);
+
+  // El self-test es quien toca el disco por primera vez, y lo dispara `NAME`:
+  // cortar antes de el es cortar antes de que exista un solo byte. Despues de
+  // `NAME` el efecto ya esta emitido y un CANCEL posterior no puede
+  // retirarlo — lo que sigue garantizado ahi es que no se guarda nada.
+  const alNombrar = feliz.indexOf(NAME);
+  feliz.forEach((_, corte) => {
+    const r = reproducir(feliz.slice(0, corte).concat([CANCEL]).concat(feliz.slice(corte)));
+    assert.equal(r.state.phase, 'CANCELLED', `cancelando antes del evento ${corte}`);
+    assert.deepEqual(
+      r.effects.filter((e) => e.type === 'SAVE'),
+      [],
+      `cancelando antes del evento ${corte}: sin guardado`
+    );
+    if (corte <= alNombrar) {
+      assert.deepEqual(
+        r.effects.filter((e) => e.type === 'SELFTEST'),
+        [],
+        `cancelando antes del evento ${corte}: ni siquiera se llega al disco`
+      );
+    }
+  });
+});
+
+test('T6: MORE solo aplica en ASK_MORE', () => {
+  FASES.filter((fase) => fase !== 'ASK_MORE').forEach((fase) => {
+    const s = state({ phase: fase, rect: RECT, frame: FRAME });
+    const r = machine.step(s, { type: 'MORE', more: true });
+    assert.equal(r.state, s, `MORE en ${fase}`);
+    assert.deepEqual(r.effects, [], `MORE en ${fase}`);
+  });
+});
+
+test('T6: la lista de la entrada no comparte array con el state', () => {
+  // El registro que se persiste sobrevive al state del que salio. Compartir el
+  // array es la clase de atajo por el que un paso mas, marcado despues, se
+  // colaria en una entrada ya cerrada.
+  const r = machine.step(hastaElNombre({ puntos: [P1, P2] }), NAME);
+  assert.notEqual(r.state.entry.tapSequence, r.state.actionPoints);
+  assert.deepEqual(r.state.entry.tapSequence, r.state.actionPoints);
 });
