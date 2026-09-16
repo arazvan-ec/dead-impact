@@ -901,10 +901,17 @@ test('effective: sin tapSequence, tapAt se normaliza a una secuencia de un paso'
   assert.deepEqual(cfg.tapSteps, [{ point: { x: 864, y: 1560 }, waitMs: 800 }]);
 });
 
-test('effective: tapAt y una lista de un paso dan la misma forma interna', () => {
+test('effective: un `tapAt` y el paso de una secuencia dan la MISMA forma interna', () => {
   // (a) del check de T2: la máquina tiene UN camino, no dos. Si estas dos
   // formas no coincidieran, `tapAt` sería un caso especial dentro de la
   // máquina y la compatibilidad pasaría a depender de que nadie lo rompa.
+  //
+  // La secuencia de comparación tiene DOS pasos y no uno, que es lo que este
+  // caso usaba: una `tapSequence` de un solo paso no es una entrada legal
+  // —`validate` la rechaza y el grabador nunca la produce, porque un punto es
+  // un `tapAt`— así que afirmar sobre ella era afirmar sobre algo que no puede
+  // existir. Se compara contra el PRIMER paso, que es donde vive la
+  // equivalencia.
   const porTapAt = effective(
     settingsValidos(),
     grabadaValida({ tapAt: { x: 864, y: 1560 } }),
@@ -912,10 +919,14 @@ test('effective: tapAt y una lista de un paso dan la misma forma interna', () =>
   );
   const porSecuencia = effective(
     settingsValidos(),
-    grabadaValida({ tapAt: undefined, tapSequence: [{ x: 864, y: 1560 }] }),
+    grabadaValida({
+      tapAt: undefined,
+      tapSequence: [{ x: 864, y: 1560 }, { x: 900, y: 200 }],
+    }),
     grabadaTask()
   );
-  assert.deepEqual(porSecuencia.tapSteps, porTapAt.tapSteps);
+  assert.deepEqual(porSecuencia.tapSteps[0], porTapAt.tapSteps[0]);
+  assert.equal(porSecuencia.tapSteps.length, 2, 'y la secuencia conserva sus dos pasos');
 });
 
 test('effective: tapAt null y ausente dan el mismo paso — el punto del match', () => {
@@ -976,6 +987,36 @@ test('effective: tapAt en el target y tapSequence en la capa task → rechazo', 
   assert.throws(
     () => effective(settingsValidos(), grabadaValida({ tapAt: { x: 5, y: 6 } }), tarea),
     /excluyentes/
+  );
+});
+
+// El agujero que quedó abierto al cerrar el reparto, y que el job que lo
+// encontró no podía cerrar desde su lado: la exclusión estaba comprobada en las
+// TRES capas, pero la tabla de límites solo en las dos que ve `validate`. Una
+// secuencia bien formada pero disparatada —cincuenta pasos, una espera de una
+// hora, un `null` en mitad— entraba entera si venía dentro de una task
+// embebida. Es el mismo agujero que `fallback.enabled`, un escalón más abajo.
+test('effective: una secuencia fuera de límites en la capa task también se rechaza', () => {
+  const muchos = [];
+  for (let i = 0; i < 50; i += 1) muchos.push({ x: 10 + i, y: 20 + i });
+  const tarea = Object.assign(grabadaTask(), { tapSequence: muchos });
+
+  assert.throws(
+    () => effective(settingsValidos(), grabadaValida({ tapAt: undefined }), tarea),
+    /pasos/,
+    'cincuenta pasos a ciegas desde una task embebida es el dedo fantasma que el repo evita'
+  );
+});
+
+test('effective: un `null` en mitad de la secuencia de la capa task también se rechaza', () => {
+  const tarea = Object.assign(grabadaTask(), {
+    tapSequence: [{ x: 10, y: 20 }, null, { x: 30, y: 40 }],
+  });
+
+  assert.throws(
+    () => effective(settingsValidos(), grabadaValida({ tapAt: undefined }), tarea),
+    /null/,
+    'solo el primer paso puede pulsar el punto del match: los siguientes son ciegos'
   );
 });
 

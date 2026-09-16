@@ -19,6 +19,27 @@ ver con este spec; un defecto ahí no se lee como «la secuencia va mal» sino c
 «otra automatización dejó de pulsar». T4 es más delicada de escribir, pero está
 mejor protegida: es una máquina pura con tabla de casos.
 
+## Streams — cómo se repartió de verdad
+
+Esta sección se escribió al lanzar el reparto y **se perdió antes de llegar a
+ningún commit**: el mensaje de `d929387` la describía y su diff no la traía. El
+Stream A lo detectó al arrancar y lo anotó como nota de contrato en su issue
+(#57) en vez de inventarse el reparto — resolvió con la lista cerrada de
+ficheros de su prompt, que decía lo mismo. Queda aquí como registro de lo que
+pasó, no como instrucción: las nueve tareas ya están hechas.
+
+| Stream | Tareas | Ficheros propios | Sesión |
+| --- | --- | --- | --- |
+| — | T1 | `DATA.md` — el contrato que los dos leen | delegada (executor) |
+| **A · núcleo** | T2, T3, T4, T5, T7 | `config-validate`, `task-machine`, `watcher` y sus tests | issue #57 |
+| **B · grabación** | T6, T8 | `recorder-machine`, `overlay` y sus tests | issue #58 |
+| — | T9 | `docs/` | delegada (executor) |
+
+Ningún fichero aparecía en las dos filas, y así fue: la intersección de lo que
+tocó cada rama está vacía. Lo que NO cubría el reparto —la costura entre las dos
+mitades y los huecos entre contratos— es trabajo de la coordinadora y está en
+`test/tap-sequence-costura.test.js`.
+
 ## Comprobación de diseño
 
 Ver spec §S: `main.js` no se toca, y del watcher **solo** la regla del slot. Si

@@ -181,6 +181,18 @@ function validarTapSequence(prefijo, target, base, errors) {
     errors.push(prefijo + 'tapSequence debe ser una lista de pasos');
     return;
   }
+  erroresDeLosPasos(prefijo, secuencia, base, errors);
+}
+
+// Los límites de una secuencia YA sabida lista: cuántos pasos y cómo es cada
+// uno. Vive aparte de `validarTapSequence` porque la capa task no pasa por
+// `validate` —`main.js` le da el fundido repo⊕device— y sin esto una
+// `tapSequence` escrita a mano dentro de una task embebida se saltaba la tabla
+// entera: 50 pasos, un `waitMs` de una hora o un `null` en mitad de la lista
+// entraban sin que nada los mirase. Es el mismo agujero que `fallback.enabled`
+// un escalón más abajo, y lo dejó anotado el job que no podía cerrarlo desde su
+// lado.
+function erroresDeLosPasos(prefijo, secuencia, base, errors) {
   if (secuencia.length < PASOS_MIN || secuencia.length > PASOS_MAX) {
     errors.push(prefijo + 'tapSequence debe tener entre ' + PASOS_MIN + ' y ' + PASOS_MAX
       + ' pasos (tiene ' + secuencia.length + '): con uno solo eso es un tapAt, '
@@ -209,6 +221,7 @@ function validarTapSequence(prefijo, target, base, errors) {
     }
   });
 }
+
 
 // `fallback` es un campo de la capa REPO: obligatorio allí y PROHIBIDO en la
 // capa device. La asimetría es el contrato entero, y las dos mitades sostienen
@@ -467,6 +480,12 @@ function effective(settings, target, task) {
   // lo delate. Un tap que nadie declaró es justo lo que este repo evita.
   if (capaSecuencia !== null && !Array.isArray(cfg.tapSequence)) {
     errors.push('tapSequence (capa ' + capaSecuencia + ') debe ser una lista de pasos');
+  } else if (capaSecuencia !== null) {
+    // La MISMA tabla que aplica `validate`, no una copia: si la secuencia llega
+    // por la capa task, este es el único sitio que la ve. Sin esto, la
+    // exclusión estaba cerrada en las tres capas y los límites solo en dos.
+    erroresDeLosPasos('tapSequence (capa ' + capaSecuencia + ')', cfg.tapSequence,
+      cfg.baseResolution, errors);
   }
   if (objetivo.id === undefined) {
     errors.push('target.id ausente: effective() lo necesita para comprobar task.targetId');
