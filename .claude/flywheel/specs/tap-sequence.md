@@ -1,6 +1,6 @@
 # Spec: tap-sequence — una automatización que pulsa varios puntos en orden
 
-**Slug:** tap-sequence · **Created:** 2026-09-16 · **Status:** **firmado el 2026-09-16; spec y plan revisados con las seis decisiones que dejó el gate de altitud (el owner delegó la elección)** — el cambio de fondo es que el watcher SÍ entra, solo en la regla del slot, para que la adyacencia sea un contrato y no una casualidad. Pendiente del visto bueno para `/flywheel-work`. Nada está implementado · **Backlog:** docs/BACKLOG.md
+**Slug:** tap-sequence · **Created:** 2026-09-16 · **Status:** **EN CURSO en dos sesiones paralelas** (2026-09-16) — plan aprobado; T1 (schema en `DATA.md`) hecho y en la rama base. Stream A · núcleo (issue #57, rama `claude/job-a-nucleo-tapseq`) y Stream B · grabación (issue #58, rama `claude/job-b-grabacion-tapseq`) corren a la vez; el registro está en `.claude/flywheel/runs/tap-sequence/sessions.jsonl`. Ninguna abre PR: la coordinadora revisa las ramas y mergea, y después queda T9 (docs) y el `/flywheel-compound` · **Backlog:** docs/BACKLOG.md
 
 Hoy una automatización pulsa UN punto. La secuencia «cuando se abra el
 ahumadero, pulsa Crear y después Cerrar» solo se puede montar con dos
