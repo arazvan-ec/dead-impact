@@ -223,6 +223,36 @@ function createWatcher(deps) {
       // Regla 6: un TAP por frame. El slot lo consumen SOLO las de `act`.
       let slotGastado = false;
 
+      // Regla 6 bis, ADYACENCIA: quien esta a mitad de secuencia se queda el
+      // slot de este frame. Es la UNICA regla que este spec anade al arbitro, y
+      // la anade porque sin ella la adyacencia seria una casualidad:
+      // `slotGastado` se declara DENTRO de cada vuelta, asi que entre el paso 1
+      // y el paso 2 de una secuencia otra automatizacion en `act` con hit puede
+      // llevarse el tap del frame. Una secuencia que promete orden y entrega
+      // «Crear → lo que gane ese frame → Cerrar» no resuelve nada.
+      //
+      // Se busca entre las HABILITADAS y no entre las vencidas: la que esta a
+      // mitad de secuencia normalmente NO vence en este frame —esta esperando
+      // el `waitMs` de su paso siguiente— y ese es justo el hueco que hay que
+      // cerrar. Mirar solo las vencidas dejaria la regla sin efecto.
+      //
+      // Reserva solo la de `act`: una en `detect` calcula el tap y lo loguea
+      // sin ejecutarlo, asi que no consume el slot (A2-D2) y reservarlo la
+      // convertiria en un freno para las demas sin llegar a pulsar nada.
+      //
+      // A lo sumo hay una a mitad de secuencia, y lo garantiza esta misma
+      // regla: para empezar una hay que consumir el slot, y mientras otra la
+      // tiene reservado nadie lo consigue. Se coge la primera de todas formas,
+      // para que la vuelta sea determinista pase lo que pase.
+      let duenoDelSlot = null;
+      for (let h = 0; h < habilitadas.length; h += 1) {
+        const enCurso = habilitadas[h];
+        if (enCurso.cfg.mode === 'act' && estados[enCurso.id].phase === 'SEQUENCE') {
+          duenoDelSlot = enCurso.id;
+          break;
+        }
+      }
+
       for (let v = 0; v < vencidas.length; v += 1) {
         const automation = vencidas[v];
         const id = automation.id;
@@ -262,7 +292,15 @@ function createWatcher(deps) {
         // que descartar es exacto: aplicar «el state menos el tap» dejaría los
         // contadores derivando sin que nada falle. Una en `detect` que emita TAP
         // no entra aquí: no consume el slot (A2-D2) y sí avanza su state.
-        if (slotGastado && cfg.mode === 'act' && tieneTap(salida.actions)) continue;
+        // El slot esta fuera de su alcance por dos motivos distintos: ya lo
+        // gasto otra en este frame, o lo tiene reservado una secuencia en
+        // curso. En los dos casos la salida se DESCARTA ENTERA —`step` es puro,
+        // asi que descartar es exacto; aplicar «el state menos el tap» dejaria
+        // los contadores derivando sin que nada falle—, y en los dos la
+        // reserva se suelta sola: en la vuelta siguiente a que la secuencia
+        // acabe, pare o aborte, su fase ya no es SEQUENCE.
+        const reservadoPorOtra = duenoDelSlot !== null && duenoDelSlot !== id;
+        if ((slotGastado || reservadoPorOtra) && cfg.mode === 'act' && tieneTap(salida.actions)) continue;
 
         estados[id] = salida.state;
 
