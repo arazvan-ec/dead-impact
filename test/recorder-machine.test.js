@@ -54,7 +54,10 @@ test('regla 1: START abre PICK_TRIGGER y dice qué hay que hacer', () => {
   // Sin este aviso el ● no deja NADA en pantalla: el picker es transparente y
   // el arrastre no pinta hasta que hay un DOWN. El owner no tenía forma de
   // saber si el grabador había arrancado (2026-09-16).
-  assert.deepEqual(r.effects.map((e) => e.type), ['TOAST']);
+  // `STATUS` y no `TOAST`: un toast es ventana del sistema, `HIDE_OVERLAY` no
+  // lo retira y `captureScreen` lo mete dentro de la plantilla. Este aviso sale
+  // justo antes del arrastre que acaba en captura.
+  assert.deepEqual(r.effects.map((e) => e.type), ['STATUS']);
   assert.match(r.effects[0].text, /arrastra/i);
 });
 
@@ -231,7 +234,7 @@ test('regla 4: CAPTURED guarda el frame, pasa a PICK_ACTION y emite SHOW_OVERLAY
   // El aviso del paso siguiente va DETRÁS del SHOW_OVERLAY: primero vuelve la
   // interfaz y luego se dice qué toca. La captura dura 80 ms y sin este aviso
   // PICK_ACTION es indistinguible de «no ha pasado nada».
-  assert.deepEqual(r.effects.map((e) => e.type), ['SHOW_OVERLAY', 'TOAST']);
+  assert.deepEqual(r.effects.map((e) => e.type), ['SHOW_OVERLAY', 'STATUS']);
   assert.match(r.effects[1].text, /toca/i);
 });
 
@@ -480,7 +483,7 @@ test('regla 6: SELFTEST en verde emite SAVE con la entrada y el rectangulo, y ci
 test('B5: el guion feliz emite los efectos del contrato, en orden', () => {
   const r = reproducir(guion({ type: 'SELFTEST', ok: true, similarity: 0.97 }));
   assert.deepEqual(r.effects.map((e) => e.type), [
-    'TOAST', 'HIDE_OVERLAY', 'CAPTURE', 'SHOW_OVERLAY', 'TOAST', 'ASK_VERIFY', 'ASK_NAME',
+    'STATUS', 'HIDE_OVERLAY', 'CAPTURE', 'SHOW_OVERLAY', 'STATUS', 'ASK_VERIFY', 'ASK_NAME',
     'SELFTEST', 'SAVE',
   ], 'los dos avisos de progreso son parte del guion feliz: el paso ciego es el que se lee como avería');
   // Cada HIDE_OVERLAY tiene su SHOW_OVERLAY, y el HIDE va primero.

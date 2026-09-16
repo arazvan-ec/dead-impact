@@ -382,7 +382,16 @@ function install(overrides) {
     waitFor: function () { spies.auto.waitFor += 1; registrar('auto.waitFor'); },
   };
 
-  globalThis.device = { width: resolucion.width, height: resolucion.height };
+  // `density` va con `width`/`height` porque el codigo del movil la necesita
+  // para convertir lo que se escribe en dp (los layouts) a lo que manejan
+  // `setPosition` y `setSize` (pixeles). Esta declarada en `test/autojs-api.txt`
+  // como `device.density`, asi que el doble no se inventa nada. Por defecto, la
+  // de un movil normal de hoy.
+  globalThis.device = {
+    width: resolucion.width,
+    height: resolucion.height,
+    density: resolucion.density === undefined ? 3 : resolucion.density,
+  };
 
   globalThis.toast = function (mensaje) {
     spies.toasts.push(mensaje);
@@ -562,7 +571,10 @@ function install(overrides) {
   globalThis.setInterval = function (fn, ms) {
     const id = siguienteIntervalo;
     siguienteIntervalo += 1;
-    spies.timers.intervalos.push({ id: id, ms: ms });
+    // La funcion se guarda porque es el argumento: sin ella, lo unico
+    // afirmable de un temporizador es que se creo, y lo que hace cada latido
+    // —comprobar si la pantalla ha girado— se quedaria sin test.
+    spies.timers.intervalos.push({ id: id, ms: ms, fn: fn });
     registrar('setInterval');
     return id;
   };

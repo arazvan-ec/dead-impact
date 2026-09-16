@@ -163,12 +163,28 @@ function createOverlay(deps) {
   function abrirMarco() {
     try {
       marco = floaty.rawWindow(LAYOUT_MARCO);
+      // `setSize(0, 0)` es lo PRIMERO que se hace, y el orden es la
+      // salvaguarda: una `rawWindow` recién creada ya está en pantalla con su
+      // tamaño por defecto, así que cualquier llamada que se ponga delante deja
+      // un rectángulo verde sobre el juego si lanza. Y `setTouchable` es
+      // exactamente la que el dispositivo vio lanzar («view must not be null»,
+      // 2026-09-14) con un layout que no llegó a inflarse.
+      marco.setSize(0, 0);
+      marco.setPosition(0, 0);
       // El marco no se come los toques: el picker tiene que seguir viendo el
       // arrastre que lo dibuja.
       marco.setTouchable(false);
-      marco.setSize(0, 0);
-      marco.setPosition(0, 0);
     } catch (error) {
+      // Cerrar lo que SÍ se creó. Sin esto, `marco = null` deja una ventana
+      // abierta, visible y sin referencia: no la alcanzan ni `ocultarMarco`, ni
+      // `cerrarMarco`, ni `release()`, y sale dentro de la plantilla.
+      if (marco) {
+        try {
+          marco.close();
+        } catch (alCerrar) {
+          registrar(`overlay: el marco tampoco se pudo cerrar (${alCerrar.message})`);
+        }
+      }
       marco = null;
       marcoRect = null;
       registrar(`overlay: el marco no abrió (${error.message}); se graba sin previsualización`);
@@ -228,8 +244,15 @@ function createOverlay(deps) {
   // el tamaño ES la visibilidad (lo mismo que hace `ocultar()` con la burbuja).
   // Cerrarlo y reabrirlo dejaría la creación de ventanas colgando de un hilo
   // que no es el de la interfaz.
+  // Incondicional a propósito: la guarda por `marcoRect` ahorraba un `ui.run` y
+  // abría una carrera. `marcoRect` se escribe fuera del `ui.run` y el tamaño se
+  // aplica dentro, así que un `pintarMarco` del hilo de la interfaz cruzado con
+  // un `ocultarMarco` del worker puede dejar `marcoRect` en null con la ventana
+  // todavía visible — y el `ocultar()` siguiente, el de antes de capturar, se
+  // saldría por esa guarda. Un `ui.run` de más no vale la salvaguarda más cara
+  // del repo.
   function ocultarMarco() {
-    if (!marco || marcoRect === null) return;
+    if (!marco) return;
     marcoRect = null;
     const ventana = marco;
     pintar(() => { ventana.setSize(0, 0); });
@@ -246,8 +269,11 @@ function createOverlay(deps) {
   // Cuadrado centrado en el punto de acción: grande para verse sobre el juego,
   // pequeño para no tapar justo lo que se va a pulsar.
   function rectDelPunto(punto) {
-    const mitad = Math.round(LADO_PUNTO / 2);
-    return [punto.x - mitad, punto.y - mitad, LADO_PUNTO, LADO_PUNTO];
+    // En dp convertidos, como el margen de la burbuja: un lado fijo en píxeles
+    // sale del tamaño de un dedo en un móvil denso y de un cartel en uno que no.
+    const lado = Math.round(LADO_PUNTO * densidad());
+    const mitad = Math.round(lado / 2);
+    return [punto.x - mitad, punto.y - mitad, lado, lado];
   }
 
   // El marco lo dicta el STATE y nunca el evento: la máquina ya normaliza el
@@ -334,7 +360,15 @@ function createOverlay(deps) {
     // pantalla saldría dentro del PNG. Es el mismo fallo que el orden de esos
     // dos efectos evita para la burbuja, así que se cierra por las dos vías
     // —aquí por cambio de fase y en `ocultar()` por si acaso—.
-    sincronizarMarco();
+    //
+    // Y en try/catch: pintar es una AYUDA, y una excepción de `floaty` aquí
+    // —entre el state ya avanzado y el `encolar`— dejaría la grabación sin su
+    // `HIDE_OVERLAY`+`CAPTURE`, colgada con el picker comiéndose los toques.
+    try {
+      sincronizarMarco();
+    } catch (error) {
+      registrar(`overlay: no se pudo pintar el marco (${error.message}); la grabación sigue`);
+    }
 
     if (salida.state.phase === 'DONE' || salida.state.phase === 'CANCELLED') {
       registrar(`overlay: grabación terminada en ${salida.state.phase}`);
@@ -621,6 +655,15 @@ function createOverlay(deps) {
       registrar(`overlay: toast ${efecto.text}`);
       return undefined;
     }
+    // La línea de la burbuja, que es overlay NUESTRO: `HIDE_OVERLAY` la retira
+    // antes de capturar y un toast del sistema no (ver `recorder-machine`
+    // §avisos de progreso). Se registra igual que el toast: en el móvil nadie
+    // mira el log, pero al depurar es lo único que queda de lo que se vio.
+    if (efecto.type === 'STATUS') {
+      setStatus(efecto.text);
+      registrar(`overlay: estado ${efecto.text}`);
+      return undefined;
+    }
     registrar(`overlay: efecto sin ejecutor: ${efecto.type}`);
     return undefined;
   }
@@ -804,18 +847,33 @@ function createOverlay(deps) {
   //
   // Se implementa con las dos primitivas que este repo YA ha visto funcionar en
   // el dispositivo: `setOnTouchListener` sobre una vista hija (la del picker) y
-  // `setPosition` sobre la ventana (la de aquí arriba). Un `setAdjustEnabled`
-  // que la doc no confirma sería exactamente el doble cómplice que ya costó una
-  // sesión de móvil.
+  // `setPosition` sobre la ventana (la de aquí arriba). AutoJS6 declara además
+  // `setAdjustEnabled`, pero eso es otra cosa: mete la ventana en SU modo de
+  // ajuste —uno en el que se entra y se sale, y en el que la ventana se mueve
+  // sola— y entonces `burbujaPos` deja de ser lo que se ve. Si algún día se usa,
+  // la posición hay que leerla con `getX()/getY()` y no llevarla aquí.
   function alArrastrarBurbuja(a, b) {
     const bruto = b === undefined ? a : b;
     const evento = traducirToque(bruto);
-    // Lo que no es DOWN, MOVE ni UP no se consume: devolver `true` a ciegas
-    // dejaría a Android sin el gesto y a la burbuja sin saber por qué.
-    if (!evento || !burbujaPos) return false;
+
+    // Un evento que no se traduce es el FIN del gesto, no un evento a ignorar:
+    // Android manda `ACTION_CANCEL` justo cuando la ventana se mueve bajo el
+    // dedo, que es lo que hace este arrastre, y los de multitáctil traen el
+    // índice del puntero en los bits altos. Reteniendo el ancla vieja, el MOVE
+    // siguiente movería la burbuja por el salto entre ese ancla y otro dedo.
+    //
+    // No se consume: devolver `true` a ciegas dejaría a Android sin el gesto y
+    // a la burbuja sin saber por qué.
+    if (!evento || !burbujaPos) {
+      arrastre = null;
+      return false;
+    }
 
     if (evento.type === 'DOWN') {
-      arrastre = { x: evento.x, y: evento.y, origen: burbujaPos };
+      // El ancla se COPIA. Con la referencia, el día que `moverBurbuja` mutara
+      // `burbujaPos` en vez de reasignarlo, el ancla se movería con el dedo y
+      // el arrastre se aceleraría solo, sin que nada lo viera.
+      arrastre = { x: evento.x, y: evento.y, origen: { x: burbujaPos.x, y: burbujaPos.y } };
       return true;
     }
 
@@ -840,10 +898,47 @@ function createOverlay(deps) {
   // La medida se lee en cada movimiento y no se cachea: la resolución cambia
   // con la orientación, y este repo ya pagó una vez por escalar contra una
   // pantalla que había dejado de existir.
+  // Los layouts de AutoJS6 se escriben en dp y `setPosition`, `setSize` y
+  // `device.width/height` son PÍXELES. Con el margen escrito en dp la burbuja
+  // se iba de la pantalla igual —en un móvil de densidad 3, «48» dejaba visible
+  // menos de medio botón, y la promesa de que ■ y 🛡 seguían a mano era falsa—.
+  // La conversión es `device.density`, que el snapshot de la API declara.
+  function densidad() {
+    return typeof device.density === 'number' && device.density > 0
+      ? device.density
+      : DENSIDAD_SUPUESTA;
+  }
+
+  function margenBurbuja() {
+    const d = densidad();
+    return {
+      // Hasta el 🛡 incluido: con el ■, es lo que para taps reales.
+      x: Math.round(((LADO_CONTROL * 4) + PADDING_BURBUJA) * d),
+      // Y de alto, la burbuja entera: una fila de botones por debajo del borde
+      // no se puede pulsar.
+      y: Math.round((ALTO_ASA + LADO_CONTROL + (PADDING_BURBUJA * 2)) * d),
+    };
+  }
+
+  // La pantalla GIRA, y hasta aquí el acotado solo se aplicaba mientras se
+  // arrastraba: una burbuja dejada abajo del todo en vertical queda ENTERA
+  // fuera de una pantalla horizontal —asa incluida, así que no hay forma de
+  // traerla de vuelta— y con ella se van ■, 🛡 y ✕ con automatizaciones quizá
+  // en `act`. Es el caso normal de este repo: dejar el script puesto y entrar
+  // al juego, que lo gira.
+  //
+  // Lo vigila el latido, que ya existía para mantener vivo el script y no hacía
+  // nada más. Reacotar es comparar dos números; mover, solo si cambia.
+  function reacotarBurbuja() {
+    if (!burbuja || !burbujaPos || arrastre) return;
+    moverBurbuja(burbujaPos.x, burbujaPos.y);
+  }
+
   function moverBurbuja(x, y) {
+    const margen = margenBurbuja();
     const destino = {
-      x: acotar(x, 0, Math.max(0, device.width - MARGEN_BURBUJA)),
-      y: acotar(y, 0, Math.max(0, device.height - MARGEN_BURBUJA)),
+      x: acotar(x, 0, Math.max(0, device.width - margen.x)),
+      y: acotar(y, 0, Math.max(0, device.height - margen.y)),
     };
     if (burbujaPos.x === destino.x && burbujaPos.y === destino.y) return;
 
@@ -883,7 +978,15 @@ function createOverlay(deps) {
     //
     // Comprobado en dispositivo el 2026-09-14: «overlay: burbuja creada» y en la
     // linea siguiente «terminó en 8,363 segundos», sin error y sin burbuja.
-    latido = setInterval(() => {}, LATIDO_MS);
+    latido = setInterval(() => {
+      // Nunca puede lanzar: es el temporizador del que cuelga que el script
+      // siga vivo.
+      try {
+        reacotarBurbuja();
+      } catch (error) {
+        registrar(`overlay: no se pudo reacotar la burbuja (${error.message})`);
+      }
+    }, LATIDO_MS);
     return true;
   }
 
@@ -897,8 +1000,16 @@ function createOverlay(deps) {
       pintar(() => { panelVista.hide(); });
     }
     if (burbuja) {
-      burbuja.close();
+      // Por `pintar` y NO directo: `cerrarPicker`/`cerrarMarco` postean sus
+      // cierres, y `burbuja.close()` dispara `exitOnClose()`, que mata el
+      // script. Llamado directo, el script puede morir antes de que esos
+      // callbacks corran y dejar picker y marco en pantalla sin dueño — el
+      // `FloatyService` los sobrevive. En la misma cola, la burbuja va la
+      // última porque es la que apaga la luz.
+      const ventana = burbuja;
       burbuja = null;
+      burbujaPos = null;
+      pintar(() => { ventana.close(); });
     }
     // Sin esto el script sobrevive a su propia interfaz: el latido solo existe
     // para que no muera mientras la burbuja esta en pantalla.
@@ -980,8 +1091,9 @@ const LAYOUT_PICKER = [
 // único que hace falta para ajustar el recuadro.
 const LAYOUT_MARCO = '<frame id="raiz" bg="#3300e676"/>';
 
-// Lado del cuadrado que señala el punto de acción, en píxeles de pantalla.
-const LADO_PUNTO = 72;
+// Lado del cuadrado que señala el punto de acción, en dp (se convierte a
+// píxeles con la densidad del dispositivo, como todo lo que sale de un layout).
+const LADO_PUNTO = 40;
 
 // Fases en las que el marco ya no enseña el recuadro sino el punto elegido.
 // Son las tres que viven entre el toque de acción y el final de la grabación:
@@ -989,9 +1101,13 @@ const LADO_PUNTO = 72;
 // dónde va a pulsar.
 const FASES_CON_PUNTO = { ASK_VERIFY: true, ASK_NAME: true, SAVING: true };
 
-// Dónde nace la burbuja y cuánto de ella se garantiza en pantalla al moverla.
+// Dónde nace la burbuja, en píxeles.
 const POSICION_BURBUJA = { x: 0, y: 300 };
-const MARGEN_BURBUJA = 48;
+
+// Densidad que se supone si `device.density` no viniera: la de un móvil normal
+// de hoy. Suponer 1 —es decir, tratar los dp como píxeles— es justo el error
+// que dejaba la burbuja medio fuera de la pantalla.
+const DENSIDAD_SUPUESTA = 3;
 
 // Texto inicial de la línea de estado, que además de estado es el asa. Vacía no
 // se puede agarrar: sin texto y sin alto explícito el `<text>` mide cero.
@@ -1004,13 +1120,19 @@ const TEXTO_ASA = 'arrastra aquí para mover';
 // fuera de pantalla — es decir, sin panel y sin poder apagar el dryRun.
 const LADO_CONTROL = 38;
 
+// Las otras dos medidas de la burbuja, en dp. Están aquí y no dentro del layout
+// porque son las mismas con las que se acota el arrastre: escritas dos veces,
+// el día que cambie el layout el acotado sigue prometiendo lo de antes.
+const PADDING_BURBUJA = 4;
+const ALTO_ASA = 24;
+
 const LAYOUT_BURBUJA = [
-  '<vertical id="raiz" bg="#cc000000" padding="4">',
+  `<vertical id="raiz" bg="#cc000000" padding="${PADDING_BURBUJA}">`,
   // Alto EXPLÍCITO: esta línea es además el asa con la que se mueve la burbuja,
   // y un `<text>` vacío mide cero — no habría nada que agarrar mientras el
   // bucle no publique estado, que es justo cuando hace falta apartarla para
   // grabar.
-  '<text id="estado" textSize="10sp" textColor="#ffffff" h="24"/>',
+  `<text id="estado" textSize="10sp" textColor="#ffffff" h="${ALTO_ASA}"/>`,
   '<horizontal>',
   boton('record', '●'),
   boton('run', '▶'),

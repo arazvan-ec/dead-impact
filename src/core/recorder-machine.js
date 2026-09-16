@@ -28,6 +28,19 @@
 // flujo (recuadro pequeño, nombre rechazado, self-test fallido) ya viven aqui.
 // Partirlos entre los dos modulos es como se acaba con dos voces distintas
 // contando el mismo paso.
+//
+// Van por `STATUS` y no por `TOAST`, y esa diferencia es una salvaguarda, no
+// un detalle de canal: un toast es una ventana del SISTEMA que `HIDE_OVERLAY`
+// no puede retirar, dura unos dos segundos y `images.captureScreen` lo captura
+// igual que a la burbuja. El aviso del paso 1 sale justo antes del arrastre,
+// asi que un recuadro rapido lo mete DENTRO del PNG — y el self-test lo compara
+// contra ese mismo frame, da casi 1.0, lo da por bueno y la automatizacion no
+// vuelve a hacer match nunca en una partida real. Silencioso y caro.
+//
+// `STATUS` escribe en la linea de la burbuja, que es overlay nuestro y por
+// tanto SI se retira antes de capturar. Los avisos de rechazo de mas abajo
+// siguen en `TOAST`: no los introdujo este cambio y tienen el mismo riesgo en
+// su camino de reintento — esta anotado y pendiente, no resuelto aqui.
 const PASO_TRIGGER = '1/3 · Arrastra un recuadro sobre lo que hay que detectar';
 const PASO_ACCION = '2/3 · Recuadro tomado. Ahora toca donde hay que pulsar';
 
@@ -160,7 +173,7 @@ function stepRecorder(state, event) {
   if (event.type === 'START' && state.phase === 'IDLE') {
     return {
       state: conCambiosRec(state, { phase: 'PICK_TRIGGER' }),
-      effects: [{ type: 'TOAST', text: PASO_TRIGGER }],
+      effects: [{ type: 'STATUS', text: PASO_TRIGGER }],
     };
   }
 
@@ -215,7 +228,7 @@ function stepRecorder(state, event) {
       // El aviso va DETRAS del `SHOW_OVERLAY`: primero vuelve la interfaz y
       // luego se dice que toca. Al reves el toast sale sobre una pantalla que
       // todavia no ha recuperado ni la burbuja.
-      effects: [{ type: 'SHOW_OVERLAY' }, { type: 'TOAST', text: PASO_ACCION }],
+      effects: [{ type: 'SHOW_OVERLAY' }, { type: 'STATUS', text: PASO_ACCION }],
     };
   }
 
