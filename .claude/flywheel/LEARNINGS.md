@@ -1,5 +1,57 @@
 # flywheel learnings
 
+## gotcha: los layouts de AutoJS6 se escriben en dp y las ventanas se mueven en píxeles
+
+<!-- fw: type=gotcha; date=2026-09-16; files=src/autojs/overlay.js,test/autojs-overlay.test.js; spec=tap-sequence; branch=claude/repo-validation-demo-epjap2; evidence=el owner no podia pulsar la burbuja en su movil (nacia en 300 px y caia en la barra de estado); con el margen en dp el test del acotado afirmaba 1080-48 y por mutacion pasa a 1080-468 con densidad 3 -->
+
+Un `w="38"` de layout son 38 **dp**, pero `setPosition`, `setSize` y
+`device.width/height` son **píxeles**. Mezclarlos no lanza ni pone nada rojo:
+deja una burbuja de ~650 px acotada como si midiera 48, medio fuera de la
+pantalla, y una posición inicial que en un móvil denso cae dentro de la barra de
+estado —donde Android se queda los toques y la interfaz se ve pero no responde—.
+La conversión es `device.density`, que el snapshot de la API declara. Toda
+medida que salga de un layout y acabe en una llamada de ventana pasa por ahí, y
+el test que la vigila tiene que escribir el número convertido, no el de dp.
+
+## gotcha: un aviso por `toast` antes de una captura se mete dentro de la plantilla
+
+<!-- fw: type=gotcha; date=2026-09-16; files=src/core/recorder-machine.js,src/autojs/overlay.js; spec=tap-sequence; branch=claude/repo-validation-demo-epjap2; evidence=el caso «regla 1: START abre PICK_TRIGGER y dice que hay que hacer» afirma el efecto STATUS y no TOAST; el mecanismo (MediaProjection captura la ventana del sistema) esta razonado, NO observado en dispositivo -->
+
+Un toast es una ventana del **sistema**: `HIDE_OVERLAY` no puede retirarlo y
+dura unos dos segundos, así que un aviso emitido justo antes de un
+`captureScreen()` puede acabar dentro del PNG. Lo caro no es el pixel: el
+self-test compara la plantilla recién recortada contra **ese mismo frame**, así
+que da casi 1.0, la da por buena, y la automatización no vuelve a hacer match en
+una partida real — falla en silencio y lejos de su causa. Los avisos que
+preceden a una captura van por un canal que sea overlay propio (aquí, la línea
+de estado de la burbuja); el toast queda para lo que no precede a ninguna.
+
+## pattern: la costura entre dos streams la escribe quien coordina, y ata las constantes duplicadas
+
+<!-- fw: type=pattern; date=2026-09-16; files=test/tap-sequence-costura.test.js; spec=tap-sequence; branch=claude/repo-validation-demo-epjap2; evidence=4 casos verdes con los modulos reales de los dos streams; por mutacion, subir el techo del grabador a 9 con el validador en 8 pone rojo el caso del maximo -->
+
+Con el trabajo repartido, un stream PRODUCE lo que el otro CONSUME y las dos
+suites pueden estar verdes sin que las mitades encajen. El test de costura
+conduce el productor real hasta su salida y la mete por el consumidor real
+—aquí: una grabación completa → `merge` → `validate` → `effective`— y afirma lo
+que ninguna de las dos suites puede afirmar. Sirve además para lo que un job no
+puede cerrar desde su lado: cuando una constante acaba escrita en los dos
+módulos (un techo, un límite), un caso que compare «lo que el productor deja
+hacer» con «lo que el consumidor acepta» convierte esa duplicación en una alarma
+en vez de en una divergencia silenciosa.
+
+## gotcha: un contrato que reparte trabajo se comprueba en el commit, no en el árbol
+
+<!-- fw: type=gotcha; date=2026-09-16; files=.claude/flywheel/specs/tap-sequence.plan.md; spec=tap-sequence; branch=claude/repo-validation-demo-epjap2; evidence=`git log -S "## Streams" -- …plan.md` no devuelve nada aunque el mensaje de d929387 describe el reparto; lo detecto el propio hijo al arrancar y lo anoto en el issue #57 -->
+
+La sección que declaraba el reparto existió en el árbol, se comprobó con `awk` y
+nunca llegó a ningún commit: el mensaje del commit la describía y su diff no la
+traía. Los hijos clonan del **remoto**, así que trabajan con lo commiteado y no
+con lo que su coordinadora ve en su árbol. Antes de lanzar trabajo delegado, el
+contrato se verifica con `git show --stat` sobre el commit que lo publica, y la
+suite se corre DESPUÉS de tocarlo — este repo valida el formato de sus planes
+con un test, y editar el plan sin volver a correrla dejó el HEAD en rojo.
+
 ## gotcha: un doble que ofrece API inventada convierte la suite en cómplice
 <!-- fw: type=gotcha; date=2026-09-14; files=test/mocks/autojs-globals.js,test/autojs-api.txt,test/rhino-compat.test.js; spec=overlay-config-mode; branch=claude/proyecto-flywheel-status-jvfz79; evidence=tres errores distintos en dispositivo con la suite verde (floaty.checkPermission, runtime.getImages, window.on); por mutación, reintroducir checkPermission da 1 rojo con fichero:línea y el `destino.on` del panel da 18 -->
 

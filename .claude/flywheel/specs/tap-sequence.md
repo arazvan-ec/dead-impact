@@ -180,6 +180,11 @@ abriendo su captura, su ritmo o sus stops, el enfoque está mal elegido.
   `detect` que ejecutara el paso 2 sería la peor sorpresa posible.
 - **Límites duros**: 2..8 pasos y `waitMs` en [100, 5000]. Una secuencia larga
   a ciegas es exactamente el dedo fantasma que el repo evita.
+- **El fallback NO recorre la secuencia**: sigue siendo UN tap verificado por
+  `diff`. Decisión tomada durante el trabajo y que el spec no fijaba: los pasos
+  2..N solo se dan mientras el disparador sigue visible, y el fallback es por
+  definición el caso en que no se ve. Una secuencia a ciegas sobre una pantalla
+  que nadie observa es el dedo fantasma que este repo evita.
 - **El verify es del final**: `target-gone` mira si el disparador se fue tras el
   último paso. Un verify por paso no es observable sin evidencia por paso.
 - **La secuencia se aborta si el disparador ya no está** al ir a dar un paso: el
