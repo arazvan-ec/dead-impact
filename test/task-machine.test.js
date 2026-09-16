@@ -29,7 +29,24 @@ function cfg(extra) {
     scanIntervalMs: 400,
     fallbackVerify: { noiseFactor: 3, minSamples: 3, window: 8 },
   };
-  return Object.assign(base, extra || {});
+  const resuelto = Object.assign(base, extra || {});
+  if (resuelto.tapSteps === undefined) resuelto.tapSteps = tapStepsDe(resuelto);
+  return resuelto;
+}
+
+// Espejo de lo que `effective()` produce en `cfg.tapSteps`, para que los casos
+// sigan ajustando `tapAt` o `tapSequence` y no una tercera forma. Que el espejo
+// no derive lo fija un caso contra el `effective` REAL, más abajo.
+function tapStepsDe(c) {
+  const declarados = Array.isArray(c.tapSequence)
+    ? c.tapSequence
+    : [c.tapAt === undefined ? null : c.tapAt];
+  return declarados.map((paso) => (paso === null || paso === undefined
+    ? { point: null, waitMs: c.cooldownMs }
+    : {
+      point: { x: paso.x, y: paso.y },
+      waitMs: paso.waitMs === undefined ? c.cooldownMs : paso.waitMs,
+    }));
 }
 
 // Estado arbitrario a partir de `init`, para entrar directo al caso a probar.
@@ -58,6 +75,11 @@ test('init deja el estado inicial de SCAN', () => {
     cfg: c,
     phase: 'SCAN',
     taps: 0,
+    // Indice del proximo paso de la secuencia, aparte de `taps`: uno es una
+    // posicion dentro de `cfg.tapSteps` y el otro el contador que acota
+    // `maxTaps`. Un `deepEqual` sobre el estado entero es lo que impide que
+    // aparezca un campo nuevo sin que nadie lo declare aqui.
+    paso: 0,
     misses: 0,
     startedAt: 1000,
     noise: [],
@@ -681,4 +703,258 @@ test('T2/compat: un hit con tapAt emite la misma lista de acciones que antes de 
 test('T2/compat: un hit sin tapAt sigue pulsando el punto del match, en px del dispositivo', () => {
   const salida = machine.step(state(cfg()), frame(hitAt(500, 600)), 10);
   assert.deepEqual(salida.actions, BASE_TAP_DEL_MATCH);
+});
+
+// --- T4: la fase de secuencia ---------------------------------------------
+//
+// Un TAP por `step`, un indice que avanza, aborto si el disparador se fue y el
+// verify al final. La regla «un tap por frame» sigue intacta porque la maquina
+// nunca emite dos TAP en el mismo paso; lo que sostiene la ADYACENCIA —que
+// nadie mas pulse entre paso y paso— es del arbitro, no de aqui.
+
+// Tres pasos: el primero al punto del match, los otros dos ciegos y con su
+// propia espera.
+function TRES_PASOS() {
+  return [null, { x: 100, y: 200, waitMs: 300 }, { x: 300, y: 400, waitMs: 500 }];
+}
+
+// Recorre la secuencia entera dando un FRAME con hit por vuelta, y devuelve las
+// acciones de cada `step` junto al estado final.
+function correrConHits(c, vueltas, punto) {
+  const acciones = [];
+  let s = state(c);
+  for (let i = 0; i < vueltas; i += 1) {
+    const salida = machine.step(s, frame(hitAt(punto.x, punto.y)), 100 + i);
+    acciones.push(salida.actions);
+    s = salida.state;
+  }
+  return { acciones: acciones, state: s };
+}
+
+test('T4/metrica-1: una entrada de 3 pasos emite 3 TAP en orden, con su SLEEP intermedio', () => {
+  const c = cfg({ tapSequence: TRES_PASOS(), cooldownMs: 800 });
+  const salida = correrConHits(c, 3, { x: 500, y: 600 });
+  assert.deepEqual(salida.acciones, [
+    [
+      // Paso 1: el punto del match, en px nativos del dispositivo.
+      { type: 'TAP', source: 'template', anchor: { x: 500, y: 600, space: 'device' } },
+      // El hueco hasta el paso 2 es el `waitMs` DEL PASO 2: `waitMs` es lo que
+      // se espera ANTES de dar un paso.
+      { type: 'SLEEP', ms: 300 },
+    ],
+    [
+      { type: 'TAP', source: 'template', anchor: { x: 100, y: 200, space: 'base' } },
+      { type: 'SLEEP', ms: 500 },
+    ],
+    [
+      { type: 'TAP', source: 'template', anchor: { x: 300, y: 400, space: 'base' } },
+      // Tras el ultimo no hay hueco que abrir: el `cooldownMs` de siempre, que
+      // es lo que separa un tap de su verify.
+      { type: 'SLEEP', ms: 800 },
+    ],
+  ]);
+  assert.equal(salida.state.taps, 3, 'cada paso cuenta un tap');
+});
+
+test('T4: cada `step` emite UN solo TAP — la regla «un tap por frame» sigue intacta', () => {
+  const c = cfg({ tapSequence: TRES_PASOS() });
+  correrConHits(c, 3, { x: 1, y: 2 }).acciones.forEach((acciones, i) => {
+    const taps = acciones.filter((a) => a.type === 'TAP');
+    assert.equal(taps.length, 1, `el step ${i} emitio ${taps.length} TAP`);
+  });
+});
+
+test('T4: el indice avanza paso a paso y vuelve a cero al cerrar la secuencia', () => {
+  const c = cfg({ tapSequence: TRES_PASOS() });
+  let s = state(c);
+  const fases = [];
+  for (let i = 0; i < 3; i += 1) {
+    s = machine.step(s, frame(hitAt(1, 2)), 100 + i).state;
+    fases.push([s.phase, s.paso]);
+  }
+  assert.deepEqual(fases, [['SEQUENCE', 1], ['SEQUENCE', 2], ['COOLDOWN', 0]]);
+});
+
+test('T4: tras el ultimo paso la fase entra en COOLDOWN con el mismo pendingVerify que un tap unico', () => {
+  const unico = machine.step(state(cfg()), frame(hitAt(1, 2)), 100).state;
+  const secuencia = correrConHits(cfg({ tapSequence: TRES_PASOS() }), 3, { x: 1, y: 2 }).state;
+  assert.equal(secuencia.phase, unico.phase);
+  assert.equal(secuencia.pendingVerify, unico.pendingVerify);
+  assert.equal(secuencia.pendingVerify, 'gone');
+});
+
+test('T4: durante la secuencia no hay verify pendiente — el verify es del final', () => {
+  const c = cfg({ tapSequence: TRES_PASOS() });
+  let s = machine.step(state(c), frame(hitAt(1, 2)), 100).state;
+  assert.equal(s.phase, 'SEQUENCE');
+  assert.equal(s.pendingVerify, null, 'un verify por paso no es observable sin evidencia por paso');
+});
+
+test('T4: el COOLDOWN del final verifica como cualquier otra automatizacion', () => {
+  const c = cfg({ tapSequence: TRES_PASOS() });
+  const tras = correrConHits(c, 3, { x: 1, y: 2 }).state;
+  const seFue = machine.step(tras, frame(null), 500);
+  assert.deepEqual(seFue.state.lastVerify, { ok: true, reason: 'gone' });
+  assert.equal(seFue.state.phase, 'SCAN');
+});
+
+test("T4: con verify 'none' la secuencia cierra en SCAN y sin pendiente", () => {
+  const c = cfg({ tapSequence: TRES_PASOS(), verify: 'none' });
+  const tras = correrConHits(c, 3, { x: 1, y: 2 }).state;
+  assert.equal(tras.phase, 'SCAN');
+  assert.equal(tras.pendingVerify, null);
+});
+
+test('T4/metrica-8: un primer paso null pulsa el punto del match', () => {
+  const c = cfg({ tapSequence: [null, { x: 100, y: 200 }] });
+  const salida = machine.step(state(c), frame(hitAt(742, 913)), 100);
+  assert.deepEqual(salida.actions[0].anchor, { x: 742, y: 913, space: 'device' });
+});
+
+test('T4/metrica-8: un null en cualquier otra posicion LANZA en vez de pulsar el match', () => {
+  // `validate` ya lo rechaza, pero no ve la capa task: esta es la ultima puerta
+  // antes de un tap real. Caer en el punto del match seria pulsar donde nadie
+  // declaro — la misma postura fail-closed que `verificar`.
+  const c = cfg({ tapSequence: [null, { x: 100, y: 200 }] });
+  const enSecuencia = state(c, { phase: 'SEQUENCE', paso: 1 });
+  enSecuencia.cfg.tapSteps[1] = { point: null, waitMs: 300 };
+  assert.throws(() => machine.step(enSecuencia, frame(hitAt(1, 2)), 100), /solo el primer paso/);
+});
+
+test('T4/metrica-7: si el disparador se va a mitad, los pasos que quedan no se ejecutan', () => {
+  const c = cfg({ tapSequence: TRES_PASOS() });
+  const trasPrimero = machine.step(state(c), frame(hitAt(1, 2)), 100).state;
+  assert.equal(trasPrimero.phase, 'SEQUENCE');
+  const abortado = machine.step(trasPrimero, frame(null), 200);
+  assert.deepEqual(
+    abortado.actions.filter((a) => a.type === 'TAP'),
+    [],
+    'el resto serian taps ciegos sobre una pantalla que ya cambio'
+  );
+  assert.equal(abortado.state.taps, 1, 'solo el paso que si se dio');
+  assert.equal(abortado.state.phase, 'SCAN');
+  assert.equal(abortado.state.paso, 0, 'la secuencia no se reanuda: el disparador tendra que volver');
+});
+
+test('T4: el aborto cuenta como FALLO, no como verify en verde', () => {
+  const c = cfg({ tapSequence: TRES_PASOS() });
+  const trasPrimero = machine.step(state(c), frame(hitAt(1, 2)), 100).state;
+  const abortado = machine.step(trasPrimero, frame(null), 200);
+  assert.equal(abortado.state.lastVerify.ok, false);
+  assert.equal(abortado.state.lastVerify.reason, 'sequence-aborted');
+  assert.equal(abortado.state.misses, trasPrimero.misses + 1, 'el mismo trato que un verify fallido');
+  assert.equal(abortado.state.pendingVerify, null);
+});
+
+test('T4: un hit por debajo del umbral a mitad de secuencia tambien aborta', () => {
+  // El aborto mira el HIT, no que haya candidato: un parecido flojo no es el
+  // disparador, y los pasos ciegos dependen de que la pantalla siga siendo la
+  // que se esperaba.
+  const c = cfg({ tapSequence: TRES_PASOS(), threshold: 0.85 });
+  const trasPrimero = machine.step(state(c), frame(hitAt(1, 2)), 100).state;
+  const flojo = { point: { x: 1, y: 2 }, similarity: 0.5 };
+  const salida = machine.step(trasPrimero, frame(flojo), 200);
+  assert.deepEqual(salida.actions.filter((a) => a.type === 'TAP'), []);
+  assert.equal(salida.state.lastVerify.reason, 'sequence-aborted');
+});
+
+test('T4/spec-§S: un TICK a mitad de secuencia no avanza el paso NI reescribe su espera', () => {
+  // Un SLEEP no es una espera: el watcher lo convierte en el proximo
+  // vencimiento. Emitir aqui el `scanIntervalMs` del TICK reescribiria en
+  // silencio el hueco entre un paso y el siguiente, que es de lo que depende
+  // que el paso acierte.
+  const c = cfg({ tapSequence: TRES_PASOS(), scanIntervalMs: 400 });
+  const trasPrimero = machine.step(state(c), frame(hitAt(1, 2)), 100).state;
+  const perdido = machine.step(trasPrimero, TICK, 200);
+  assert.deepEqual(perdido.actions, [], 'sin acciones: el vencimiento del paso anterior sigue en pie');
+  assert.equal(perdido.state, trasPrimero, 'el state no cambia: mismo paso, mismos contadores');
+});
+
+test('T4: un TICK fuera de la secuencia sigue durmiendo el intervalo de escaneo', () => {
+  const c = cfg({ scanIntervalMs: 400, tapSequence: TRES_PASOS() });
+  assert.deepEqual(machine.step(state(c), TICK, 10).actions, [{ type: 'SLEEP', ms: 400 }]);
+  const tras = correrConHits(c, 3, { x: 1, y: 2 }).state;
+  assert.equal(tras.phase, 'COOLDOWN');
+  assert.deepEqual(machine.step(tras, TICK, 500).actions, [{ type: 'SLEEP', ms: 400 }]);
+});
+
+test('T4/metrica-2: maxTaps alcanzado a mitad de secuencia corta y emite STOP', () => {
+  // `maxTaps` cuenta cada PASO, no cada secuencia: el techo acota dedos
+  // fantasma, no ciclos.
+  const c = cfg({ tapSequence: TRES_PASOS(), stops: { maxRuntimeMs: 600000, maxTaps: 2, maxConsecutiveMisses: 30 } });
+  const salida = correrConHits(c, 3, { x: 1, y: 2 });
+  assert.deepEqual(salida.acciones[2], [{ type: 'STOP', reason: 'maxTaps' }]);
+  assert.equal(salida.state.taps, 2, 'el tercer paso no llego a darse');
+  assert.equal(salida.state.phase, 'DONE');
+});
+
+test('T4: un stop a mitad de secuencia deja DONE y NO se reanuda', () => {
+  const c = cfg({ tapSequence: TRES_PASOS(), stops: { maxRuntimeMs: 600000, maxTaps: 1, maxConsecutiveMisses: 30 } });
+  const salida = correrConHits(c, 4, { x: 1, y: 2 });
+  assert.equal(salida.state.phase, 'DONE');
+  assert.equal(salida.state.taps, 1);
+  // DONE absorbe: ni un TAP mas aunque el disparador siga ahi frame tras frame.
+  assert.deepEqual(salida.acciones[3], []);
+});
+
+test('T4: el tope de runtime tambien corta a mitad de secuencia', () => {
+  const c = cfg({ tapSequence: TRES_PASOS(), stops: { maxRuntimeMs: 1000, maxTaps: 50, maxConsecutiveMisses: 30 } });
+  const trasPrimero = machine.step(state(c), frame(hitAt(1, 2)), 100).state;
+  assert.equal(trasPrimero.phase, 'SEQUENCE');
+  const salida = machine.step(trasPrimero, frame(hitAt(1, 2)), 2000);
+  assert.deepEqual(salida.actions, [{ type: 'STOP', reason: 'maxRuntimeMs' }]);
+});
+
+test('T4: el fallback NO recorre la secuencia — sigue siendo UN tap verificado por diff', () => {
+  // Los pasos 2..N solo se dan mientras el disparador SIGUE visible, y el
+  // fallback es por definicion el caso en que no se ve. Una secuencia a ciegas
+  // sobre una pantalla que no se observa es el dedo fantasma que el repo evita.
+  const c = cfg({
+    tapSequence: TRES_PASOS(),
+    fallback: { enabled: true, x: 900, y: 300 },
+    fallbackAfterMisses: 2,
+  });
+  const salida = machine.step(state(c, { misses: 2 }), frame(null, 0.1), 100);
+  assert.deepEqual(salida.actions, [
+    { type: 'TAP', source: 'fallback', anchor: { x: 900, y: 300, space: 'base' } },
+    { type: 'SLEEP', ms: 800 },
+  ]);
+  assert.equal(salida.state.phase, 'COOLDOWN');
+  assert.equal(salida.state.pendingVerify, 'diff');
+  assert.equal(salida.state.misses, 2, 'un tap de fallback no reinicia misses');
+});
+
+test('T4: `step` sigue sin mutar el state ni con la secuencia en curso', () => {
+  const c = cfg({ tapSequence: TRES_PASOS() });
+  const congelado = congelarProfundo(state(c, { phase: 'SEQUENCE', paso: 1 }));
+  assert.doesNotThrow(() => machine.step(congelado, frame(hitAt(1, 2)), 100));
+  assert.doesNotThrow(() => machine.step(congelado, frame(null), 100));
+  assert.doesNotThrow(() => machine.step(congelado, TICK, 100));
+});
+
+test('T4: el espejo de tapSteps de estos fixtures es el que produce el effective REAL', () => {
+  // Estos casos ajustan `tapAt` o `tapSequence` y dejan que el espejo derive
+  // `tapSteps`. Si el espejo se quedara atras, la tabla entera estaria probando
+  // una forma que `effective` ya no produce.
+  const { effective } = require('../src/core/config-validate');
+  const objetivo = {
+    id: 'd',
+    template: 'assets/templates/d@1080x2400.png',
+    region: [0, 0, 1080, 2400],
+    threshold: 0.85,
+    baseResolution: { width: 1080, height: 2400 },
+    cooldownMs: 800,
+    tapSequence: TRES_PASOS(),
+  };
+  const ajustes = {
+    baseResolution: { width: 1080, height: 2400 },
+    scanIntervalMs: 400,
+    cooldownMs: 800,
+    stops: { maxRuntimeMs: 600000, maxTaps: 50, maxConsecutiveMisses: 30 },
+    fallbackAfterMisses: 8,
+    fallbackVerify: { noiseFactor: 3, minSamples: 3, window: 8 },
+    dryRun: true,
+  };
+  const real = effective(ajustes, objetivo, { targetId: 'd', verify: 'target-gone' });
+  assert.deepEqual(cfg({ tapSequence: TRES_PASOS(), cooldownMs: 800 }).tapSteps, real.tapSteps);
 });
