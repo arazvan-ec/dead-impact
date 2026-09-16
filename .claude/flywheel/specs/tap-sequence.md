@@ -1,6 +1,6 @@
 # Spec: tap-sequence — una automatización que pulsa varios puntos en orden
 
-**Slug:** tap-sequence · **Created:** 2026-09-16 · **Status:** **EN CURSO en dos sesiones paralelas** (2026-09-16) — plan aprobado; T1 (schema en `DATA.md`) hecho y en la rama base. Stream A · núcleo (issue #57, rama `claude/job-a-nucleo-tapseq`) y Stream B · grabación (issue #58, rama `claude/job-b-grabacion-tapseq`) corren a la vez; el registro está en `.claude/flywheel/runs/tap-sequence/sessions.jsonl`. Ninguna abre PR: la coordinadora revisa las ramas y mergea, y después queda T9 (docs) y el `/flywheel-compound` · **Backlog:** docs/BACKLOG.md
+**Slug:** tap-sequence · **Created:** 2026-09-16 · **Status:** **IMPLEMENTADO y VERIFICADO** (2026-09-16) — las nueve tareas cerradas: T1 (schema) y T9 (guía) delegadas, Stream A (#57) y Stream B (#58) en paralelo, y la costura entre ambos cosida por la coordinadora en `test/tap-sequence-costura.test.js`. `/flywheel-verify` en PASS: 664 tests verdes y los OCHO puntos de la métrica con su caso nominal. Falta lo que ningún test en Node puede dar: probarlo en el móvil. Siguiente: `/flywheel-compound` · **Backlog:** docs/BACKLOG.md
 
 Hoy una automatización pulsa UN punto. La secuencia «cuando se abra el
 ahumadero, pulsa Crear y después Cerrar» solo se puede montar con dos
