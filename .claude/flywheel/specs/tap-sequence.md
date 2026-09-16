@@ -1,6 +1,6 @@
 # Spec: tap-sequence — una automatización que pulsa varios puntos en orden
 
-**Slug:** tap-sequence · **Created:** 2026-09-16 · **Status:** **firmado el 2026-09-16; plan escrito (`tap-sequence.plan.md`) y pendiente de aprobación** — al aprobarlo, `/flywheel-work`. Nada de esto está implementado · **Backlog:** docs/BACKLOG.md
+**Slug:** tap-sequence · **Created:** 2026-09-16 · **Status:** **firmado el 2026-09-16; spec y plan revisados con las seis decisiones que dejó el gate de altitud (el owner delegó la elección)** — el cambio de fondo es que el watcher SÍ entra, solo en la regla del slot, para que la adyacencia sea un contrato y no una casualidad. Pendiente del visto bueno para `/flywheel-work`. Nada está implementado · **Backlog:** docs/BACKLOG.md
 
 Hoy una automatización pulsa UN punto. La secuencia «cuando se abra el
 ahumadero, pulsa Crear y después Cerrar» solo se puede montar con dos
@@ -20,6 +20,13 @@ In scope:
 
 - Una entrada del store puede declarar **N puntos de acción en orden**, con una
   espera propia entre uno y el siguiente, disparados por UN solo disparador.
+- **Adyacencia**: mientras una secuencia está en curso, ninguna otra
+  automatización pulsa entre sus pasos. Declarar el orden sin declarar esto
+  dejaría «Crear → lo que gane ese frame → Cerrar», que es justo el accidente
+  que el spec dice evitar.
+- **Aborto por disparador ausente**: si al ir a dar un paso el disparador ya no
+  está, la secuencia se corta. Los pasos son ciegos, y la pantalla que se
+  esperaba ya no está debajo.
 - El grabador del móvil sabe capturar esos N puntos sin volver al ordenador.
 - **Compatibilidad total**: una automatización de un tap —las que existen hoy,
   con `tapAt` o sin él— se comporta exactamente igual, mismo número de taps y
@@ -28,11 +35,15 @@ In scope:
 
 Out of scope (primer corte, y cada uno con su motivo):
 
-- **Condicionar un paso a lo que se ve** («pulsa B solo si aparece X»): cada
-  paso posterior al primero se pulsa a ciegas. Condicionar exige un verify por
-  paso, y el verify a ciegas ya se sabe que es el punto débil del sistema
-  (`task-machine` §`verificar`, casos `no-baseline`/`below-noise`). Dos
-  automatizaciones siguen siendo la respuesta para eso.
+- **Condicionar un paso a un target PROPIO** («pulsa B solo si aparece X», con X
+  distinto del disparador): exige un detector y un verify por paso, y el verify
+  a ciegas ya se sabe que es el punto débil del sistema (`task-machine`
+  §`verificar`, casos `no-baseline`/`below-noise`). Dos automatizaciones siguen
+  siendo la respuesta para eso.
+  Ojo con la frontera: mirar si el DISPARADOR sigue ahí **sí** entra (§R,
+  aborto). No es un verify por paso —es la observación que el watcher ya hace en
+  todo frame para toda automatización vencida, y que ignorarla era tirar algo ya
+  pagado.
 - **Editar o reordenar la secuencia desde el panel**: se regraba. El panel
   conmuta modos y nada más (spec `overlay-config-mode`).
 - **Esperas aleatorias por paso**: `waitMs` es fijo; lo humano sigue siendo el
@@ -46,27 +57,49 @@ schema: `.claude/flywheel/DATA.md` §Schema — este spec lo modifica, no lo cop
 | Campo | Hoy | Con este spec |
 | --- | --- | --- |
 | `tapAt` | tal y como lo declara `DATA.md` §Schema | igual, sin tocar |
-| `taps` | — | `[{x, y, waitMs?}]`, opcional, 2..8 pasos |
+| `tapSequence` | — | `[{x, y, waitMs?}]`, opcional, 2..8 pasos. El PRIMER elemento puede ser `null`, con el mismo significado que `tapAt: null` — pulsar el punto del match |
 
 Invariantes:
 
-- `tapAt` y `taps` son **excluyentes**: una entrada con los dos no es
-  ambigua para el código, pero sí para quien la lee, y una entrada que se lee
-  mal se calibra mal. `validate` la rechaza.
+- El campo NO se llama `taps`: `state.taps` ya es el contador de taps de la
+  máquina, y `cfg` vive dentro del state. `state.taps` y `state.cfg.taps` a un
+  carácter de distancia corrompen el contador en silencio, que es la clase de
+  fallo que este repo describe como «no da un test rojo evidente».
+- `tapAt` y `tapSequence` son **excluyentes**, y se rechaza en las DOS capas:
+  `validate` solo ve el fundido repo⊕device y **nunca ve la capa task**
+  (`main.js` llama `validate(settings, fundido, targets)`), así que un
+  `tapSequence` dentro de una task embebida se colaría entero. Es el mismo
+  agujero que el repo ya pagó con `fallback.enabled`, y por el que `effective`
+  lleva hoy una comprobación por capa.
+- Un paso `null` solo vale el PRIMERO: los siguientes son ciegos por definición
+  y no tienen match al que anclarse.
 - Los puntos de `taps` están en la `baseResolution` **de la entrada**, igual
   que `tapAt` (D4: la del móvil que la grabó, no la de `settings`).
 - `waitMs` ausente vale `cooldownMs` de la entrada: el mismo ritmo que ya
   separa un tap de su verify.
 
 Estado de la máquina (`task-machine`), campos nuevos: `paso` (índice dentro de
-la secuencia) y la fase que lo sostiene.
+la secuencia) y la fase que lo sostiene. El árbitro (`watcher`) gana un dato
+derivado: si la automatización que tiene el turno está a mitad de secuencia.
 
 ## A — Approach
 
 **La secuencia la lleva la máquina de estados**, que emite UN `TAP` por `step()`
 y un `SLEEP` de `waitMs`, avanzando su índice hasta el último paso; entonces
-entra en COOLDOWN y verifica como hoy. El watcher no cambia: su regla «un tap
-por frame» sigue intacta porque la máquina nunca emite dos TAP en el mismo step.
+entra en COOLDOWN y verifica como hoy. La regla «un tap por frame» sigue intacta
+porque la máquina nunca emite dos TAP en el mismo step.
+
+**Y el árbitro reserva el slot mientras la secuencia dura.** Esto es un cambio
+de criterio respecto al primer corte de este spec, que se prohibía tocar
+`watcher.js` y llamaba a esa prohibición «comprobación de diseño». Era circular:
+validaba que se implementó lo elegido, no que se eligiera bien. El dato duro que
+lo tumba está en el código — `slotGastado` se declara DENTRO de cada vuelta
+(`watcher.js`), así que entre el paso 1 y el paso 2 otra automatización en `act`
+puede llevarse el tap de ese frame. Una secuencia que promete orden y entrega
+«Crear → lo que gane ese frame → Cerrar» no resuelve el problema que el spec
+enuncia. La adyacencia solo puede declararla quien arbitra, y ese es el watcher
+por diseño propio (su cabecera: «lo que sí es suyo, y el runner no tenía, es el
+ARBITRAJE entre automatizaciones»).
 
 Rechazado: **la ráfaga dentro de una acción** — un `TAP` que lleve la lista y
 que el adaptador ejecute con `press()` y `sleep()` en medio. Es menos código y
@@ -96,11 +129,13 @@ en medio y los stops cuentan de verdad.
 | `src/core/recorder-machine.js` | captura N puntos de acción en vez de uno |
 | `src/autojs/overlay.js` | el marco señala el paso en curso; preguntar «¿otro punto?» tras cada uno |
 | `docs/DEVICE-SETUP.md` | §7, grabar una secuencia |
+| `src/core/watcher.js` | UNA regla: quien está a mitad de secuencia se queda el slot del frame |
 | `src/core/target-resolver.js` | **sin cambios**: sigue traduciendo UN ancla |
-| `src/core/watcher.js`, `main.js` | **sin cambios**: el cableado no distingue |
+| `main.js` | **sin cambios**: el cableado no distingue |
 
-Que `watcher.js` y `main.js` no se toquen es la comprobación de que el diseño
-encaja donde debe. Si el plan acaba abriéndolos, el enfoque está mal elegido.
+La comprobación de diseño que queda —ya no circular— es doble: `main.js` no se
+toca, y del watcher se toca **solo** la regla del slot. Si el trabajo acaba
+abriendo su captura, su ritmo o sus stops, el enfoque está mal elegido.
 
 ## O — Operations
 
@@ -134,14 +169,27 @@ encaja donde debe. Si el plan acaba abriéndolos, el enfoque está mal elegido.
 - **`maxTaps` cuenta cada paso, no cada secuencia.** Con 5 pasos, un techo de
   50 son 10 secuencias, y esa es la lectura correcta: el techo existe para
   acotar dedos fantasma, no ciclos.
-- **Un stop a mitad de secuencia corta y no deja nada pendiente**: el state
-  vuelve a un punto del que se puede seguir sin repetir pasos ya dados.
+- **Un stop a mitad de secuencia corta en el paso en curso y NO se reanuda**: la
+  automatización queda `DONE` como cualquier otra. La redacción anterior
+  —«vuelve a un punto del que se puede seguir»— prometía algo que la máquina no
+  puede dar: `detener()` deja `DONE`, que es terminal, el watcher saca esa
+  automatización del run y no hay re-`init`. Un encargo que ninguna
+  implementación satisface es lo que manda parar a un job (`CLAUDE.md`
+  §Prompts de job, punto 6), así que se corrige aquí y no allí.
 - **`dryRun` y `mode` suprimen TODOS los pasos**, no solo el primero. Un
   `detect` que ejecutara el paso 2 sería la peor sorpresa posible.
 - **Límites duros**: 2..8 pasos y `waitMs` en [100, 5000]. Una secuencia larga
   a ciegas es exactamente el dedo fantasma que el repo evita.
 - **El verify es del final**: `target-gone` mira si el disparador se fue tras el
   último paso. Un verify por paso no es observable sin evidencia por paso.
+- **La secuencia se aborta si el disparador ya no está** al ir a dar un paso: el
+  resto son taps ciegos sobre una pantalla que ya cambió. Cuenta como fallo, no
+  como verify en verde.
+- **Un frame perdido no avanza la secuencia ni reescribe su ritmo.** Hoy un TICK
+  «solo duerme» `scanIntervalMs`, y el watcher convierte ese SLEEP en el próximo
+  vencimiento: sin decidirlo, una captura fallida cambiaría en silencio el hueco
+  entre un paso y el siguiente, que es de lo que depende que el paso acierte. El
+  paso espera su `waitMs`, y un TICK no lo sustituye.
 - **Compatibilidad comprobada, no supuesta**: un caso de tabla afirma que una
   entrada con `tapAt` produce la misma secuencia de acciones que hoy.
 - **Grabar sigue sin pulsar nada**: el picker se come los toques también
@@ -158,4 +206,10 @@ como casos afirmables, no como comentario:
 3. `dryRun: true` y `mode: 'detect'` registran los 3 taps y ejecutan 0;
 4. una entrada con `tapAt` (sin `taps`) produce exactamente la misma lista de
    acciones que produce hoy;
-5. una entrada con `tapAt` **y** `taps` queda en cuarentena por `validate`.
+5. una entrada con `tapAt` **y** `tapSequence` queda en cuarentena, también
+   cuando el segundo llega por la capa task, que `validate` no ve;
+6. mientras una secuencia está en curso, otra automatización en `act` con hit en
+   ese frame NO consume el tap;
+7. si el disparador desaparece a mitad, los pasos que quedan no se ejecutan;
+8. un primer paso `null` pulsa el punto del match, y un `null` en cualquier otra
+   posición se rechaza.
