@@ -1131,10 +1131,16 @@ const LAYOUT_MARCO = '<frame id="raiz" bg="#3300e676"/>';
 const LADO_PUNTO = 40;
 
 // Fases en las que el marco ya no enseña el recuadro sino el punto elegido.
-// Son las tres que viven entre el toque de acción y el final de la grabación:
+// Son las que viven entre un toque de acción y el final de la grabación:
 // mientras el owner contesta las preguntas, lo que tiene que poder mirar es
 // dónde va a pulsar.
-const FASES_CON_PUNTO = { ASK_VERIFY: true, ASK_NAME: true, SAVING: true };
+//
+// `ASK_MORE` es la de una secuencia a medias, y es donde más falta hace: ahí se
+// pregunta «¿otro punto?» y lo único que permite contestar con criterio es ver
+// dónde cayó el que se acaba de marcar. Sin ella el marco volvería al recuadro
+// en cuanto el punto se registra, y los pasos 2..N se marcarían a ciegas —que
+// es justo lo que el marco existe para evitar en el paso 1—.
+const FASES_CON_PUNTO = { ASK_MORE: true, ASK_VERIFY: true, ASK_NAME: true, SAVING: true };
 
 // Dónde nace la burbuja, en dp (como todo lo que sale de un layout; se
 // convierte con la densidad). Nacía en píxeles y pegada al borde: en un móvil
