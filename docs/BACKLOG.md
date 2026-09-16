@@ -24,6 +24,14 @@ por `/flywheel-run` (§Ideas futuras). El `**Status:**` del spec de cada idea (e
   siguiente lo dice el `Status:` del spec y solo él: el que había escrito aquí
   («el Job 0») llevaba cinco jobs caducado.
 
+### tap-sequence — pulsar varios puntos en orden desde un disparador
+
+- Spec: `.claude/flywheel/specs/tap-sequence.md` — el siguiente comando es el
+  que indique su línea `**Status:**` (fuente única del estado vivo).
+- Nace del caso real del ahumadero: pulsar «Crear» y después «Cerrar». Hoy eso
+  son dos automatizaciones y el orden funciona por una propiedad emergente del
+  bucle, no por contrato.
+
 ## Siguiente
 
 Vacío: las dos ideas con spec están en curso. Las que aún no lo tienen viven en
