@@ -1409,6 +1409,12 @@ const RECT_DEL_ARRASTRE = [672, 1344, 384, 432];
 // lo que hace que la entrada lleve un `tapAt` concreto.
 const PUNTO_ACCION = { x: 300, y: 2000 };
 
+// La pregunta que cierra la lista de puntos. Se reconoce por el texto porque es
+// lo unico que distingue un `dialogs.confirm` de otro.
+function esLaDeOtroPunto(texto) {
+  return typeof texto === 'string' && texto.indexOf('otro punto') !== -1;
+}
+
 function mocksDeGrabacion(over) {
   return Object.assign({
     captureScreen: function () {
@@ -1423,7 +1429,11 @@ function mocksDeGrabacion(over) {
     matchTemplate: function () {
       return mocks.crearResultado([{ point: { x: 700, y: 1400 }, similarity: 0.93 }]);
     },
-    confirm: function () { return true; },
+    // Una sola grabación hace ya DOS preguntas distintas —«¿otro punto?» y
+    // «¿desaparece el disparador?»— y contestar que sí a las dos deja la
+    // grabación pidiendo puntos para siempre. El doble responde por texto, que
+    // es lo que el owner también lee.
+    confirm: function (texto) { return !esLaDeOtroPunto(texto); },
     rawInput: function () { return 'Bolsa de loot'; },
   }, over || {});
 }
@@ -1865,7 +1875,7 @@ test('F2 elegido el punto, el marco pasa a señalar DÓNDE se va a pulsar', () =
           effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }],
         },
         { state: { phase: 'PICK_ACTION', rect: RECT_EN_CURSO }, effects: [{ type: 'SHOW_OVERLAY' }] },
-        { state: { phase: 'ASK_VERIFY', rect: RECT_EN_CURSO, actionPoint: { x: 800, y: 1500 } } },
+        { state: { phase: 'ASK_VERIFY', rect: RECT_EN_CURSO, actionPoints: [{ x: 800, y: 1500 }] } },
       ])),
     });
 
@@ -1896,13 +1906,13 @@ test('F2 un punto DENTRO del disparador enseña el rectángulo: es lo que se va 
           effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }],
         },
         { state: { phase: 'PICK_ACTION', rect: RECT_EN_CURSO }, effects: [{ type: 'SHOW_OVERLAY' }] },
-        { state: { phase: 'ASK_VERIFY', rect: RECT_EN_CURSO, actionPoint: null } },
+        { state: { phase: 'ASK_VERIFY', rect: RECT_EN_CURSO, actionPoints: [null] } },
       ])),
     });
 
     arrastrePickerParcial(sesion.picker);
     sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 400, 350));
-    // Dentro del rectángulo: `actionPoint: null` es «pulsar el propio disparador».
+    // Dentro del rectángulo: un punto `null` es «pulsar el propio disparador».
     sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 150, 250));
 
     const marco = spies.floaty.rawWindows[1];
