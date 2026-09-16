@@ -1,6 +1,6 @@
 # Spec: tap-sequence — una automatización que pulsa varios puntos en orden
 
-**Slug:** tap-sequence · **Created:** 2026-09-16 · **Status:** **pendiente de firma del owner** — al firmar, `/flywheel-plan`. Nada de esto está implementado · **Backlog:** docs/BACKLOG.md
+**Slug:** tap-sequence · **Created:** 2026-09-16 · **Status:** **firmado el 2026-09-16; plan escrito y pendiente de aprobación** (`.claude/flywheel/specs/tap-sequence.plan.md`, 8 tareas, el paso arriesgado es T4) — al aprobarlo, `/flywheel-work`. Nada de esto está implementado · **Backlog:** docs/BACKLOG.md
 
 Hoy una automatización pulsa UN punto. La secuencia «cuando se abra el
 ahumadero, pulsa Crear y después Cerrar» solo se puede montar con dos
