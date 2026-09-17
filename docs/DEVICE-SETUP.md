@@ -281,7 +281,7 @@ seguridad: no los subas hasta que una pasada corta haya salido limpia.
 | El script se queda colgado nada más arrancar | Accesibilidad sin conceder: `auto.waitFor()` está esperando. |
 | No aparece la burbuja y sale un toast de superposición | Falta el permiso de «mostrar sobre otras aplicaciones» (paso 4). |
 | La burbuja está, pero no pasa nada | El bucle no arranca solo: pulsa ▶. |
-| La burbuja desaparece al abrir el juego | No lo decide este script: o el sistema oculta las ventanas flotantes sobre el juego, o el ROM ha matado AutoJS6. Cuál de las dos, lo dice la línea `overlay: vivo` — mira §12.1. |
+| La burbuja aparece y desaparece sola | No la cierra este script salvo con ✕ o un error del bucle, y los dos dejan línea. Cuál de las averías es, lo dice la línea `overlay: vivo` — mira §12.1. |
 | «'<id>' en cuarentena: …» | Esa entrada no pasa la validación y se queda fuera del run; las demás arrancan igual. Mira el motivo en el toast. |
 | Toast «Sin permiso de captura» y fin | Permiso denegado; relanza y concédelo (no reintenta a propósito). |
 | «plantilla ausente: …» | El PNG no está en el móvil o la ruta del target no coincide. |
@@ -306,13 +306,20 @@ sistema, y hay **dos** averías distintas que desde fuera se ven igual:
   ahorro de batería, autoarranque— y con él se va la burbuja.
 
 Para saber cuál es, **lee el log, no la pantalla**. Mientras la burbuja existe el
-latido deja una línea cada 30 s:
+latido deja una línea al primer segundo y luego una cada 30 s:
 
 ```
+overlay: vivo 1s · burbuja en 24,360
 overlay: vivo 30s · burbuja en 24,360
 ```
 
-1. Lanza el script y comprueba que esa línea aparece.
+La primera hace doble trabajo: dice que el script llegó a latir y confirma que el
+móvil está corriendo esta versión del fichero. Si **no sale ninguna**, no sigas
+por aquí — o no se ha copiado el código nuevo, o el script murió antes del primer
+latido, y lo que hay que buscar en el log es la línea «terminó en N segundos» de
+AutoJS6.
+
+1. Lanza el script y comprueba que sale `overlay: vivo 1s`.
 2. Abre el juego, deja pasar un par de minutos y vuelve a AutoJS6.
 3. Mira la hora de la **última** línea `overlay: vivo`:
    - **Hay líneas posteriores al momento en que la burbuja desapareció** → el
@@ -321,7 +328,10 @@ overlay: vivo 30s · burbuja en 24,360
      desactivar el bloqueo de notificaciones y flotantes); comprobar que el
      permiso de superposición sigue concedido (paso 4). Si el juego pide ocultar
      los overlays, no hay nada que este script pueda hacer.
-   - **Se cortan justo a la hora de abrir el juego** → el proceso ha muerto. Ahí
+   - **Se cortan antes** → el script ha muerto, y la hora de la última línea dice
+     cuándo. Si se corta justo al abrir el juego, sospecha del ROM; si se corta
+     sin haber abierto nada, el script se está terminando solo y eso sí es cosa
+     del código. Para el primer caso, ahí
      hay que quitarle a AutoJS6 las restricciones de batería, dejarlo en
      autoarranque, fijarlo en recientes y activar su servicio en primer plano.
    - **Aparece `overlay: no se pudo repintar (…)` y, al salir del juego,

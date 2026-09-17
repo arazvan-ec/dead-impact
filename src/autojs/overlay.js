@@ -1055,7 +1055,12 @@ function createOverlay(deps) {
       registrar(`overlay: no se pudo reacotar la burbuja (${error.message})`);
     }
     pulsos += 1;
-    if (pulsos % LATIDOS_POR_LINEA !== 0) return;
+    // El PRIMER latido habla, y luego se espacia. Una linea que tarda 30 s en
+    // llegar no sirve contra un sintoma que dura dos: cuando la burbuja
+    // desaparece «en nada», lo que hay que poder separar es «el script ni
+    // llego a latir» de «latio y murio despues», y eso se decide en el primer
+    // segundo. De paso confirma que el movil esta corriendo esta version.
+    if (pulsos !== 1 && pulsos % LATIDOS_POR_LINEA !== 0) return;
     const donde = burbujaPos ? `${burbujaPos.x},${burbujaPos.y}` : 'sin posicion';
     registrar(`overlay: vivo ${Math.round((pulsos * LATIDO_MS) / 1000)}s`
       + ` · burbuja en ${donde}`);

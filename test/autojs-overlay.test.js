@@ -1687,15 +1687,22 @@ test('D1 el latido deja constancia periodica de que el script sigue vivo', () =>
     const latido = spies.timers.intervalos[0];
     const vida = () => spies.logs.filter((linea) => /vivo/.test(linea));
 
-    for (let i = 0; i < LATIDOS_ESPERADOS_POR_LINEA - 1; i += 1) latido.fn();
-    assert.deepEqual(vida(), [],
-      'una linea por segundo ahogaria el log del bucle: la vida se cuenta, no se grita');
+    // El primero habla: contra un sintoma que dura dos segundos, una linea que
+    // tarda 30 en llegar no distingue nada. Y de paso dice que el movil esta
+    // corriendo esta version, que es la otra duda de cada arranque.
+    latido.fn();
+    assert.equal(vida().length, 1, `el primer latido habla: ${spies.logs.join(' | ')}`);
+    assert.match(vida()[0], /vivo 1s/, 'si el script no llega a latir, no hay linea que valga');
+
+    for (let i = 2; i < LATIDOS_ESPERADOS_POR_LINEA; i += 1) latido.fn();
+    assert.equal(vida().length, 1,
+      'y luego se espacia: una linea por segundo ahogaria el log del bucle');
 
     latido.fn();
-    assert.equal(vida().length, 1, `una linea cada 30 latidos: ${spies.logs.join(' | ')}`);
-    assert.match(vida()[0], /vivo 30s/,
+    assert.equal(vida().length, 2, `una linea cada 30 latidos: ${spies.logs.join(' | ')}`);
+    assert.match(vida()[1], /vivo 30s/,
       'dice cuanto lleva viva: es lo que se compara con la hora a la que desaparecio la burbuja');
-    assert.match(vida()[0], /24,360/,
+    assert.match(vida()[1], /24,360/,
       'y donde esta, que es la otra forma de perderla de vista sin que muera nada');
   });
 });
@@ -1736,6 +1743,7 @@ test('D1 una ventana que el sistema ya ha quitado no puede llevarse el script', 
 
     // Y lo que importa: el latido sigue, asi que el script sigue.
     for (let i = 1; i < LATIDOS_ESPERADOS_POR_LINEA; i += 1) latido.fn();
+    // (el primer latido ya hablo: lo que se busca aqui es el de los 30 s)
     assert.ok(spies.logs.some((linea) => /vivo 30s/.test(linea)),
       'perder la ventana no es perder el proceso, y el log tiene que poder decirlo');
   });
