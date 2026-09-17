@@ -1,7 +1,7 @@
 ---
 name: add-tap-task
 kind: process
-version: 3
+version: 4
 created: 2026-09-09
 persistence: git-nativo — `src/config/targets.js`, `assets/templates/<id>@<WxH>.png`, `src/tasks/<id>.js`, `main.js` (acceso y convenciones en `.claude/flywheel/DATA.md`)
 metric: "`bash run-tests.sh` sale 0 y `node -e \"...\"` confirma que el target nuevo está en `targets.js` y su task registrada en `main.js`"
@@ -55,7 +55,14 @@ Invocación: `/flywheel-run add-tap-task "<idea>" [id=...] [region=...] [verify=
    renombrar cuando el owner recorte (regla 8) —, `region: [x, y, w, h]`,
    `threshold: 0.85`, `fallback: { x, y, enabled: false }`. `cooldownMs` y
    `fallbackAfterMisses` **solo** se escriben si la idea pide un valor distinto
-   del default de `settings.js`. Toda coordenada sin medir en el dispositivo se
+   del default de `settings.js`. Tres campos más, solo cuando la idea los pide y
+   con la forma que fija `DATA.md` §Schema —que es el canónico, no esta lista—:
+   `tapSequence` cuando la idea describe **varios** puntos en orden (2–8 pasos,
+   `waitMs` es lo que se espera ANTES de ese paso), `tapAt` cuando describe uno
+   solo distinto del punto del match, y `baseResolution` cuando las coordenadas
+   están medidas en una orientación o resolución distinta de la de
+   `settings.js` — un juego en horizontal es el caso normal, y sin declararla
+   `scaleRect` cruza los factores y manda región y taps a cualquier sitio. Toda coordenada sin medir en el dispositivo se
    marca con un comentario `// PLACEHOLDER — sin calibrar en dispositivo`, y el
    punto de `fallback` se sitúa en el centro de la `region`. En `mode: "update"` (regla 2)
    esos valores son **solo los del alta inicial**: el run conserva lo que la
@@ -262,3 +269,22 @@ que gobiernan esos campos: prometía `default target-gone` para `verify` cuando
 la regla 5 lo *infiere* de la idea, y una clase de caracteres para el id que
 admitía guion inicial y final, que la regla 1 rechaza. Una tabla de entrada que
 promete lo que el runtime no hace es peor que una que remite a la regla.
+
+### 2026-09-17 — la lista de campos de la regla 3 alcanza al schema, y `version` pasa a 4
+
+El alta de `craft-and-close-smoker` (ahumadero: «Crear» y luego «✕ CERRAR»)
+necesitaba dos campos que la regla 3 no nombraba: `tapSequence`, que el núcleo
+soporta desde el spec `tap-sequence`, y `baseResolution`, sin la cual un juego
+en horizontal escala sus coordenadas contra una base vertical y las manda a
+cualquier sitio. Los dos llevaban desde entonces en `DATA.md` §Schema, que este
+contrato declara canónico: la regla 3 enumeraba un subconjunto de su propia
+fuente, así que un run que la siguiera al pie de la letra escribiría una entrada
+incompleta sin saberlo. La regla remite ahora al schema en vez de competir con él.
+
+Segundo hallazgo del mismo run, ANOTADO Y NO CORREGIDO —le toca al owner, porque
+cambia qué se le permite tocar a un alta—: `test/main.test.js` dobla solo la capa
+device y fija la lista REAL de `src/config/targets.js`, así que toda alta pone
+cinco casos en rojo por recuento. Es una trampa para el guardrail «nunca relajar
+un test»: el camino corto es bajar la aserción, y el correcto es derivar el
+recuento de la config, que es lo que este run hizo. Mientras la regla 7 no lo
+diga, cada alta futura vuelve a descubrirlo desde cero.
