@@ -1665,6 +1665,117 @@ test('D1 start() deja un temporizador pendiente que mantiene vivo el script', ()
   });
 });
 
+// El periodo de la linea de vida, copiado de `overlay.js` (`LATIDOS_POR_LINEA`).
+// Es una copia a proposito y no un import: el modulo no la exporta, y lo que
+// este test defiende es el CONTRATO que el owner lee en el movil —«una linea
+// cada 30 s»—, no el valor que tenga la constante. Si alguien cambia el periodo,
+// este test se pone rojo y hay que decidir el contrato nuevo, que es justo lo
+// que tiene que pasar.
+const LATIDOS_ESPERADOS_POR_LINEA = 30;
+
+// La contrapartida de lo anterior: el latido mantiene vivo el script, pero
+// callado no se puede leer desde el movil. El 2026-09-17 la burbuja desaparecio
+// al abrir el juego y el log del dispositivo no dijo NADA en los 3m41s que
+// separan un arranque del siguiente — ni error, ni fin de script, ni vida. Con
+// ese log no se puede distinguir la averia de la ventana (el sistema la oculta
+// sobre el juego y el script sigue) de la del proceso (el ROM lo mata), que se
+// arreglan en sitios distintos. La linea de vida es lo que las separa: si sigue
+// saliendo tras perder la burbuja, el script vive.
+test('D1 el latido deja constancia periodica de que el script sigue vivo', () => {
+  conMocks({}, (spies) => {
+    conBurbuja(spies);
+    const latido = spies.timers.intervalos[0];
+    const vida = () => spies.logs.filter((linea) => /vivo/.test(linea));
+
+    for (let i = 0; i < LATIDOS_ESPERADOS_POR_LINEA - 1; i += 1) latido.fn();
+    assert.deepEqual(vida(), [],
+      'una linea por segundo ahogaria el log del bucle: la vida se cuenta, no se grita');
+
+    latido.fn();
+    assert.equal(vida().length, 1, `una linea cada 30 latidos: ${spies.logs.join(' | ')}`);
+    assert.match(vida()[0], /vivo 30s/,
+      'dice cuanto lleva viva: es lo que se compara con la hora a la que desaparecio la burbuja');
+    assert.match(vida()[0], /24,360/,
+      'y donde esta, que es la otra forma de perderla de vista sin que muera nada');
+  });
+});
+
+// El otro extremo de la misma averia. Si lo que desaparece es la VENTANA —el
+// sistema la quita de encima del juego— la que la toca despues es el latido, y
+// la toca justo entonces: el juego gira la pantalla, el acotado recalcula y
+// llama a `setPosition` por primera vez desde el arranque. Sobre una vista ya
+// despegada del WindowManager, Android lanza. Esa excepcion ocurre DENTRO del
+// `ui.run`, en el hilo de la interfaz, donde ningun `try` del latido la ve: no
+// capturarla ahi convierte «me han ocultado la burbuja» en «se ha muerto el
+// script», sin una linea en el log. Node ejecuta `ui.run` inline y no puede
+// enseñar esa diferencia; lo que si fija es DONDE se captura, que es lo unico
+// que en el dispositivo la evita.
+test('D1 una ventana que el sistema ya ha quitado no puede llevarse el script', () => {
+  conMocks({}, (spies) => {
+    const sesion = conBurbuja(spies);
+    const latido = spies.timers.intervalos[0];
+
+    // Aparcada abajo del todo en vertical: es la posicion que obliga al acotado
+    // a mover la ventana cuando la pantalla gira, y por tanto la que hace que el
+    // latido la toque. Con la burbuja arriba no habria repintado que contener.
+    sesion.asa.emitir('touch', motionEvent(ACTION_DOWN, 30, 370));
+    sesion.asa.emitir('touch', motionEvent(ACTION_MOVE, 30, 9000));
+    sesion.asa.emitir('touch', motionEvent(ACTION_UP, 30, 9000));
+
+    sesion.ventana.setPosition = function () {
+      throw new Error('View not attached to window manager');
+    };
+    // El juego gira el movil: es lo que hace que el latido toque la ventana.
+    device.width = 2400;
+    device.height = 1080;
+
+    assert.doesNotThrow(() => { latido.fn(); }, 'el latido no propaga nada: de el cuelga el script');
+    assert.ok(spies.logs.some((linea) => /no se pudo repintar/.test(linea)),
+      'capturado dentro del `ui.run`, que es el unico sitio donde el dispositivo lo ve:'
+        + ` ${spies.logs.join(' | ')}`);
+
+    // Y lo que importa: el latido sigue, asi que el script sigue.
+    for (let i = 1; i < LATIDOS_ESPERADOS_POR_LINEA; i += 1) latido.fn();
+    assert.ok(spies.logs.some((linea) => /vivo 30s/.test(linea)),
+      'perder la ventana no es perder el proceso, y el log tiene que poder decirlo');
+  });
+});
+
+// Y una ventana que no responde no puede enterrar el log. Con el bucle en marcha
+// el estado se publica en cada transicion: una linea por repintado fallido serian
+// cientos, encima del unico log que sirve para diagnosticar esto. Se dice una vez
+// por racha — y se dice tambien al salir de ella, que es la firma de la averia:
+// el sistema tapa la ventana mientras el juego manda y la devuelve al salir.
+test('D1 la ventana que no responde se dice una vez, y se dice cuando vuelve', () => {
+  conMocks({}, (spies) => {
+    const sesion = conBurbuja(spies);
+    const overlay = sesion.overlay;
+    const fallos = () => spies.logs.filter((linea) => /no se pudo repintar/.test(linea));
+
+    sesion.asa.textos.length = 0;
+    const bueno = sesion.asa.setText;
+    sesion.asa.setText = function () {
+      throw new Error('View not attached to window manager');
+    };
+
+    overlay.setStatus('uno');
+    overlay.setStatus('dos');
+    overlay.setStatus('tres');
+    assert.equal(fallos().length, 1, `una racha, una linea: ${spies.logs.join(' | ')}`);
+
+    // El juego deja de mandar y el sistema devuelve la ventana.
+    sesion.asa.setText = bueno;
+    overlay.setStatus('cuatro');
+
+    const vuelta = spies.logs.filter((linea) => /vuelve a responder/.test(linea));
+    assert.equal(vuelta.length, 1, `la salida de la racha tambien es un dato: ${spies.logs.join(' | ')}`);
+    assert.match(vuelta[0], /3 repintados perdidos/,
+      'cuantos se perdieron mide cuanto tiempo estuvo tapada');
+    assert.equal(sesion.asa.textos[sesion.asa.textos.length - 1], 'cuatro',
+      'y el estado que se pinta al volver es el ultimo, no el de antes de la racha');
+  });
+});
+
 test('D1 release() apaga el latido: el script no sobrevive a su propia interfaz', () => {
   conMocks({}, (spies) => {
     const armado = dependencias({ log: spies.log });

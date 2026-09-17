@@ -281,6 +281,7 @@ seguridad: no los subas hasta que una pasada corta haya salido limpia.
 | El script se queda colgado nada más arrancar | Accesibilidad sin conceder: `auto.waitFor()` está esperando. |
 | No aparece la burbuja y sale un toast de superposición | Falta el permiso de «mostrar sobre otras aplicaciones» (paso 4). |
 | La burbuja está, pero no pasa nada | El bucle no arranca solo: pulsa ▶. |
+| La burbuja desaparece al abrir el juego | No lo decide este script: o el sistema oculta las ventanas flotantes sobre el juego, o el ROM ha matado AutoJS6. Cuál de las dos, lo dice la línea `overlay: vivo` — mira §12.1. |
 | «'<id>' en cuarentena: …» | Esa entrada no pasa la validación y se queda fuera del run; las demás arrancan igual. Mira el motivo en el toast. |
 | Toast «Sin permiso de captura» y fin | Permiso denegado; relanza y concédelo (no reintenta a propósito). |
 | «plantilla ausente: …» | El PNG no está en el móvil o la ruta del target no coincide. |
@@ -290,6 +291,54 @@ seguridad: no los subas hasta que una pasada corta haya salido limpia.
 | Tap desplazado respecto al elemento | Coordenadas de `fallback`/`region` escritas en otra `baseResolution`, o plantilla de otra resolución. |
 | El fallback nunca verifica («no-baseline») | Aún no hay muestras de ruido suficientes; deja correr más frames antes de juzgarlo. |
 | Todo verifica siempre 0 de diff | Ver la nota de Rhino más abajo: el buffer de `getPixels` no es un `int[]` real. |
+
+### 12.1. La burbuja desaparece al abrir el juego
+
+Este script no cierra la burbuja por su cuenta: solo la cierran ✕ y un error del
+bucle, y los dos dejan línea en el log. Si desaparece sin decir nada, ha sido el
+sistema, y hay **dos** averías distintas que desde fuera se ven igual:
+
+- **Se va la ventana y el script sigue.** El ROM esconde las ventanas flotantes
+  mientras el juego está en primer plano (Game Turbo / modo juego de
+  Xiaomi-Redmi, «modo inmersivo», y en Android 12+ cualquier app puede pedir que
+  se oculten los overlays mientras ella manda).
+- **Se va el proceso.** El ROM mata AutoJS6 al arrancar el juego —memoria,
+  ahorro de batería, autoarranque— y con él se va la burbuja.
+
+Para saber cuál es, **lee el log, no la pantalla**. Mientras la burbuja existe el
+latido deja una línea cada 30 s:
+
+```
+overlay: vivo 30s · burbuja en 24,360
+```
+
+1. Lanza el script y comprueba que esa línea aparece.
+2. Abre el juego, deja pasar un par de minutos y vuelve a AutoJS6.
+3. Mira la hora de la **última** línea `overlay: vivo`:
+   - **Hay líneas posteriores al momento en que la burbuja desapareció** → el
+     script está vivo; lo que se ha ido es la ventana. Se arregla en los ajustes
+     del móvil: en Game Turbo / Modo juego, permitir las ventanas flotantes (y
+     desactivar el bloqueo de notificaciones y flotantes); comprobar que el
+     permiso de superposición sigue concedido (paso 4). Si el juego pide ocultar
+     los overlays, no hay nada que este script pueda hacer.
+   - **Se cortan justo a la hora de abrir el juego** → el proceso ha muerto. Ahí
+     hay que quitarle a AutoJS6 las restricciones de batería, dejarlo en
+     autoarranque, fijarlo en recientes y activar su servicio en primer plano.
+   - **Aparece `overlay: no se pudo repintar (…)` y, al salir del juego,
+     `overlay: la ventana vuelve a responder (N repintados perdidos)`** → es el
+     primer caso con la prueba escrita y con las dos horas: cuándo te la taparon
+     y cuándo te la devolvieron.
+
+Los dos casos se distinguen sin salir del log, y eso es todo lo que se puede
+hacer desde aquí: **ninguno de los dos se arregla con código**.
+
+Mientras la ventana esté tapada, lo que **sigue funcionando es el bucle**: capturar
+la pantalla y pulsar no pasan por `floaty`. Lo que se pierde es la interfaz —▶, ■,
+●, el panel— mientras el juego está delante. De ahí el orden que hay que seguir
+con un ROM así: **pulsa ▶ antes de entrar al juego**, y cuenta con que para parar
+tendrás que salir de él (o detener el script desde la notificación de AutoJS6).
+Grabar sin salir del juego (paso 7) sí deja de ser posible: el picker es otra
+ventana flotante y se la lleva lo mismo.
 
 ## Notas de dispositivo que no se pueden comprobar en desktop
 
