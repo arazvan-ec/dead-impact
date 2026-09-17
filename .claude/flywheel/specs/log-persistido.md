@@ -1,6 +1,6 @@
 # Spec: log-persistido — que el log sobreviva a la avería que hay que depurar
 
-**Slug:** log-persistido · **Created:** 2026-09-17 · **Status:** **ESPERANDO FIRMA** — redactado por el run `implementar-mejora log-persistido` (ruta `[spec]`). Siguiente: firma del owner y después `/flywheel-plan` · **Mejora:** `docs/MEJORAS.md` §log-persistido · **Backlog:** no aplica (mejora de flujo, no automatización)
+**Slug:** log-persistido · **Created:** 2026-09-17 · **Status:** **FIRMADO** (2026-09-17) — redactado por el run `implementar-mejora log-persistido` (ruta `[spec]`) y firmado por el owner, que fijó el tope en 1 MB. Siguiente: `/flywheel-plan` · **Mejora:** `docs/MEJORAS.md` §log-persistido · **Backlog:** no aplica (mejora de flujo, no automatización)
 
 `registrar()` (`main.js:75`) es `console.log` y nada más: el log vive solo en la
 consola de AutoJS6. Cuando el script muere —que es exactamente cuando hay que
@@ -51,7 +51,7 @@ Out of scope:
 | Fichero de log actual | ruta (`settings.logPath`), bytes escritos | El que se está escribiendo. |
 | Fichero de log anterior | `<logPath>.1` | La rotación previa. Existe o no. |
 | Marca de arranque | una línea al empezar, con fecha ISO 8601 UTC | Es lo que separa ejecuciones dentro del mismo fichero. |
-| Tope | `settings.logMaxBytes` | Techo del fichero **actual**; el total en disco es como mucho 2×. |
+| Tope | `settings.logMaxBytes` = `1048576` (1 MB) | Techo del fichero **actual**; el total en disco es como mucho 2×, o sea 2 MB. Lo fijó el owner al firmar: da para varias ejecuciones largas y sigue siendo un fichero que se copia y se abre sin pelearse con el móvil. |
 
 ## A — Approach
 
@@ -89,8 +89,8 @@ testable, y solo el adaptador toca globals de AutoJS6.
 
 ## O — Operations
 
-1. `settings.logPath` y `settings.logMaxBytes` con sus defaults, y su validación
-   en `config-validate` (tope entero y positivo).
+1. `settings.logPath` y `settings.logMaxBytes` (default `1048576`), y su
+   validación en `config-validate` (tope entero y positivo).
 2. `src/core/log-rotate.js`: `debeRotar(bytesActuales, bytesLinea, tope)`.
 3. `src/autojs/log-fs.js`: `createLogFs({log})` → `{escribir, marcarArranque}`.
    Resuelve rutas **absolutas** antes de `files.move`.
