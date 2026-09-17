@@ -1,0 +1,8 @@
+{"ts":"2026-09-17T21:39:02+00:00","run":"add-tap-task","rule":0,"state":"start","input":"cuando esté abierto el ahumadero, pulsar Crear y luego Cerrar"}
+{"ts":"2026-09-17T21:42:29+00:00","run":"add-tap-task","rule":1,"state":"done","targetId":"craft-and-close-smoker"}
+{"ts":"2026-09-17T21:42:29+00:00","run":"add-tap-task","rule":2,"state":"done","targetId":"craft-and-close-smoker"}
+{"ts":"2026-09-17T21:42:29+00:00","run":"add-tap-task","rule":3,"state":"done","targetId":"craft-and-close-smoker"}
+{"ts":"2026-09-17T21:42:29+00:00","run":"add-tap-task","rule":4,"state":"done","targetId":"craft-and-close-smoker"}
+{"ts":"2026-09-17T21:42:29+00:00","run":"add-tap-task","rule":5,"state":"done","targetId":"craft-and-close-smoker"}
+{"ts":"2026-09-17T21:42:29+00:00","run":"add-tap-task","rule":6,"state":"done","targetId":"craft-and-close-smoker"}
+{"ts":"2026-09-17T21:42:29+00:00","run":"add-tap-task","rule":7,"state":"done","targetId":"craft-and-close-smoker"}

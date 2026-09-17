@@ -46,6 +46,13 @@ ausente y `main.js` continúa con las demás tareas. Toda alta de
 
 - `close-loot-bag` — falta el PNG real, la `region`, las coordenadas de
   `fallback` y fijar el `threshold`. Es el Job 7 (#11).
+- `craft-and-close-smoker` — el PNG y las coordenadas ya salen de una captura
+  del dispositivo a resolución nativa, así que lo que queda es la pasada en
+  `dryRun`: fijar el `threshold` con el `similarity` que salga (detrás del
+  título hay mundo del juego atenuado, que cambia entre aperturas) y confirmar
+  el `waitMs` de 600 ms entre «Crear» y el cierre, que es el único número sin
+  medir. La captura llegó en JPEG: si el `similarity` sale bajo, recortar la
+  plantilla otra vez desde una captura sin pérdida antes de tocar el umbral.
 - `overlay-config-mode` — el código está entero y la suite lo cubre, pero lo que
   ninguna suite en Node puede decidir es del Job 7 (#34): que el picker consuma
   de verdad los toques del juego, que `floaty` exponga las vistas hijas como el

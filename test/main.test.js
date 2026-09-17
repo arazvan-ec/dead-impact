@@ -49,6 +49,13 @@ const ROTA = Object.assign({}, GRABADA, {
   task: { targetId: 'rota', verify: 'none' },
 });
 
+// Los ids de la capa repo, leídos de la config REAL que `main.js` carga. Los
+// recuentos de abajo se escriben contra esta lista y no a mano: `conMain` dobla
+// solo la capa device, así que cada alta en `src/config/targets.js` cambia lo
+// que estos casos deben esperar, y un número literal los deja mintiendo — o,
+// peor, invita a relajarlos para que vuelvan a verde.
+const IDS_DEL_REPO = Object.keys(require('../src/config/targets.js'));
+
 function conMain(opciones, cuerpo) {
   const o = opciones || {};
   const store = o.store === undefined ? { 'bolsa-de-loot': GRABADA, rota: ROTA } : o.store;
@@ -139,20 +146,23 @@ test('F3 ▶ arranca el watcher con las automatizaciones de las DOS capas', () =
     const deps = arrancarBucle(registro);
 
     assert.deepEqual(deps.automations.map((a) => a.id).sort(),
-      ['bolsa-de-loot', 'close-loot-bag'],
+      ['bolsa-de-loot', 'close-loot-bag', 'craft-and-close-smoker'],
       'la capa repo y la device se funden por id: el bucle las vigila a la vez');
     assert.equal(deps.deviceRes.width, 1080);
     assert.equal(typeof deps.isCancelled, 'function', '■ de la burbuja es el stop del bucle');
   });
 });
 
-test('F3 una entrada inválida queda en cuarentena con su toast y las otras DOS arrancan', () => {
+test('F3 una entrada inválida queda en cuarentena con su toast y las demás arrancan', () => {
   conMain({}, (spies, registro) => {
     const deps = arrancarBucle(registro);
 
     const ids = deps.automations.map((a) => a.id);
     assert.equal(ids.indexOf('rota'), -1, 'la inválida no entra en el bucle');
-    assert.equal(ids.length, 2, 'y las otras dos arrancan: no arrancar dejaría al owner sin interfaz');
+    // Las del repo + la grabada `bolsa-de-loot`. `rota` no cuenta: es la que
+    // se queda en cuarentena, que es lo que este caso mide.
+    assert.equal(ids.length, IDS_DEL_REPO.length + 1,
+      'y las demás arrancan: no arrancar dejaría al owner sin interfaz');
     assert.ok(spies.toasts.some((t) => /rota.*cuarentena/i.test(t)),
       `el owner tiene que saber cuál se ha quedado fuera: ${spies.toasts.join(' | ')}`);
   });
@@ -179,7 +189,7 @@ test('F3 `scaleRect` se resuelve UNA vez por id, no una por frame, y con SU base
     assert.equal(registro.escalados.length, deps.automations.length,
       'dos multiplicaciones por frame para un valor que no cambia es lo que esto evita');
     const bases = registro.escalados.map((e) => e.baseRes.height).sort();
-    assert.deepEqual(bases, [2340, 2400],
+    assert.deepEqual(bases, [1080, 2340, 2400],
       'cada una con la baseResolution de su entrada: la grabada trae la del móvil que la grabó');
   });
 });
@@ -230,9 +240,13 @@ test('F3 sin permiso de superposición no hay bucle ni recursos colgando', () =>
 });
 
 test('F3 sin ninguna automatización utilizable se avisa y no se arranca el bucle', () => {
-  // La capa repo sigue teniendo `close-loot-bag`, así que para quedarse sin
-  // nada hay que romperla desde la capa device, que es lo que pisa por campo.
-  conMain({ store: { 'close-loot-bag': { threshold: 9 } } }, (spies, registro) => {
+  // La capa repo trae sus targets, así que para quedarse sin nada hay que
+  // romperlos TODOS desde la capa device, que es la que pisa por campo. Se
+  // deriva de la config real: con la lista escrita a mano, el alta siguiente
+  // dejaría una entrada sana en pie y este caso pasaría a probar otra cosa.
+  const rotos = {};
+  IDS_DEL_REPO.forEach((id) => { rotos[id] = { threshold: 9 }; });
+  conMain({ store: rotos }, (spies, registro) => {
     registro.burbuja.run.emitir('click');
 
     assert.deepEqual(registro.watchers, []);
@@ -250,7 +264,7 @@ test('F3 un settings inválido se AVISA por toast, no solo por consola, y el run
 
     assert.ok(spies.toasts.some((t) => /settings inválidos/i.test(t)),
       `el error de settings tiene que verse: ${spies.toasts.join(' | ')}`);
-    assert.equal(deps.automations.length, 2,
+    assert.equal(deps.automations.length, IDS_DEL_REPO.length + 1,
       'y no pone en cuarentena a nadie: no es culpa de ninguna entrada');
   });
 });
