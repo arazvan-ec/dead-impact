@@ -30,6 +30,27 @@ sigue el ciclo:
   cae exactamente la frontera lo fija §Guardrails de ese contrato, que es quien
   aborta el run: aquí solo se orienta, no se redefine.
 
+## Bug del dispositivo: sin log no hay hipótesis
+
+Una avería que solo se ve en el móvil no se depura desde aquí. La suite fija
+dónde se captura algo; lo que hace el hilo de interfaz de AutoJS6 no lo ve.
+Así que el ciclo **se suspende en la instrumentación**: se commitea nombrándola
+instrumentación, el PR dice qué va a discriminar y qué no puede fijar la suite,
+y la sesión termina. Se reanuda cuando llega el log, no antes.
+
+Lo prohibido es la salida que se tomó el 2026-09-17 con la burbuja (PRs #60,
+#61 y #62): tres rondas de instrumentar y volver a adivinar — 10 commits, 4 de
+instrumentación, 3 de documentación, 3 arreglos candidatos y **0
+verificaciones** — porque nadie paró a pedir el log. Y su variante silenciosa:
+subir el esfuerzo para compensar. Sin nada que mate una hipótesis, más
+razonamiento da más candidatas, no menos.
+
+Aparte, el medidor de flywheel avisa cuando la sesión ya cuesta por su longitud
+más que por su trabajo: cada llamada reenvía el contexto entero, así que la
+última de aquella sesión costó 9× lo que la primera por el mismo trabajo. Al
+cruzar el presupuesto se escribe el traspaso y se cierra. Llega con
+`/flywheel-update` en cuanto xmarks v0.65.0 esté en `main`.
+
 ## Trabajo pendiente / cómo continuar
 
 Al empezar una sesión para desarrollar una idea con flywheel:
