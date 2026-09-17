@@ -1,6 +1,6 @@
 # Spec: log-persistido — que el log sobreviva a la avería que hay que depurar
 
-**Slug:** log-persistido · **Created:** 2026-09-17 · **Status:** **FIRMADO** (2026-09-17) — redactado por el run `implementar-mejora log-persistido` (ruta `[spec]`) y firmado por el owner, que fijó el tope en 1 MB. Siguiente: plan escrito y pasado por el gate `/simplify` en `.claude/flywheel/specs/log-persistido.plan.md`; esperando su aprobación y después `/flywheel-work` · **Mejora:** `docs/MEJORAS.md` §log-persistido · **Backlog:** no aplica (mejora de flujo, no automatización)
+**Slug:** log-persistido · **Created:** 2026-09-17 · **Status:** **FIRMADO** (2026-09-17) — redactado por el run `implementar-mejora log-persistido` (ruta `[spec]`) y firmado por el owner, que fijó el tope en 1 MB. **PLAN APROBADO** por el owner (2026-09-17): `.claude/flywheel/specs/log-persistido.plan.md`, siete tareas, pasado por el gate `/simplify` de `CLAUDE.md` y por `test/plan-routes.test.js`. Siguiente: `/flywheel-work log-persistido` · **Mejora:** `docs/MEJORAS.md` §log-persistido · **Backlog:** no aplica (mejora de flujo, no automatización)
 
 `registrar()` (`main.js:75`) es `console.log` y nada más: el log vive solo en la
 consola de AutoJS6. Cuando el script muere —que es exactamente cuando hay que
