@@ -32,6 +32,14 @@ referencian en vez de duplicar los campos.
   se heredan, y `maxConsecutiveMisses` sigue teniendo que quedar por encima del
   `fallbackAfterMisses` efectivo.
 - `.claude/flywheel/runs/<slug>/<fecha>.jsonl` — telemetría de ejecuciones.
+- `docs/MEJORAS.md` — registro de mejoras del **flujo de trabajo** (no del juego:
+  eso es `docs/BACKLOG.md`). Una entrada por mejora, encabezada por
+  `## <id> — <título>` y seguida de la línea greppable
+  `<!-- fw-mejora: id=<id>; estado=<abierta|hecha|desaconsejada>; ruta=<directo|spec|upstream>; [commit=<sha>;] [fecha=<YYYY-MM-DD>;] [prioridad=<n>;] [repo=<owner/name>;] -->`.
+  El cuerpo lleva **Medición** (obligatoria: la entrada sin número no se admite),
+  y según el estado **Propuesta**+**Ruta**+**Check**, o **Hecho**+**Check**, o
+  **Por qué se desaconseja**+**Qué la reabriría**. `id` es la clave de
+  idempotencia y lo consume el proceso `implementar-mejora`.
 - `data/targets.json` — **capa device** del store de targets: la que escribe el
   móvil al grabar (`overlay-config-mode`). Mismo mapa `{ "<id>": <registro> }` y
   **misma forma de registro** que `src/config/targets.js`, que es la **capa
