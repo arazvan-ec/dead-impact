@@ -66,6 +66,30 @@ Al empezar una sesión para desarrollar una idea con flywheel:
 - En dispositivo: siempre `dryRun` primero; nunca reciclar el `Image` de
   `captureScreen()`, sí las plantillas de `images.read()`.
 
+## Bug de dispositivo: el log antes que la hipótesis
+
+Lo que no se reproduce en Node —la burbuja desaparece, el script muere, el tap
+cae donde no debe— se depura con el log del móvil o no se depura. Sin él, las
+averías que desde fuera se ven igual son indistinguibles, y una sesión acaba
+escribiendo instrumentación defensiva para todas a la vez. Pasó el 2026-09-17
+con la burbuja al abrir el juego (PR #60): dos commits de instrumentación, uno
+de documentación y un único arreglo candidato, que además dejó escrito en su
+propio comentario que la suite solo puede fijar DÓNDE se captura, no qué pasa
+en el hilo de la interfaz. Se mergeó sin verificar porque no había con qué.
+
+Por eso, en una sesión de bug de dispositivo:
+
+1. **Pedir el log antes de formular la hipótesis.** Cómo sacarlo:
+   `docs/DEVICE-SETUP.md` §12.1. Si no lo hay, decirlo y parar ahí; no
+   compensarlo con cambios defensivos, que es como se gastan los pasos y se
+   mergea un arreglo que nadie ha visto funcionar.
+2. La instrumentación que haga falta para **poder** ver el fallo es trabajo
+   legítimo, pero se nombra como lo que es y no cuenta como el arreglo.
+3. Lo que la suite no puede fijar se dice en el PR en vez de darlo por
+   verificado. Y se pide el log *antes* de que la avería se lleve la consola por
+   delante: `registrar()` es `console.log` y nada más, así que hoy el log no
+   sobrevive al cierre del script.
+
 ## Prompts de job: contexto resuelto, no redescubierto (norma de todo plan)
 
 Todo plan que reparta el trabajo en jobs (`/flywheel-plan`) crea un issue por job,
