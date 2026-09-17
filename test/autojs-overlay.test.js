@@ -2265,6 +2265,33 @@ test('F2 en el instante de capturar no hay NINGUNA ventana visible', () => {
 
 const ventanasAbiertas = { lista: [] };
 
+// El movil del owner, con sus numeros: `device.density` = 450 y la pantalla en
+// horizontal porque el juego la gira. 450 no es el factor de escala de Android
+// —eso seria 2,8125— sino los puntos por pulgada, y tratarlo como factor
+// multiplica cada dp por 150. El log del 2026-09-17 lo dejo escrito:
+// «overlay: vivo 30s · burbuja en 0,25200» con la pantalla en 2316x1080, y 25200
+// es MARGEN_SISTEMA (56 dp) por 450. Se veia un instante al crearse, en la
+// posicion por defecto de la ventana, y desaparecia en cuanto `setPosition` la
+// mandaba 24 pantallas mas abajo.
+test('F2 con `device.density` en dpi la burbuja sigue naciendo en pantalla', () => {
+  conMocks({ device: { width: 2316, height: 1080, density: 450 } }, (spies) => {
+    const sesion = conBurbuja(spies);
+    const pos = sesion.ventana.posicion;
+
+    // Las dos medidas de la burbuja en pixeles reales de este movil: 450/160.
+    const alto = Math.round(70 * (450 / 160));
+    assert.ok(pos.y >= 0 && pos.y + alto <= 1080,
+      `y=${pos.y}: la burbuja entera tiene que caber en los 1080 de alto de la pantalla`);
+    assert.ok(pos.x >= 0 && pos.x < 2316,
+      `x=${pos.x}: y quedar dentro de los 2316 de ancho`);
+
+    // Y el latido no la manda fuera despues: el acotado usa la misma conversion.
+    spies.timers.intervalos[0].fn();
+    assert.deepEqual(sesion.ventana.posicion, pos,
+      'con la pantalla quieta, reacotar no puede mover nada');
+  });
+});
+
 test('F2 si la pantalla gira, la burbuja vuelve a estar a mano', () => {
   conMocks({}, (spies) => {
     const sesion = conBurbuja(spies);
