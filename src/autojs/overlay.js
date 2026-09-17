@@ -500,6 +500,30 @@ function createOverlay(deps) {
     threads.start(() => {
       try {
         while (cola.length) ejecutarEfecto(cola.shift());
+      } catch (error) {
+        // Lo que se ejecuta aqui es TODO lo bloqueante —capturar, preguntar,
+        // escribir el PNG, escribir el JSON— y cualquiera de esas cosas puede
+        // lanzar en el movil. Sin esta red, el efecto que lanza se lleva la
+        // interfaz con el: el `HIDE_OVERLAY` de la regla 3 ya ha puesto la
+        // burbuja y el picker a tamano CERO, y el `SHOW_OVERLAY` que los
+        // devuelve vive en un efecto posterior que ya no se ejecuta. Lo que
+        // queda en pantalla es nada, y debajo un picker que sigue vivo
+        // comiendose cada toque: sin burbuja, sin ■ y sin forma de salir.
+        //
+        // Comprobado en dispositivo el 2026-09-17: pedir la proyeccion de
+        // captura desde fuera de AutoJS6 lanzo por timeout en mitad del
+        // `CAPTURE`, y el owner se quedo sin interfaz con el script vivo
+        // («overlay: vivo 30s» seguia latiendo). El throw concreto ya no ocurre
+        // —lo arregla `screen.capture()`—, pero la clase entera sigue ahi.
+        //
+        // Se deshace la grabacion ENTERA, no se reintenta: a medio camino, la
+        // maquina tiene un estado que ya no se corresponde con lo que hay en
+        // pantalla, y lo unico que el owner puede hacer es volver a pulsar ●.
+        registrar(`overlay: la grabación se ha parado por un error (${error.message})`);
+        toast('La grabación se ha parado: vuelve la burbuja');
+        cola.length = 0;
+        mostrar();
+        cerrarPicker();
       } finally {
         trabajando = false;
       }

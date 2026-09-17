@@ -587,6 +587,37 @@ test('D3 ● abre el picker a pantalla completa y táctil, y arranca la máquina
   });
 });
 
+// El worker ejecuta TODO lo bloqueante, y cualquiera de esas cosas puede lanzar
+// en el movil. Si el throw sale del worker, se lleva la interfaz con el: el
+// `HIDE_OVERLAY` ya ha puesto burbuja y picker a tamano CERO y el `SHOW_OVERLAY`
+// que los devuelve vive en un efecto posterior que ya no se ejecuta. Lo que
+// queda es una pantalla sin burbuja con un picker invisible debajo comiendose
+// cada toque. Dispositivo, 2026-09-17: pedir la proyeccion de captura desde
+// fuera de AutoJS6 lanzo en mitad del `CAPTURE` y el owner se quedo sin
+// interfaz, con el script vivo y latiendo.
+test('D3 si un efecto revienta, la interfaz vuelve en vez de quedarse oculta', () => {
+  conMocks({
+    captureScreen: function () {
+      throw new Error('Start activity to request screen capture timeout (5000ms)');
+    },
+  }, (spies) => {
+    const sesion = grabando(spies, {
+      recorder: recorderGuionizado([{
+        state: { phase: 'CAPTURING' },
+        effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }],
+      }]),
+    });
+
+    const burbuja = spies.floaty.windows[0];
+    assert.deepEqual(burbuja.tamano, { width: -2, height: -2 },
+      'la burbuja vuelve a medir: en tamaño cero no se ve, y con ella se van ■ y ✕');
+    assert.equal(sesion.picker.cerrada, true,
+      'y el picker se cierra: invisible y táctil se queda con todos los toques de la pantalla');
+    assert.ok(spies.toasts.some((t) => /grabación se ha parado/i.test(t)),
+      `en el móvil nadie mira el log: ${spies.toasts.join(' | ')}`);
+  });
+});
+
 test('D3 ● dos veces no abre un segundo picker', () => {
   conMocks({}, (spies) => {
     const sesion = grabando(spies, {});
