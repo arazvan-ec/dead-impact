@@ -67,7 +67,7 @@ hipótesis» y apunta a `docs/DEVICE-SETUP.md` §12.1.
 ---
 
 ## log-persistido — que el log sobreviva a la avería
-<!-- fw-mejora: id=log-persistido; estado=abierta; ruta=spec; prioridad=1 -->
+<!-- fw-mejora: id=log-persistido; estado=abierta; ruta=spec; prioridad=1; spec=.claude/flywheel/specs/log-persistido.md -->
 
 **Medición.** `registrar()` en `main.js:75` es `console.log` y nada más: el log
 vive solo en la consola de AutoJS6. Cuando la burbuja muere no queda nada que
