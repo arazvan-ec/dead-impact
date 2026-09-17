@@ -32,8 +32,9 @@ module.exports = {
   // todas las estaciones de fabricación: con «Crear» de plantilla, esta
   // automatización pulsaría en el taller y en la forja igual que en el ahumadero.
   'craft-and-close-smoker': {
-    // PLACEHOLDER — el PNG lo recorta el owner en el móvil (regla 4 del
-    // contrato). El sufijo es la resolución del juego, que va en HORIZONTAL.
+    // Recorte de la palabra «AHUMADERO» (200x44), de una captura del dispositivo
+    // a resolución nativa. Deja FUERA los indicadores de nivel que hay a su
+    // derecha —«• III»—: cambian al mejorar la estación y hundirían el match.
     template: 'assets/templates/craft-and-close-smoker@2316x1080.png',
 
     // Esta entrada declara su PROPIA baseResolution porque el juego corre en
@@ -44,9 +45,9 @@ module.exports = {
     baseResolution: { width: 2316, height: 1080 },
 
     // Franja superior izquierda, donde vive el título del panel. Medida sobre la
-    // captura del owner del 2026-09-17 (el título ocupa x 112-295, y 38-66): el
-    // margen sobra por los cuatro lados para que un panel que abra un pelo
-    // desplazado siga cayendo dentro.
+    // captura nativa del owner del 2026-09-17 (el título ocupa x 112-296,
+    // y 38-66): el margen sobra por los cuatro lados para que un panel que abra
+    // un pelo desplazado siga cayendo dentro.
     region: [60, 0, 500, 160],
 
     // Default del contrato: el umbral solo se toca con un `similarity` medido en
@@ -54,18 +55,21 @@ module.exports = {
     // del título hay mundo del juego atenuado, que cambia entre aperturas.
     threshold: 0.85,
 
-    // Los dos pasos, en coordenadas de la baseResolution de arriba. Salen de la
-    // captura del owner (2048x955) reescaladas a 2316x1080: «Crear» es el botón
-    // blanco de abajo a la derecha y «✕» el cierre de arriba del todo.
+    // Los dos pasos, en píxeles del dispositivo (que es la baseResolution de
+    // arriba), medidos sobre la captura nativa del owner: el botón «Crear» ocupa
+    // x 1197-2150, y 945-1022, y la «✕» de cerrar x 2239-2272, y 43-76. Se pulsa
+    // el centro de cada uno.
     //
-    // PLACEHOLDER — medidas sobre una captura que pasó por el chat, no sobre el
-    // dispositivo: la proporción se conserva, pero la primera pasada en `dryRun`
-    // es la que lo confirma, y el log dice el punto exacto de cada tap.
+    // La primera medida de «Crear» salió de una captura ANOTADA —el owner había
+    // rodeado el botón con un círculo azul— y el trazo partió en dos la banda
+    // blanca que la localiza: el centro se fue 132 px a la derecha. Seguía
+    // dentro del botón de milagro. Medir sobre la imagen limpia es la diferencia
+    // entre acertar y acertar por suerte.
     tapSequence: [
-      { x: 1805, y: 983 },
-      // PLACEHOLDER — 600 ms es lo que se espera ANTES de pulsar el cierre, para
-      // que el juego registre el «Crear». Sin medir: si el panel se cierra antes
-      // de que la fabricación entre en cola, hay que subirlo.
+      { x: 1673, y: 983 },
+      // 600 ms es lo que se espera ANTES de pulsar el cierre, para que el juego
+      // registre el «Crear». SIN MEDIR: si el panel se cierra antes de que la
+      // fabricación entre en cola, hay que subirlo.
       { x: 2255, y: 59, waitMs: 600 },
     ],
 
