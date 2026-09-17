@@ -60,6 +60,11 @@ function createOverlay(deps) {
   // legible desde el log del movil: sin el, la linea de vida no puede decir
   // cuanto lleva viva la burbuja.
   let pulsos = 0;
+  // Repintados que se ha comido una ventana que no responde. Es un contador y no
+  // un booleano porque lo que cuenta es CUANTOS: con el bucle en marcha, el
+  // estado se publica en cada transicion, y una linea por intento enterraria el
+  // log justo cuando hay que leerlo.
+  let repintadosPerdidos = 0;
   let picker = null;
   // El marco de previsualización y el último rectángulo pintado en él. El
   // segundo no es una caché: un MOVE por fotograma con el dedo quieto repetiría
@@ -121,12 +126,24 @@ function createOverlay(deps) {
   // queda como estaba y el log lo cuenta». En Node no se ve la diferencia
   // —`ui.run` del doble ejecuta inline y la excepción sí volvería—: por eso lo
   // que la suite puede fijar es DÓNDE se captura, no qué pasa en el hilo.
+  //
+  // Se dice UNA vez por racha, y se dice tambien cuando la racha termina. Que la
+  // ventana deje de responder y vuelva a responder al rato es la firma de esta
+  // averia —el sistema la tapa mientras el juego manda y la devuelve al salir—,
+  // asi que las dos horas juntas valen mas que cualquiera de las dos sola.
   function pintar(fn) {
     ui.run(() => {
       try {
         fn();
+        if (repintadosPerdidos === 0) return;
+        registrar(`overlay: la ventana vuelve a responder (${repintadosPerdidos}`
+          + ' repintados perdidos)');
+        repintadosPerdidos = 0;
       } catch (error) {
-        registrar(`overlay: no se pudo repintar (${error.message})`);
+        repintadosPerdidos += 1;
+        if (repintadosPerdidos === 1) {
+          registrar(`overlay: no se pudo repintar (${error.message})`);
+        }
       }
     });
   }

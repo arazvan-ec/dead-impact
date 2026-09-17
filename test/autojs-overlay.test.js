@@ -1741,6 +1741,41 @@ test('D1 una ventana que el sistema ya ha quitado no puede llevarse el script', 
   });
 });
 
+// Y una ventana que no responde no puede enterrar el log. Con el bucle en marcha
+// el estado se publica en cada transicion: una linea por repintado fallido serian
+// cientos, encima del unico log que sirve para diagnosticar esto. Se dice una vez
+// por racha — y se dice tambien al salir de ella, que es la firma de la averia:
+// el sistema tapa la ventana mientras el juego manda y la devuelve al salir.
+test('D1 la ventana que no responde se dice una vez, y se dice cuando vuelve', () => {
+  conMocks({}, (spies) => {
+    const sesion = conBurbuja(spies);
+    const overlay = sesion.overlay;
+    const fallos = () => spies.logs.filter((linea) => /no se pudo repintar/.test(linea));
+
+    sesion.asa.textos.length = 0;
+    const bueno = sesion.asa.setText;
+    sesion.asa.setText = function () {
+      throw new Error('View not attached to window manager');
+    };
+
+    overlay.setStatus('uno');
+    overlay.setStatus('dos');
+    overlay.setStatus('tres');
+    assert.equal(fallos().length, 1, `una racha, una linea: ${spies.logs.join(' | ')}`);
+
+    // El juego deja de mandar y el sistema devuelve la ventana.
+    sesion.asa.setText = bueno;
+    overlay.setStatus('cuatro');
+
+    const vuelta = spies.logs.filter((linea) => /vuelve a responder/.test(linea));
+    assert.equal(vuelta.length, 1, `la salida de la racha tambien es un dato: ${spies.logs.join(' | ')}`);
+    assert.match(vuelta[0], /3 repintados perdidos/,
+      'cuantos se perdieron mide cuanto tiempo estuvo tapada');
+    assert.equal(sesion.asa.textos[sesion.asa.textos.length - 1], 'cuatro',
+      'y el estado que se pinta al volver es el ultimo, no el de antes de la racha');
+  });
+});
+
 test('D1 release() apaga el latido: el script no sobrevive a su propia interfaz', () => {
   conMocks({}, (spies) => {
     const armado = dependencias({ log: spies.log });

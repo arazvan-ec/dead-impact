@@ -324,12 +324,21 @@ overlay: vivo 30s · burbuja en 24,360
    - **Se cortan justo a la hora de abrir el juego** → el proceso ha muerto. Ahí
      hay que quitarle a AutoJS6 las restricciones de batería, dejarlo en
      autoarranque, fijarlo en recientes y activar su servicio en primer plano.
-   - **Aparece `overlay: no se pudo repintar (…)`** → el sistema despegó la
-     ventana y el script lo ha sobrevivido: es el primer caso, con la prueba
-     escrita.
+   - **Aparece `overlay: no se pudo repintar (…)` y, al salir del juego,
+     `overlay: la ventana vuelve a responder (N repintados perdidos)`** → es el
+     primer caso con la prueba escrita y con las dos horas: cuándo te la taparon
+     y cuándo te la devolvieron.
 
 Los dos casos se distinguen sin salir del log, y eso es todo lo que se puede
 hacer desde aquí: **ninguno de los dos se arregla con código**.
+
+Mientras la ventana esté tapada, lo que **sigue funcionando es el bucle**: capturar
+la pantalla y pulsar no pasan por `floaty`. Lo que se pierde es la interfaz —▶, ■,
+●, el panel— mientras el juego está delante. De ahí el orden que hay que seguir
+con un ROM así: **pulsa ▶ antes de entrar al juego**, y cuenta con que para parar
+tendrás que salir de él (o detener el script desde la notificación de AutoJS6).
+Grabar sin salir del juego (paso 7) sí deja de ser posible: el picker es otra
+ventana flotante y se la lleva lo mismo.
 
 ## Notas de dispositivo que no se pueden comprobar en desktop
 
