@@ -27,6 +27,11 @@ function cfg(extra) {
     cooldownMs: 800,
     scanIntervalMs: 400,
     fallbackVerify: { noiseFactor: 3, minSamples: 3, window: 8 },
+    // `effective()` funde `tapAt` y `tapSequence` en esta lista, que es lo
+    // unico que la maquina lee para decidir donde pulsa cada paso. Un solo paso
+    // sin punto = pulsar el del match, que es lo que estos casos suponian
+    // cuando la forma no existia.
+    tapSteps: [{ point: null, waitMs: 800 }],
   };
   return Object.assign(base, extra || {});
 }

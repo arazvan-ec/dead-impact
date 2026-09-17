@@ -1269,3 +1269,334 @@ test('F2: con la máquina real, el verify de una grabada con `tapAt` mira si el 
     'el tap grabado tiene evidencia como el del template: el criterio es que desaparezca');
   assert.equal(r.resultado.byId['bolsa-de-loot'].misses, 0);
 });
+
+// --- T5: la adyacencia — quien esta a mitad de secuencia se queda el slot ---
+//
+// La UNICA regla que `tap-sequence` anade al arbitro, y la anade porque sin
+// ella la adyacencia seria una casualidad: `slotGastado` se declara DENTRO de
+// cada vuelta, asi que entre el paso 1 y el paso 2 otra automatizacion en `act`
+// con hit puede llevarse el tap del frame. Es la tarea de mayor riesgo del
+// reparto: por este codigo pasan TODAS las automatizaciones, incluidas las que
+// no tienen nada que ver con una secuencia, y por eso hay tantos casos que
+// acotan el dano como casos que prueban la regla.
+
+// Paso intermedio de una secuencia: TAP y la espera del paso SIGUIENTE, con la
+// fase en SEQUENCE. (`TAP` deja COOLDOWN, que es como cierra una secuencia.)
+function PASO(x, y, esperaMs) {
+  return function (state) {
+    return {
+      state: Object.assign({}, state, { taps: state.taps + 1, phase: 'SEQUENCE' }),
+      actions: [
+        { type: 'TAP', source: 'template', anchor: { x: x, y: y, space: 'device' } },
+        { type: 'SLEEP', ms: esperaMs },
+      ],
+    };
+  };
+}
+
+// Aborto por disparador ausente: sin TAP, de vuelta a SCAN y contando fallo.
+function ABORTAR() {
+  return function (state) {
+    return {
+      state: Object.assign({}, state, {
+        phase: 'SCAN',
+        lastVerify: { ok: false, reason: 'sequence-aborted' },
+        misses: state.misses + 1,
+      }),
+      actions: [{ type: 'SLEEP', ms: state.cfg.scanIntervalMs }],
+    };
+  };
+}
+
+function dosVueltas() {
+  let vueltas = 0;
+  return function () { vueltas += 1; return vueltas > 2; };
+}
+
+function tresVueltas() {
+  let vueltas = 0;
+  return function () { vueltas += 1; return vueltas > 3; };
+}
+
+test('T5/metrica-6: a mitad de secuencia, otra de act con hit NO consume el tap del frame', () => {
+  // La de la secuencia da su paso 1 y se va a esperar 1000 ms; la otra queda
+  // vencida a los 400 y con hit. Sin la reserva, ese frame es suyo y la
+  // secuencia entrega «paso 1 → lo que gane ese frame → paso 2».
+  const r = arrancar({
+    automations: [automatizacion('secuencia'), automatizacion('otra')],
+    machine: maquinaFalsa({
+      guiones: { secuencia: [PASO(700, 800, 1000)], otra: [MISS(), TAP(900, 1000)] },
+    }),
+    guion: [{ match: HIT }, { match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: dosVueltas(),
+  });
+  assert.deepEqual(r.taps, [{ point: { x: 701, y: 802 }, durationMs: 99 }],
+    'el unico gesto real es el paso de la secuencia');
+  assert.equal(r.resultado.byId.otra.taps, 0, 'a la otra se le descarta la salida entera');
+});
+
+test('T5: la reserva no depende del orden del array — la competidora va primera', () => {
+  // `slotGastado` sí depende del orden (gana la primera que emite TAP). La
+  // reserva no puede: la que esta a mitad de secuencia manda este a donde este
+  // en la lista.
+  const r = arrancar({
+    automations: [automatizacion('otra'), automatizacion('secuencia')],
+    machine: maquinaFalsa({
+      guiones: { secuencia: [PASO(700, 800, 1000)], otra: [MISS(), TAP(900, 1000)] },
+    }),
+    guion: [{ match: HIT }, { match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: dosVueltas(),
+  });
+  assert.deepEqual(r.taps, [{ point: { x: 701, y: 802 }, durationMs: 99 }]);
+  assert.equal(r.resultado.byId.otra.taps, 0);
+});
+
+test('T5/dano acotado: sin secuencia en curso, el slot se disputa exactamente como hoy', () => {
+  // El MISMO guion, con la primera dejando COOLDOWN en vez de SEQUENCE. Si este
+  // caso y el anterior dieran lo mismo, la regla no estaria haciendo nada — o
+  // estaria frenando a todo el mundo.
+  const r = arrancar({
+    automations: [automatizacion('primera'), automatizacion('otra')],
+    machine: maquinaFalsa({
+      guiones: { primera: [TAP(700, 800)], otra: [MISS(), TAP(900, 1000)] },
+    }),
+    guion: [{ match: HIT }, { match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: dosVueltas(),
+  });
+  assert.deepEqual(r.taps, [
+    { point: { x: 701, y: 802 }, durationMs: 99 },
+    { point: { x: 901, y: 1002 }, durationMs: 99 },
+  ], 'la segunda pulsa en su frame, como siempre');
+  assert.equal(r.resultado.byId.otra.taps, 1);
+});
+
+test('T5: una secuencia que ABORTA suelta el slot en la vuelta siguiente', () => {
+  const r = arrancar({
+    automations: [automatizacion('secuencia'), automatizacion('otra')],
+    machine: maquinaFalsa({
+      guiones: {
+        secuencia: [PASO(700, 800, 400), ABORTAR()],
+        otra: [MISS(), MISS(), TAP(900, 1000)],
+      },
+    }),
+    guion: [{ match: HIT }, { match: HIT }, { match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: tresVueltas(),
+  });
+  assert.deepEqual(r.taps, [
+    { point: { x: 701, y: 802 }, durationMs: 99 },
+    { point: { x: 901, y: 1002 }, durationMs: 99 },
+  ], 'la vuelta del aborto sigue reservada; la siguiente ya no');
+  assert.equal(r.resultado.byId.otra.taps, 1);
+});
+
+test('T5: una secuencia que PARA suelta el slot en la vuelta siguiente', () => {
+  const r = arrancar({
+    automations: [automatizacion('secuencia'), automatizacion('otra')],
+    machine: maquinaFalsa({
+      guiones: {
+        secuencia: [PASO(700, 800, 400), PARAR('maxTaps')],
+        otra: [MISS(), MISS(), TAP(900, 1000)],
+      },
+    }),
+    guion: [{ match: HIT }, { match: HIT }, { match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: tresVueltas(),
+  });
+  assert.equal(r.resultado.byId.otra.taps, 1, 'una DONE ya no esta habilitada, asi que no reserva nada');
+  assert.equal(r.resultado.byId.secuencia.stop.reason, 'maxTaps');
+});
+
+test('T5: el ■ corta el run aunque haya una secuencia con el slot reservado', () => {
+  // La reserva arbitra entre automatizaciones; no puede convertirse en un
+  // candado sobre la cancelacion del owner, que se consulta antes de nada.
+  let vueltas = 0;
+  const r = arrancar({
+    automations: [automatizacion('secuencia'), automatizacion('otra')],
+    machine: maquinaFalsa({
+      guiones: { secuencia: [PASO(700, 800, 400)], otra: [MISS()] },
+    }),
+    guion: [{ match: HIT }, { match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: function () { vueltas += 1; return vueltas > 1; },
+  });
+  assert.equal(r.resultado.stop.reason, 'user');
+});
+
+test('T5 (A2-D2): una en detect a mitad de secuencia NO reserva el slot', () => {
+  // Una `detect` calcula el tap y lo loguea sin ejecutarlo, asi que tampoco
+  // consume el slot. Reservarlo la convertiria en un freno para las demas sin
+  // llegar a pulsar nada — la misma fuga que A2-D2 cierra para el slot.
+  const r = arrancar({
+    automations: [
+      automatizacion('observadora', { mode: 'detect' }),
+      automatizacion('otra'),
+    ],
+    machine: maquinaFalsa({
+      guiones: { observadora: [PASO(700, 800, 1000)], otra: [MISS(), TAP(900, 1000)] },
+    }),
+    guion: [{ match: HIT }, { match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: dosVueltas(),
+  });
+  assert.deepEqual(r.taps, [{ point: { x: 901, y: 1002 }, durationMs: 99 }],
+    'el unico gesto real es el de la que si esta trabajando');
+});
+
+test('T5: el slot lo reserva la de act aunque el dryRun global suprima el gesto', () => {
+  // Igual que `slotGastado`: `dryRun` tiene que seguir siendo una simulacion
+  // fiel de lo que pasaria sin el. Si la reserva dependiera de que el gesto
+  // salga, `dryRun` mostraria una adyacencia que en real no se cumple.
+  const r = arrancar({
+    automations: [automatizacion('secuencia'), automatizacion('otra')],
+    machine: maquinaFalsa({
+      guiones: { secuencia: [PASO(700, 800, 1000)], otra: [MISS(), TAP(900, 1000)] },
+    }),
+    guion: [{ match: HIT }, { match: HIT }],
+    settings: { dryRun: true },
+    isCancelled: dosVueltas(),
+  });
+  assert.deepEqual(r.taps, [], 'ningun gesto real, es dryRun');
+  assert.equal(r.resultado.byId.otra.taps, 0, 'pero la reserva se respeta igual');
+  const registrados = r.logs.filter((e) => e.kind === 'tap');
+  assert.deepEqual(registrados.map((e) => e.id), ['secuencia'], 'y solo se registra el paso');
+});
+
+test('T5: una apagada desde el panel a mitad de secuencia deja de reservar', () => {
+  // `off` sale de las habilitadas, asi que no reserva: el owner que apaga una
+  // automatizacion no puede dejar el slot bloqueado para las demas.
+  const secuencia = automatizacion('secuencia');
+  const r = arrancar({
+    automations: [secuencia, automatizacion('otra')],
+    machine: maquinaFalsa({
+      guiones: { secuencia: [PASO(700, 800, 1000)], otra: [MISS(), TAP(900, 1000)] },
+    }),
+    guion: [{ match: HIT }, { match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: (function () {
+      let vueltas = 0;
+      return function () {
+        vueltas += 1;
+        // El panel la apaga justo despues de su primer paso.
+        if (vueltas === 2) secuencia.cfg.mode = 'off';
+        return vueltas > 2;
+      };
+    }()),
+  });
+  assert.equal(r.resultado.byId.otra.taps, 1);
+});
+
+test('T5: la reservada sigue dando sus pasos — la reserva es para las OTRAS', () => {
+  const r = arrancar({
+    automations: [automatizacion('secuencia'), automatizacion('otra')],
+    machine: maquinaFalsa({
+      guiones: {
+        secuencia: [PASO(700, 800, 400), TAP(710, 810)],
+        otra: [MISS(), TAP(900, 1000)],
+      },
+    }),
+    guion: [{ match: HIT }, { match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: dosVueltas(),
+  });
+  assert.deepEqual(r.taps, [
+    { point: { x: 701, y: 802 }, durationMs: 99 },
+    { point: { x: 711, y: 812 }, durationMs: 99 },
+  ], 'los dos pasos seguidos, sin nada en medio');
+  assert.equal(r.resultado.byId.otra.taps, 0);
+});
+
+// --- T7: dryRun y mode suprimen la secuencia ENTERA ------------------------
+//
+// Con la maquina REAL, no con el doble: lo que se afirma aqui es el camino
+// completo —maquina, arbitro y las dos llaves del gesto— sobre una secuencia de
+// verdad. Un `detect` que ejecutara el paso 2 seria la peor sorpresa posible, y
+// es un fallo que un doble de maquina no podria delatar porque la secuencia la
+// lleva ella.
+
+const maquinaReal = require('../src/core/task-machine');
+
+// Los tres pasos en la forma que produce `effective()`: el primero al punto del
+// match —el caso que pide el plan—, los otros dos ciegos.
+function TRES_PASOS_REALES() {
+  return [
+    { point: null, waitMs: 800 },
+    { point: { x: 100, y: 200 }, waitMs: 300 },
+    { point: { x: 300, y: 400 }, waitMs: 500 },
+  ];
+}
+
+function cuatroVueltas() {
+  let vueltas = 0;
+  return function () { vueltas += 1; return vueltas > 4; };
+}
+
+// Corre una secuencia de tres pasos con la maquina real, cuatro frames con hit.
+function correrSecuenciaReal(modo, dryRun) {
+  return arrancar({
+    automations: [automatizacion('seq', { mode: modo, tapAt: undefined, tapSteps: TRES_PASOS_REALES() })],
+    machine: maquinaReal,
+    guion: [{ match: HIT }, { match: HIT }, { match: HIT }, { match: HIT }],
+    settings: { dryRun: dryRun },
+    isCancelled: cuatroVueltas(),
+  });
+}
+
+test('T7/control: en act y sin dryRun, la secuencia real da sus tres gestos', () => {
+  // El control que hace discriminar a los dos casos de abajo: sin el, «0 taps»
+  // podria significar que la secuencia no corrio en absoluto.
+  const r = correrSecuenciaReal('act', false);
+  assert.equal(r.taps.length, 3);
+  assert.deepEqual(r.toTapArgs.map((a) => a.anchor), [
+    { x: 500, y: 1200, space: 'device' },
+    { x: 100, y: 200, space: 'base' },
+    { x: 300, y: 400, space: 'base' },
+  ], 'el primero es el punto del match; los otros dos, los grabados');
+});
+
+test('T7/metrica-3: dryRun registra los 3 pasos y ejecuta 0', () => {
+  const r = correrSecuenciaReal('act', true);
+  const registrados = r.logs.filter((e) => e.kind === 'tap');
+  assert.equal(registrados.length, 3, 'los tres pasos se registran, con su tap resuelto');
+  assert.deepEqual(registrados.map((e) => e.suppressedBy), ['dryRun', 'dryRun', 'dryRun']);
+  assert.deepEqual(r.taps, [], 'y ninguno se ejecuta');
+});
+
+test("T7/metrica-3: mode 'detect' registra los 3 pasos y ejecuta 0", () => {
+  const r = correrSecuenciaReal('detect', false);
+  const registrados = r.logs.filter((e) => e.kind === 'tap');
+  assert.equal(registrados.length, 3);
+  assert.deepEqual(registrados.map((e) => e.suppressedBy), ['mode', 'mode', 'mode']);
+  assert.deepEqual(r.taps, [], 'un detect que ejecutara el paso 2 seria la peor sorpresa posible');
+});
+
+test('T7: suprimida o no, la secuencia empieza en el punto del match y avanza igual', () => {
+  // El `dryRun` es una simulacion FIEL: los mismos pasos, los mismos anclajes y
+  // el mismo ritmo que en real. Si la supresion cambiara el recorrido, lo que
+  // el owner ve al calibrar no seria lo que va a pasar.
+  const real = correrSecuenciaReal('act', false);
+  const seco = correrSecuenciaReal('act', true);
+  const anclas = (r) => r.toTapArgs.map((a) => a.anchor);
+  assert.deepEqual(anclas(seco), anclas(real));
+  assert.deepEqual(seco.sleeps, real.sleeps, 'y el mismo ritmo entre paso y paso');
+});
+
+test('T7: en detect la secuencia tampoco se queda con el slot de las demas', () => {
+  // La otra mitad de A2-D2 sobre una secuencia entera: observar no puede dejar
+  // sin pulsar a quien si esta trabajando, ni siquiera durante tres pasos.
+  const r = arrancar({
+    automations: [
+      automatizacion('observadora', { mode: 'detect', tapAt: undefined, tapSteps: TRES_PASOS_REALES() }),
+      automatizacion('otra', { tapAt: undefined, tapSteps: [{ point: null, waitMs: 800 }] }),
+    ],
+    machine: maquinaReal,
+    guion: [{ match: HIT }, { match: HIT }, { match: HIT }],
+    settings: { dryRun: false },
+    isCancelled: tresVueltas(),
+  });
+  assert.equal(r.taps.length, 1, 'la de act pulsa su unico paso');
+  assert.equal(r.resultado.byId.otra.taps, 1);
+});

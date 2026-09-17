@@ -11,6 +11,7 @@
 .claude/flywheel/bin/gate.sh
 .claude/flywheel/bin/git-tracking-refs.sh
 .claude/flywheel/bin/plan-route.sh
+.claude/flywheel/bin/read-meter.sh
 .claude/flywheel/bin/read-prime.sh
 .claude/flywheel/bin/route-tiers.txt
 .claude/flywheel/bin/run-cost.sh

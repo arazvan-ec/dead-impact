@@ -55,12 +55,22 @@ referencian en vez de duplicar los campos.
     name: 'Bolsa de loot',               // fila «Detectar <name>»
     actionName: 'Pulsar automáticamente',// default en settings; fila 2
     tapAt: {x, y} | null,                // null = pulsar el punto del match
+    tapSequence: [{x, y, waitMs?}, ...] | undefined,  // secuencia de N puntos en orden; excluyente con tapAt
     baseResolution: {width, height},     // la del móvil AL GRABAR (D4)
     task: { verify: 'target-gone'|'none', stops?: {} } }  // task embebida
   ```
 
   `task` embebida es la misma forma que un fichero de `src/tasks/<id>.js`: una
   automatización grabada no tiene fichero propio, así que lleva su task dentro.
+
+  `tapSequence` define una secuencia de múltiples puntos que se pulsan en orden,
+  disparados por un único trigger. Es opcional y mutuamente excluyente con `tapAt`.
+  Su rango válido es 2–8 pasos. El primer elemento de la lista puede ser `null`,
+  con idéntico significado que `tapAt: null` (pulsar el punto del match); los
+  siguientes son ciegos y no pueden ser `null`. Las coordenadas se expresan en la
+  `baseResolution` de la entrada. `waitMs` —lo que se espera ANTES de dar ese
+  paso— es opcional en cada elemento; cuando falta, vale el `cooldownMs` de la
+  entrada.
 
   `fallback` es un campo **de la capa repo**: obligatorio en
   `src/config/targets.js` y **prohibido** aquí. El porqué —y las otras dos

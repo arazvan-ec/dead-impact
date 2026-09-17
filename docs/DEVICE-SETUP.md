@@ -55,9 +55,11 @@ Android tiene que dejarla dibujar encima de otras apps.
    captura: encadenar comprobaciones solo repite el diálogo sin que hayas tenido
    ocasión de conceder nada.
 
-Comprobación: al lanzar el script aparece la burbuja con sus cinco controles
-—● grabar, ▶ arrancar, ■ parar, 🛡 dryRun y ☰ panel— y se puede arrastrar por
-la pantalla.
+Comprobación: al lanzar el script aparece la burbuja con sus seis controles
+—● grabar, ▶ arrancar, ■ parar, 🛡 dryRun, ☰ panel y ✕ salir— y se puede
+apartar arrastrando su línea de estado (la franja de texto encima de los
+botones): los botones consumen su propio toque, así que ahí es donde hay que
+agarrarla.
 
 ## 5. Copiar el proyecto al móvil
 
@@ -137,17 +139,42 @@ Esto es lo que evita tener que volver al ordenador para dar de alta cada
 elemento que hay que pulsar. La grabación **nunca pulsa nada**: mientras está
 abierta, el selector se come todos los toques y el juego no recibe ninguno.
 
-1. Pulsa **●** en la burbuja. La pantalla pasa a ser un selector.
-2. **Arrastra un recuadro** sobre el elemento que quieres detectar. Un toque
-   suelto no vale: por debajo de 24 px de lado se avisa y se vuelve a empezar
-   —un toque no es un arrastre—. Lo que recuadres es la plantilla, así que
-   ajústalo al elemento y deja fuera el fondo que cambia.
-3. Al soltar, la burbuja y el selector se ocultan y se captura la pantalla. Es
-   deliberado y en ese orden: si el overlay siguiera visible saldría dentro del
-   PNG, y eso no se descubre hasta que el match empieza a fallar.
-4. **Toca dónde hay que pulsar.** Si tocas *dentro* del recuadro, se graba
-   «pulsar el propio disparador» y el tap seguirá al elemento allá donde
-   aparezca. Si tocas fuera, se graba ese punto fijo.
+Si la burbuja tapa lo que quieres recuadrar, apártala antes de empezar
+arrastrando su línea de estado (la franja de texto encima de los botones) a
+otro punto de la pantalla. La burbuja nace siempre en el mismo sitio, y lo que
+le quede debajo no hay forma de recuadrarlo sin apartarla antes.
+
+1. Pulsa **●** en la burbuja. La pantalla pasa a ser un selector y un aviso
+   confirma que la grabación se abrió y qué toca hacer a continuación.
+2. **Arrastra un recuadro** sobre el elemento que quieres detectar. Mientras
+   arrastras, un marco translúcido sigue el rectángulo sobre la pantalla: es
+   la única forma de ver qué estás recuadrando antes de soltar, así que
+   ajústalo mirándolo. Un toque suelto no vale: por debajo de 24 px de lado se
+   avisa y se vuelve a empezar —un toque no es un arrastre—. Lo que recuadres
+   es la plantilla, así que ajústalo al elemento y deja fuera el fondo que
+   cambia.
+3. Al soltar, la burbuja, el selector y el marco se ocultan y se captura la
+   pantalla. Es deliberado y en ese orden: si algo del overlay siguiera
+   visible saldría dentro del PNG, y eso no se descubre hasta que el match
+   empieza a fallar.
+4. La interfaz vuelve y otro aviso confirma que el recuadro quedó tomado y que
+   toca elegir el punto de pulsación. **Toca dónde hay que pulsar.** Si tocas
+   *dentro* del recuadro, se graba «pulsar el propio disparador» y el tap
+   seguirá al elemento allá donde aparezca. Si tocas fuera, se graba ese punto
+   fijo. Desde este momento y hasta que termine el self-test (pasos 5-7), un
+   cuadrado marca sobre la pantalla el punto elegido —o el recuadro, si
+   elegiste pulsar el propio disparador—, para que puedas comprobar que quedó
+   donde creías antes de seguir.
+
+   Tras marcar un punto, el grabador pregunta si quieres marcar otro. Si
+   respondes que no, termina la secuencia de pulsaciones (una grabación con un
+   único punto es una automatización normal, no una secuencia). Si respondes
+   que sí, el grabador vuelve a solicitar un punto, pero esta vez **fuera** del
+   recuadro — solo el primer punto puede ser el disparador; los siguientes se
+   pulsan a ciegas sobre la pantalla sin referencia al elemento detectado. El
+   grabador puede aceptar hasta ocho puntos; al llegar a ese límite, te avisa y
+   pasa a la verificación sin preguntar más (paso 5). En cada punto marcado, un
+   cuadrado señala su posición sobre la pantalla.
 5. Responde a **«¿el disparador desaparece al pulsarlo?»**. Un sí graba el
    verify `target-gone` (el propio elemento desapareciendo es la confirmación);
    un no, `none`.

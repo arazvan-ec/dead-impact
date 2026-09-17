@@ -370,7 +370,9 @@ test('D2 setStatus muta la vista DENTRO de ui.run y descarta el texto repetido',
       overlay.setStatus('SCAN 0.81');
       overlay.setStatus('TAP 640,1200');
 
-      assert.deepEqual(estado.textos, ['SCAN 0.81', 'TAP 640,1200'],
+      // El primero lo escribe `crearBurbuja`: la línea de estado es además el
+      // asa, y vacía no se puede agarrar.
+      assert.deepEqual(estado.textos, ['arrastra aquí para mover', 'SCAN 0.81', 'TAP 640,1200'],
         'el texto igual al último se descarta: la burbuja no se repinta por frame');
       assert.equal(spies.uiRun - uiRunAlEmpezar, 2,
         'una sola `ui.run` por texto aceptado, y ninguna por el descartado');
@@ -526,6 +528,14 @@ test('D2 el botón 🛡 conmuta el dryRun global y repinta la burbuja', () => {
 
 const IDS_PICKER = ['lienzo', 'cancelar'];
 
+// Grabar abre DOS `rawWindow`: el picker y su marco de previsualización. Contar
+// todas convertiría cualquier ventana nueva en un fallo de los tests del
+// picker, que es lo que pasó al añadir el marco; lo que afirman es cuántos
+// PICKERS hay, y el picker es el único layout con lienzo.
+function pickers(spies) {
+  return spies.floaty.rawWindows.filter((ventana) => ventana.layout.indexOf('id="lienzo"') !== -1);
+}
+
 function conVistasHijasRaw(ids) {
   const original = floaty.rawWindow;
   floaty.rawWindow = function (layout) {
@@ -567,7 +577,7 @@ test('D3 ● abre el picker a pantalla completa y táctil, y arranca la máquina
     const recorder = recorderGuionizado([{ state: { phase: 'PICK_TRIGGER' } }]);
     const sesion = grabando(spies, { recorder: recorder });
 
-    assert.equal(spies.floaty.rawWindows.length, 1, 'el picker es una floaty.rawWindow');
+    assert.equal(pickers(spies).length, 1, 'el picker es una floaty.rawWindow');
     assert.deepEqual(sesion.picker.tamano, { width: -1, height: -1 },
       'setSize(-1,-1): a pantalla completa, o el juego recibe los toques de fuera');
     assert.equal(sesion.picker.touchable, true,
@@ -581,7 +591,7 @@ test('D3 ● dos veces no abre un segundo picker', () => {
   conMocks({}, (spies) => {
     const sesion = grabando(spies, {});
     spies.floaty.windows[0].record.emitir('click');
-    assert.equal(spies.floaty.rawWindows.length, 1);
+    assert.equal(pickers(spies).length, 1);
   });
 });
 
@@ -688,8 +698,8 @@ test('D3 tras cancelar, ● vuelve a abrir un picker nuevo', () => {
 
     spies.floaty.windows[0].record.emitir('click');
 
-    assert.equal(spies.floaty.rawWindows.length, 2);
-    assert.equal(spies.floaty.rawWindows[1].cerrada, false);
+    assert.equal(pickers(spies).length, 2);
+    assert.equal(pickers(spies)[1].cerrada, false);
   });
 });
 
@@ -781,8 +791,24 @@ test('D4 nada bloqueante corre en el handler: todo va al worker', () => {
     arrastrar(sesion.picker);
 
     const tipos = spies.eventos.slice(antes).map((e) => e.tipo);
-    assert.equal(tipos[0], 'threads.start',
-      `lo primero que hace el handler es encolar, no trabajar: ${tipos.join(',')}`);
+    // La regla es «nada BLOQUEANTE en el handler», no «nada en absoluto»:
+    // pintar es justo lo que tiene que hacerse ahí, porque las vistas solo se
+    // tocan desde el hilo de la interfaz. Lo que el handler no puede hacer es
+    // dormir, capturar o tocar disco antes de mandar el trabajo al worker.
+    //
+    // La aserción de antes («lo primero es `threads.start`») era un atajo que
+    // pasó a ser falso cuando el marco empezó a ocultarse ANTES de encolar la
+    // captura — y ese orden es deliberado: primero se quita el overlay, después
+    // se pide la foto.
+    const BLOQUEANTES = ['sleep', 'images.captureScreen', 'images.copy', 'images.clip',
+      'images.save', 'images.read', 'files.read', 'files.write', 'files.move',
+      'dialogs.confirm', 'dialogs.rawInput'];
+    const antesDelWorker = tipos.slice(0, tipos.indexOf('threads.start'));
+    assert.ok(tipos.indexOf('threads.start') !== -1, `el trabajo va a un worker: ${tipos.join(',')}`);
+    assert.deepEqual(antesDelWorker.filter((t) => BLOQUEANTES.indexOf(t) !== -1), [],
+      `el handler bloquea el hilo de la interfaz: ${tipos.join(',')}`);
+    assert.deepEqual(antesDelWorker.filter((t) => t !== 'ui.run'), [],
+      `antes de encolar, el handler solo pinta: ${tipos.join(',')}`);
     assert.equal(spies.threads.length, 1, 'un solo worker drena la cola entera');
     const enElWorker = spies.threads[0].eventos.map((e) => e.tipo);
     assert.ok(enElWorker.indexOf('sleep') !== -1, 'el sleep corre en el worker');
@@ -1383,6 +1409,12 @@ const RECT_DEL_ARRASTRE = [672, 1344, 384, 432];
 // lo que hace que la entrada lleve un `tapAt` concreto.
 const PUNTO_ACCION = { x: 300, y: 2000 };
 
+// La pregunta que cierra la lista de puntos. Se reconoce por el texto porque es
+// lo unico que distingue un `dialogs.confirm` de otro.
+function esLaDeOtroPunto(texto) {
+  return typeof texto === 'string' && texto.indexOf('otro punto') !== -1;
+}
+
 function mocksDeGrabacion(over) {
   return Object.assign({
     captureScreen: function () {
@@ -1397,7 +1429,11 @@ function mocksDeGrabacion(over) {
     matchTemplate: function () {
       return mocks.crearResultado([{ point: { x: 700, y: 1400 }, similarity: 0.93 }]);
     },
-    confirm: function () { return true; },
+    // Una sola grabación hace ya DOS preguntas distintas —«¿otro punto?» y
+    // «¿desaparece el disparador?»— y contestar que sí a las dos deja la
+    // grabación pidiendo puntos para siempre. El doble responde por texto, que
+    // es lo que el owner también lee.
+    confirm: function (texto) { return !esLaDeOtroPunto(texto); },
     rawInput: function () { return 'Bolsa de loot'; },
   }, over || {});
 }
@@ -1701,7 +1737,7 @@ test('D1 si el picker no abre, la burbuja sobrevive y no queda grabación a medi
     // Y se puede volver a intentar: no queda media grabación bloqueando el ●.
     floaty.rawWindow = original;
     spies.floaty.windows[0].record.emitir('click');
-    assert.equal(spies.floaty.rawWindows.length, 1, 'el segundo intento sí abre el picker');
+    assert.equal(pickers(spies).length, 1, 'el segundo intento sí abre el picker');
   });
 });
 
@@ -1721,5 +1757,645 @@ test('D6 el grabador se queda una COPIA del frame, no el del bucle', () => {
     assert.equal(spies.images.copy.length, 1,
       'sin copia, el frame que retiene el grabador es el que el bucle va a reciclar');
     assert.equal(spies.images.captureScreen, 1, 'y se captura una sola vez');
+  });
+});
+
+// --- F2: el marco de previsualización y el asa de la burbuja ---------------
+//
+// Las dos cosas que el dispositivo enseñó el 2026-09-16, con una sesión de
+// grabación que el owner leyó como una avería: el arrastre no dibujaba nada y
+// la burbuja tapaba justo lo que había que recuadrar, sin forma de apartarla.
+// Nada de esto lo veía la suite, porque ninguna afirmación decía qué VE quien
+// graba — solo qué recibe la máquina.
+
+// Los estados que la máquina produce durante un arrastre. Lo que el adaptador
+// mira para pintar es `phase` + `origin` + `rect`, y por eso van los tres.
+function arrastrando(rect) {
+  return { phase: 'PICK_TRIGGER', origin: { x: rect[0], y: rect[1] }, rect: rect };
+}
+
+const RECT_EN_CURSO = [100, 200, 300, 150];
+
+function guionDeMarco(finales) {
+  return [
+    { state: { phase: 'PICK_TRIGGER', origin: null, rect: null } },
+    { state: arrastrando([100, 200, 0, 0]) },
+    { state: arrastrando(RECT_EN_CURSO) },
+  ].concat(finales || []);
+}
+
+function arrastrePickerParcial(picker) {
+  picker.lienzo.emitir('touch', motionEvent(ACTION_DOWN, 100, 200));
+  picker.lienzo.emitir('touch', motionEvent(ACTION_MOVE, 400, 350));
+}
+
+test('F2 el arrastre se VE: el marco es una ventana con el rectángulo en curso', () => {
+  conMocks({}, (spies) => {
+    const sesion = grabando(spies, { recorder: recorderGuionizado(guionDeMarco()) });
+
+    arrastrePickerParcial(sesion.picker);
+
+    const marco = spies.floaty.rawWindows[1];
+    assert.ok(marco, 'sin marco, recuadrar es a ciegas hasta que el self-test lo rechaza');
+    assert.deepEqual(marco.posicion, { x: RECT_EN_CURSO[0], y: RECT_EN_CURSO[1] });
+    assert.deepEqual(marco.tamano, { width: RECT_EN_CURSO[2], height: RECT_EN_CURSO[3] });
+    assert.equal(marco.touchable, false,
+      'un marco que se comiera los toques dejaría al picker sin ver el arrastre que lo dibuja');
+  });
+});
+
+test('F2 el marco sigue al dedo en la MISMA ventana, y no se repinta si no cambia', () => {
+  conMocks({}, (spies) => {
+    const sesion = grabando(spies, {
+      recorder: recorderGuionizado(guionDeMarco([
+        { state: arrastrando([100, 200, 500, 400]) },
+        { state: arrastrando([100, 200, 500, 400]) },
+      ])),
+    });
+
+    arrastrePickerParcial(sesion.picker);
+    const marco = spies.floaty.rawWindows[1];
+    const trasElPrimero = marco.llamadas.length;
+
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_MOVE, 600, 600));
+
+    assert.equal(spies.floaty.rawWindows.length, 2,
+      'una ventana por arrastre: crear una por fotograma es una fuga a 60 Hz');
+    assert.deepEqual(marco.tamano, { width: 500, height: 400 });
+    const trasElSegundo = marco.llamadas.length;
+
+    // Mismo rectángulo: el dedo se ha movido dentro del mismo píxel redondeado.
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_MOVE, 600, 600));
+
+    assert.equal(marco.llamadas.length, trasElSegundo,
+      'reposicionar la ventana con el mismo rectángulo son 60 updateViewLayout por segundo para nada');
+    assert.ok(trasElSegundo > trasElPrimero, 'y un rectángulo distinto sí la mueve');
+  });
+});
+
+// La afirmación cara: el marco es overlay, y el overlay dentro del PNG es el
+// fallo que `HIDE_OVERLAY` antes de `CAPTURE` existe para evitar. Se mira el
+// estado REAL de la ventana en el instante de capturar, no que se llamara a
+// cerrarla.
+const marcoAlCapturar = {};
+
+test('F2 el marco NO está en pantalla cuando se captura: si no, sale dentro de la plantilla', () => {
+  let visto = null;
+  conMocks({
+    captureScreen: function () {
+      visto = marcoAlCapturar.ventana ? marcoAlCapturar.ventana.tamano : 'no se llegó a crear';
+      return mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+    },
+  }, (spies) => {
+    const sesion = grabando(spies, {
+      recorder: recorderGuionizado(guionDeMarco([{
+        state: { phase: 'CAPTURING', rect: RECT_EN_CURSO },
+        effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }],
+      }])),
+    });
+
+    arrastrePickerParcial(sesion.picker);
+    marcoAlCapturar.ventana = spies.floaty.rawWindows[1];
+    assert.deepEqual(marcoAlCapturar.ventana.tamano, { width: 300, height: 150 },
+      'el marco se veía antes del UP');
+
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 400, 350));
+
+    assert.deepEqual(visto, { width: 0, height: 0 },
+      'el marco seguía en pantalla en el instante de capturar: saldría dentro de la plantilla');
+  });
+});
+
+test('F2 elegido el punto, el marco pasa a señalar DÓNDE se va a pulsar', () => {
+  conMocks({}, (spies) => {
+    const sesion = grabando(spies, {
+      recorder: recorderGuionizado(guionDeMarco([
+        {
+          state: { phase: 'CAPTURING', rect: RECT_EN_CURSO },
+          effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }],
+        },
+        { state: { phase: 'PICK_ACTION', rect: RECT_EN_CURSO }, effects: [{ type: 'SHOW_OVERLAY' }] },
+        { state: { phase: 'ASK_VERIFY', rect: RECT_EN_CURSO, actionPoints: [{ x: 800, y: 1500 }] } },
+      ])),
+    });
+
+    arrastrePickerParcial(sesion.picker);
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 400, 350));
+
+    const marco = spies.floaty.rawWindows[1];
+    assert.deepEqual(marco.tamano, { width: 300, height: 150 },
+      'en PICK_ACTION el recuadro sigue a la vista: tocar dentro o fuera es la decisión de esta fase');
+
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 800, 1500));
+
+    // 40 dp por la densidad 3 del doble. En píxeles fijos, el cuadrado sale del
+    // tamaño de un dedo en un móvil denso y de un cartel en uno que no.
+    assert.deepEqual(marco.tamano, { width: 120, height: 120 },
+      'el punto se señala con un cuadrado, no con el rectángulo del disparador');
+    assert.deepEqual(marco.posicion, { x: 800 - 60, y: 1500 - 60 },
+      'centrado en el punto: es la única confirmación de que el toque se registró donde el owner creía');
+  });
+});
+
+test('F2 un punto DENTRO del disparador enseña el rectángulo: es lo que se va a pulsar', () => {
+  conMocks({}, (spies) => {
+    const sesion = grabando(spies, {
+      recorder: recorderGuionizado(guionDeMarco([
+        {
+          state: { phase: 'CAPTURING', rect: RECT_EN_CURSO },
+          effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }],
+        },
+        { state: { phase: 'PICK_ACTION', rect: RECT_EN_CURSO }, effects: [{ type: 'SHOW_OVERLAY' }] },
+        { state: { phase: 'ASK_VERIFY', rect: RECT_EN_CURSO, actionPoints: [null] } },
+      ])),
+    });
+
+    arrastrePickerParcial(sesion.picker);
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 400, 350));
+    // Dentro del rectángulo: un punto `null` es «pulsar el propio disparador».
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 150, 250));
+
+    const marco = spies.floaty.rawWindows[1];
+    assert.deepEqual(marco.tamano, { width: RECT_EN_CURSO[2], height: RECT_EN_CURSO[3] });
+  });
+});
+
+test('F2 cancelar cierra el marco: no queda una ventana sin dueño sobre el juego', () => {
+  conMocks({}, (spies) => {
+    const sesion = grabando(spies, {
+      recorder: recorderGuionizado(guionDeMarco([
+        { state: { phase: 'CANCELLED' }, effects: [{ type: 'SHOW_OVERLAY' }] },
+      ])),
+    });
+
+    arrastrePickerParcial(sesion.picker);
+    const marco = spies.floaty.rawWindows[1];
+
+    sesion.picker.cancelar.emitir('click');
+
+    assert.equal(marco.cerrada, true, 'el ✕ del picker se lleva también el marco');
+    assert.equal(sesion.picker.cerrada, true);
+  });
+});
+
+test('F2 que el marco no abra NO se lleva la grabación: es una ayuda, no una condición', () => {
+  conMocks({}, (spies) => {
+    const armado = dependencias({
+      log: spies.log,
+      recorder: recorderGuionizado(guionDeMarco([{
+        state: { phase: 'CAPTURING', rect: RECT_EN_CURSO },
+        effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }],
+      }])),
+    });
+    const overlay = cargarOverlay().createOverlay(armado.deps);
+    overlay.start();
+
+    // El marco nace justo DESPUÉS del picker, así que revienta la segunda
+    // ventana y no la primera. Es el fallo que el dispositivo dio con otro
+    // layout («view must not be null»), aquí sobre la ventana que menos
+    // importa: sin picker no se puede grabar, sin marco solo no se ve.
+    const original = floaty.rawWindow;
+    let ventanas = 0;
+    floaty.rawWindow = function (layout) {
+      ventanas += 1;
+      if (ventanas > 1) throw new Error('view must not be null');
+      return original(layout);
+    };
+    let picker = null;
+    try {
+      spies.floaty.windows[0].record.emitir('click');
+      picker = spies.floaty.rawWindows[0];
+      arrastrePickerParcial(picker);
+      picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 400, 350));
+    } finally {
+      floaty.rawWindow = original;
+    }
+
+    assert.equal(spies.floaty.rawWindows.length, 1, 'el marco no llegó a existir: solo está el picker');
+    assert.equal(spies.images.captureScreen, 1, 'la grabación siguió su curso sin previsualización');
+    assert.equal(picker.cerrada, false, 'y el picker sigue vivo');
+    assert.ok(spies.logs.some((linea) => /marco no abrió/.test(linea)),
+      `queda dicho por qué no se ve el recuadro: ${spies.logs.join(' | ')}`);
+  });
+});
+
+// --- F2: el asa ------------------------------------------------------------
+
+function conBurbuja(spies, over) {
+  const armado = dependencias(Object.assign({ log: spies.log }, over || {}));
+  const overlay = cargarOverlay().createOverlay(armado.deps);
+  overlay.start();
+  const ventana = spies.floaty.windows[0];
+  return { overlay: overlay, armado: armado, ventana: ventana, asa: ventana.estado };
+}
+
+test('F2 la burbuja se mueve arrastrando su línea de estado', () => {
+  conMocks({}, (spies) => {
+    const sesion = conBurbuja(spies);
+
+    // 8 y 120 dp por la densidad 3 del doble. Nace SEPARADA del borde superior:
+    // dentro de la franja de la barra de estado los toques se los queda Android
+    // y la burbuja se ve pero no responde (dispositivo, 2026-09-16).
+    assert.deepEqual(sesion.ventana.posicion, { x: 24, y: 360 });
+    assert.equal(sesion.asa.textos[0], 'arrastra aquí para mover',
+      'un `<text>` vacío no se puede agarrar: el asa tiene que decir que lo es');
+
+    sesion.asa.emitir('touch', motionEvent(ACTION_DOWN, 10, 310));
+    sesion.asa.emitir('touch', motionEvent(ACTION_MOVE, 60, 360));
+
+    assert.deepEqual(sesion.ventana.posicion, { x: 74, y: 410 },
+      'el desplazamiento se suma a la posición, no se salta a la del dedo');
+  });
+});
+
+test('F2 la burbuja no se puede sacar de la pantalla: con ella se irían ■ y 🛡', () => {
+  conMocks({}, (spies) => {
+    const sesion = conBurbuja(spies);
+
+    sesion.asa.emitir('touch', motionEvent(ACTION_DOWN, 10, 310));
+    sesion.asa.emitir('touch', motionEvent(ACTION_MOVE, 9000, 9000));
+
+    // El margen NO es un número en píxeles escrito a mano: son las medidas del
+    // layout (dp) por la densidad del dispositivo. Con el doble —1080x2400 y
+    // densidad 3— eso deja dentro los cuatro primeros controles (●▶■🛡) de
+    // ancho, (38*4 + 4) * 3 = 468 px, y la burbuja entera de alto,
+    // (24 + 38 + 8) * 3 = 210 px. Escrito en dp, como estaba, la burbuja se iba
+    // de la pantalla igual y el test lo daba por bueno.
+    assert.deepEqual(sesion.ventana.posicion, { x: 1080 - 468, y: 2400 - 210 });
+
+    sesion.asa.emitir('touch', motionEvent(ACTION_MOVE, -9000, -9000));
+
+    // Arriba el suelo NO es 0: son los 56 dp de la barra de estado por la
+    // densidad. Ahí el sistema se queda el toque, así que una burbuja en esa
+    // franja está tan inalcanzable como fuera de la pantalla, solo que se ve.
+    assert.deepEqual(sesion.ventana.posicion, { x: 0, y: 168 });
+  });
+});
+
+test('F2 sin DOWN previo no hay arrastre, y tras el UP tampoco', () => {
+  conMocks({}, (spies) => {
+    const sesion = conBurbuja(spies);
+
+    const sueltoAntes = sesion.asa.handlers.touch[0](motionEvent(ACTION_MOVE, 500, 500));
+    assert.equal(sueltoAntes, false, 'un MOVE sin ancla saltaría a la posición absoluta del dedo');
+    assert.deepEqual(sesion.ventana.posicion, { x: 24, y: 360 });
+
+    sesion.asa.emitir('touch', motionEvent(ACTION_DOWN, 10, 310));
+    sesion.asa.emitir('touch', motionEvent(ACTION_MOVE, 60, 360));
+    sesion.asa.emitir('touch', motionEvent(ACTION_UP, 60, 360));
+    sesion.asa.emitir('touch', motionEvent(ACTION_MOVE, 900, 900));
+
+    assert.deepEqual(sesion.ventana.posicion, { x: 74, y: 410 },
+      'soltada el asa, el dedo ya no la lleva');
+  });
+});
+
+test('F2 el asa consume su gesto y no emite ningún comando', () => {
+  conMocks({}, (spies) => {
+    const sesion = conBurbuja(spies);
+    const comandos = [];
+    sesion.overlay.onCommand((nombre) => { comandos.push(nombre); });
+
+    const abajo = sesion.asa.handlers.touch[0](motionEvent(ACTION_DOWN, 10, 310));
+    const movido = sesion.asa.handlers.touch[0](motionEvent(ACTION_MOVE, 60, 360));
+    const arriba = sesion.asa.handlers.touch[0](motionEvent(ACTION_UP, 60, 360));
+    const raro = sesion.asa.handlers.touch[0](motionEvent(ACTION_CANCEL, 60, 360));
+
+    assert.deepEqual([abajo, movido, arriba], [true, true, true],
+      'devolver false dejaría el gesto a medias entre Android y la burbuja');
+    assert.equal(raro, false, 'lo que no es DOWN, MOVE ni UP no se consume a ciegas');
+    assert.deepEqual(comandos, [], 'mover la burbuja no es pulsar ninguno de sus botones');
+  });
+});
+
+// El modo de fallo que el dispositivo dio de verdad (2026-09-14) no es que
+// `rawWindow` lance: es que DEVUELVE la ventana y lanza `setTouchable` porque el
+// layout no llegó a inflarse. La diferencia importa — la ventana ya está en
+// pantalla — y es la que separa «se graba sin previsualización» de «queda un
+// rectángulo verde sobre el juego que nadie puede cerrar».
+test('F2 si el layout del marco no infla, la ventana creada se CIERRA y no queda huérfana', () => {
+  conMocks({}, (spies) => {
+    const armado = dependencias({
+      log: spies.log,
+      recorder: recorderGuionizado(guionDeMarco([{
+        state: { phase: 'CAPTURING', rect: RECT_EN_CURSO },
+        effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }],
+      }])),
+    });
+    const overlay = cargarOverlay().createOverlay(armado.deps);
+    overlay.start();
+
+    const original = floaty.rawWindow;
+    let ventanas = 0;
+    floaty.rawWindow = function (layout) {
+      const ventana = original(layout);
+      ventanas += 1;
+      if (ventanas > 1) {
+        ventana.setTouchable = function () { throw new Error('view must not be null'); };
+      }
+      return ventana;
+    };
+    let picker = null;
+    try {
+      spies.floaty.windows[0].record.emitir('click');
+      picker = spies.floaty.rawWindows[0];
+      arrastrePickerParcial(picker);
+      picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 400, 350));
+    } finally {
+      floaty.rawWindow = original;
+    }
+
+    const huerfana = spies.floaty.rawWindows[1];
+    assert.ok(huerfana, 'la ventana llegó a crearse: es justo el caso que hay que limpiar');
+    assert.equal(huerfana.cerrada, true,
+      'sin cerrarla queda visible sobre el juego y sin referencia: no la alcanzan ni ocultarMarco, ni cerrarMarco, ni release');
+    assert.equal(spies.images.captureScreen, 1, 'y la grabación siguió su curso');
+    assert.equal(picker.cerrada, false);
+  });
+});
+
+// La invariante que cierra los dos agujeros de golpe: no basta con que el marco
+// que el adaptador controla esté oculto — es que NINGUNA ventana puede estar
+// visible cuando se dispara la foto, incluida una que se haya quedado sin dueño.
+test('F2 en el instante de capturar no hay NINGUNA ventana visible', () => {
+  let visibles = null;
+  conMocks({
+    captureScreen: function () {
+      visibles = ventanasAbiertas.lista
+        .filter((v) => !v.cerrada && v.tamano !== null
+          && !(v.tamano.width === 0 && v.tamano.height === 0))
+        .map((v) => v.layout.slice(0, 40));
+      return mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+    },
+  }, (spies) => {
+    const sesion = grabando(spies, {
+      recorder: recorderGuionizado(guionDeMarco([{
+        state: { phase: 'CAPTURING', rect: RECT_EN_CURSO },
+        effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }],
+      }])),
+    });
+    ventanasAbiertas.lista = spies.floaty.rawWindows.concat(spies.floaty.windows);
+
+    arrastrePickerParcial(sesion.picker);
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 400, 350));
+
+    assert.deepEqual(visibles, [],
+      'lo que siga en pantalla acaba dentro del PNG de la plantilla');
+  });
+});
+
+const ventanasAbiertas = { lista: [] };
+
+test('F2 si la pantalla gira, la burbuja vuelve a estar a mano', () => {
+  conMocks({}, (spies) => {
+    const sesion = conBurbuja(spies);
+
+    // Abajo del todo en vertical: válido mientras la pantalla mida 2400.
+    sesion.asa.emitir('touch', motionEvent(ACTION_DOWN, 30, 370));
+    sesion.asa.emitir('touch', motionEvent(ACTION_MOVE, 30, 9000));
+    sesion.asa.emitir('touch', motionEvent(ACTION_UP, 30, 9000));
+    assert.deepEqual(sesion.ventana.posicion, { x: 24, y: 2400 - 210 });
+
+    // El juego gira el móvil, que es el caso normal de este repo.
+    device.width = 2400;
+    device.height = 1080;
+    const latido = spies.timers.intervalos[0];
+    latido.fn();
+
+    assert.ok(sesion.ventana.posicion.y <= 1080 - 210,
+      `en horizontal, y=${sesion.ventana.posicion.y} deja la burbuja fuera de una pantalla de 1080: `
+        + 'ni ■, ni 🛡, ni ✕, ni el asa para traerla de vuelta');
+  });
+});
+
+test('F2 un ACTION_CANCEL a mitad de arrastre termina el gesto: nada de saltos', () => {
+  conMocks({}, (spies) => {
+    const sesion = conBurbuja(spies);
+
+    sesion.asa.emitir('touch', motionEvent(ACTION_DOWN, 10, 310));
+    sesion.asa.emitir('touch', motionEvent(ACTION_MOVE, 60, 360));
+    // Android manda ACTION_CANCEL justo cuando la ventana se mueve bajo el dedo,
+    // que es lo que hace este gesto.
+    sesion.asa.emitir('touch', motionEvent(ACTION_CANCEL, 60, 360));
+    const trasCancelar = sesion.ventana.posicion;
+
+    // Con el ancla vieja retenida, este MOVE huérfano daría un salto.
+    sesion.asa.emitir('touch', motionEvent(ACTION_MOVE, 900, 900));
+
+    assert.deepEqual(sesion.ventana.posicion, trasCancelar,
+      'el gesto terminó al cancelarse: el dedo ya no la lleva');
+  });
+});
+
+test('F2 con la máquina REAL el marco enseña el rectángulo ya normalizado', () => {
+  conMocks(mocksDeGrabacion(), (spies) => {
+    const sesion = conModulosReales(spies);
+
+    // Arrastre hacia ARRIBA y a la IZQUIERDA: el caso que produce lados
+    // negativos si alguien normaliza por su cuenta. El marco no normaliza nada
+    // —lee `state.rect`— y por eso este test es el que detecta que los dos
+    // lados de ese contrato dejen de encajar.
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_DOWN, 900, 1700));
+    sesion.picker.lienzo.emitir('touch', motionEvent(ACTION_MOVE, 600, 1300));
+
+    const marco = spies.floaty.rawWindows[1];
+    assert.deepEqual(marco.posicion, { x: 600, y: 1300 }, 'la esquina es la menor de las dos');
+    assert.deepEqual(marco.tamano, { width: 300, height: 400 }, 'y los lados, positivos');
+  });
+});
+
+// --- T8: grabar una SECUENCIA sin salir del juego --------------------------
+//
+// La máquina (`recorder-machine`) captura ya N puntos y avisa de cada uno; lo
+// que se afirma aquí es lo que el owner ve mientras los marca, que es lo único
+// que este lado puede estropear: el marco, el canal del aviso, el picker que
+// sigue comiéndose los toques y que al capturar no queda nada en pantalla.
+
+// Los puntos de una secuencia: FUERA del rectángulo del arrastre
+// ([672, 1344, 384, 432]), porque un toque dentro es «pulsar el disparador» y
+// eso solo vale para el primero.
+const PUNTOS_SECUENCIA = [{ x: 300, y: 2000 }, { x: 320, y: 2100 }, { x: 340, y: 2200 }];
+
+// Contesta «sí» a «¿otro punto?» tantas veces como puntos queden por marcar, y
+// «sí» a todo lo demás (el verify). Un doble que contestara siempre lo mismo
+// dejaría la grabación pidiendo puntos hasta el techo de la máquina.
+function confirmDeSecuencia(cuantos, alPreguntar) {
+  let restantes = cuantos - 1;
+  return function (texto) {
+    if (!esLaDeOtroPunto(texto)) return true;
+    if (alPreguntar) alPreguntar(restantes);
+    if (restantes <= 0) return false;
+    restantes -= 1;
+    return true;
+  };
+}
+
+// El arrastre del disparador y luego un toque por punto de acción.
+function grabarSecuencia(sesion, puntos) {
+  const picker = sesion.picker;
+  picker.lienzo.emitir('touch', motionEvent(ACTION_DOWN, ARRASTRE.desde.x, ARRASTRE.desde.y));
+  picker.lienzo.emitir('touch', motionEvent(ACTION_MOVE, 900, 1600));
+  picker.lienzo.emitir('touch', motionEvent(ACTION_UP, ARRASTRE.hasta.x, ARRASTRE.hasta.y));
+  puntos.forEach((punto) => {
+    picker.lienzo.emitir('touch', motionEvent(ACTION_UP, punto.x, punto.y));
+  });
+}
+
+test('T8 e2e: tres toques y dos «sí» dejan grabada una secuencia de tres pasos', () => {
+  conMocks(mocksDeGrabacion({ confirm: confirmDeSecuencia(3) }), (spies) => {
+    const sesion = conModulosReales(spies);
+
+    grabarSecuencia(sesion, PUNTOS_SECUENCIA);
+
+    const entrada = entradaPersistida(spies)['bolsa-de-loot'];
+    assert.deepEqual(entrada.tapSequence, PUNTOS_SECUENCIA,
+      'el orden grabado es el orden en que se tocó');
+    assert.equal(Object.prototype.hasOwnProperty.call(entrada, 'tapAt'), false,
+      'tapAt y tapSequence son excluyentes: con las dos, la entrada entera se va a cuarentena');
+  });
+});
+
+test('T8 mientras se pregunta por el siguiente punto, el marco señala el que se acaba de marcar', () => {
+  // Es la fase en la que el owner tiene que decidir si hay otro punto, y lo
+  // único que le permite decidirlo es ver dónde cayó el anterior. Se mira
+  // DENTRO de la pregunta: en cuanto contesta que sí, el marco vuelve al
+  // recuadro para el toque siguiente.
+  const señalado = [];
+  conMocks(mocksDeGrabacion({
+    confirm: confirmDeSecuencia(3, function () {
+      const marco = ventanasAbiertas.lista[ventanasAbiertas.lista.length - 1];
+      señalado.push({ posicion: marco.posicion, tamano: marco.tamano });
+    }),
+  }), (spies) => {
+    const sesion = conModulosReales(spies);
+    ventanasAbiertas.lista = spies.floaty.rawWindows;
+
+    grabarSecuencia(sesion, PUNTOS_SECUENCIA);
+
+    // 40 dp por la densidad 3 del doble, centrado en el punto.
+    assert.deepEqual(señalado, PUNTOS_SECUENCIA.map((punto) => ({
+      posicion: { x: punto.x - 60, y: punto.y - 60 },
+      tamano: { width: 120, height: 120 },
+    })), 'el marco va un paso por detrás o se queda en el primero: los demás se marcan a ciegas');
+  });
+});
+
+test('T8 entre punto y punto el marco vuelve al recuadro: dentro y fuera siguen siendo dos cosas', () => {
+  // Tocar DENTRO del disparador es «pulsar el punto del match» y solo vale para
+  // el primer paso; para los demás la máquina lo rechaza. Ver el rectángulo es
+  // lo que hace esa frontera visible mientras se marca el punto siguiente.
+  let alSiguienteToque = null;
+  conMocks(mocksDeGrabacion({ confirm: confirmDeSecuencia(2) }), (spies) => {
+    const sesion = conModulosReales(spies);
+    const picker = sesion.picker;
+
+    picker.lienzo.emitir('touch', motionEvent(ACTION_DOWN, ARRASTRE.desde.x, ARRASTRE.desde.y));
+    picker.lienzo.emitir('touch', motionEvent(ACTION_MOVE, 900, 1600));
+    picker.lienzo.emitir('touch', motionEvent(ACTION_UP, ARRASTRE.hasta.x, ARRASTRE.hasta.y));
+    picker.lienzo.emitir('touch', motionEvent(ACTION_UP, PUNTOS_SECUENCIA[0].x, PUNTOS_SECUENCIA[0].y));
+
+    const marco = spies.floaty.rawWindows[1];
+    alSiguienteToque = { posicion: marco.posicion, tamano: marco.tamano };
+    picker.lienzo.emitir('touch', motionEvent(ACTION_UP, PUNTOS_SECUENCIA[1].x, PUNTOS_SECUENCIA[1].y));
+
+    assert.deepEqual(alSiguienteToque, {
+      posicion: { x: RECT_DEL_ARRASTRE[0], y: RECT_DEL_ARRASTRE[1] },
+      tamano: { width: RECT_DEL_ARRASTRE[2], height: RECT_DEL_ARRASTRE[3] },
+    });
+  });
+});
+
+test('T8 el aviso de cada punto va por la línea de la burbuja, NUNCA por toast', () => {
+  // Spec §N: un toast es ventana del SISTEMA, `HIDE_OVERLAY` no lo retira y
+  // `captureScreen` lo mete dentro del PNG. La línea de la burbuja es overlay
+  // nuestro, y por eso sí se retira antes de capturar.
+  conMocks(mocksDeGrabacion({ confirm: confirmDeSecuencia(3) }), (spies) => {
+    const sesion = conModulosReales(spies);
+
+    grabarSecuencia(sesion, PUNTOS_SECUENCIA);
+
+    const linea = spies.floaty.windows[0].estado.textos;
+    const delPunto = linea.filter((texto) => /punto/i.test(texto));
+    assert.equal(delPunto.length, PUNTOS_SECUENCIA.length - 1,
+      `un aviso por cada punto que queda por marcar: ${JSON.stringify(linea)}`);
+    assert.notEqual(delPunto[0], delPunto[1], 'el aviso numera: repetido no dice en qué paso se está');
+    spies.toasts.forEach((mensaje) => {
+      assert.ok(!/punto/i.test(mensaje), `el aviso «${mensaje}» saldría dentro de la plantilla`);
+    });
+  });
+});
+
+// El picker de la sesión en curso, para poder mirarlo DESDE dentro del diálogo.
+let pickerVivo = null;
+
+test('T8 el picker sigue comiéndose los toques mientras se marcan los puntos', () => {
+  // La salvaguarda «grabar nunca pulsa» (spec §S) dura toda la grabación, y una
+  // secuencia la alarga a N toques más una pregunta entre cada dos. Un picker
+  // que se encogiera o dejara de ser táctil ahí en medio mandaría los toques al
+  // juego — con el juego respondiendo a cada punto que se marca.
+  const alPreguntar = [];
+  conMocks(mocksDeGrabacion({
+    confirm: confirmDeSecuencia(3, function () {
+      alPreguntar.push({ touchable: pickerVivo.touchable, tamano: pickerVivo.tamano });
+    }),
+  }), (spies) => {
+    const sesion = conModulosReales(spies);
+    pickerVivo = sesion.picker;
+
+    grabarSecuencia(sesion, PUNTOS_SECUENCIA);
+
+    assert.deepEqual(alPreguntar, PUNTOS_SECUENCIA.map(() => ({
+      touchable: true, tamano: { width: -1, height: -1 },
+    })), 'entre punto y punto el picker tiene que seguir a pantalla completa y táctil');
+    // Y se cierra al terminar, no antes: dejarlo abierto sería un móvil que no
+    // responde a nada.
+    assert.equal(sesion.picker.cerrada, true, 'terminada la grabación, el picker se va');
+  });
+});
+
+test('T8 grabando una secuencia, en el instante de capturar no hay NINGUNA ventana visible', () => {
+  // La salvaguarda más cara del repo, afirmada sobre el flujo nuevo y con la
+  // máquina REAL: mira el estado de las ventanas justo dentro de
+  // `captureScreen`, no que se llamara a ocultar.
+  let visibles = null;
+  conMocks(mocksDeGrabacion({
+    confirm: confirmDeSecuencia(3),
+    captureScreen: function () {
+      visibles = ventanasAbiertas.lista
+        .filter((v) => !v.cerrada && v.tamano !== null
+          && !(v.tamano.width === 0 && v.tamano.height === 0))
+        .map((v) => v.layout.slice(0, 40));
+      return mocks.crearImagen({ width: 1080, height: 2400, nombre: 'frame' });
+    },
+  }), (spies) => {
+    const sesion = conModulosReales(spies);
+    ventanasAbiertas.lista = spies.floaty.rawWindows.concat(spies.floaty.windows);
+
+    grabarSecuencia(sesion, PUNTOS_SECUENCIA);
+
+    assert.deepEqual(visibles, [], 'lo que siga en pantalla acaba dentro del PNG de la plantilla');
+  });
+});
+
+test('T8 un segundo punto DENTRO del disparador se rechaza sin tirar la secuencia', () => {
+  // La máquina lo rechaza (un paso ciego no tiene match al que anclarse) y este
+  // lado tiene que dejar seguir: el picker abierto, el punto anterior intacto y
+  // el toque siguiente contando como el paso 2.
+  conMocks(mocksDeGrabacion({ confirm: confirmDeSecuencia(2) }), (spies) => {
+    const sesion = conModulosReales(spies);
+    const picker = sesion.picker;
+
+    picker.lienzo.emitir('touch', motionEvent(ACTION_DOWN, ARRASTRE.desde.x, ARRASTRE.desde.y));
+    picker.lienzo.emitir('touch', motionEvent(ACTION_MOVE, 900, 1600));
+    picker.lienzo.emitir('touch', motionEvent(ACTION_UP, ARRASTRE.hasta.x, ARRASTRE.hasta.y));
+    picker.lienzo.emitir('touch', motionEvent(ACTION_UP, PUNTOS_SECUENCIA[0].x, PUNTOS_SECUENCIA[0].y));
+    // Dentro del rectángulo del disparador: para el paso 2 no vale.
+    picker.lienzo.emitir('touch', motionEvent(ACTION_UP, 864, 1560));
+    assert.equal(picker.cerrada, false, 'un toque rechazado no cierra la grabación');
+    picker.lienzo.emitir('touch', motionEvent(ACTION_UP, PUNTOS_SECUENCIA[1].x, PUNTOS_SECUENCIA[1].y));
+
+    assert.deepEqual(entradaPersistida(spies)['bolsa-de-loot'].tapSequence,
+      [PUNTOS_SECUENCIA[0], PUNTOS_SECUENCIA[1]],
+      'el toque ilegal no entra en la secuencia, y el siguiente sigue siendo el paso 2');
   });
 });

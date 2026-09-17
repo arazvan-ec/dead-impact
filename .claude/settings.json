@@ -88,6 +88,16 @@
           }
         ],
         "matcher": "mcp__.*__create_session|Agent|Task"
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/flywheel/bin/read-meter.sh",
+            "timeout": 5
+          }
+        ],
+        "matcher": ".*"
       }
     ]
   }

@@ -13,6 +13,11 @@ núcleo puro, adaptadores de AutoJS6, bucle de ejecución y `main.js` como
 composition root, con la suite (`bash run-tests.sh`, cero dependencias) en
 verde.
 
+Para verlo funcionando sin móvil: `node demo/close-loot-bag.js` corre `main.js`
+y todo `src/` contra un dispositivo de mentira y un juego simulado, y afirma en
+verde lo que tiene que pasar (sale 1 si algo falla). Lo que la demo no alcanza
+es justo lo de la lista de abajo.
+
 Lo que **no** puede hacer Node y queda pendiente del móvil:
 
 - El PNG real de la plantilla (`assets/templates/close-loot-bag@<WxH>.png`): hay

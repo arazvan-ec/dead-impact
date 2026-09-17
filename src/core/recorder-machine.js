@@ -16,6 +16,61 @@
 // necesitan `minRectPx`, `regionMarginPx` y `defaultThreshold`. `step` solo lee
 // `state.settings`, nunca lo escribe, asi que el state sigue siendo congelable.
 
+// Los avisos de progreso de la grabacion. Entre el ● y la primera pregunta no
+// hay NADA en pantalla que diga en que paso esta: el picker no pinta, el
+// arrastre no deja rastro y la captura dura 80 ms. El 2026-09-16 eso dejo al
+// owner convencido de que el grabador no arrancaba —cuando arrancaba, tomaba su
+// recuadro y llegaba hasta la pregunta del verify—, asi que la falta de aviso
+// no es una incomodidad: es lo que hace que una grabacion correcta se lea como
+// una averia.
+//
+// Viven aqui y no en el adaptador porque los avisos de rechazo de este mismo
+// flujo (recuadro pequeño, nombre rechazado, self-test fallido) ya viven aqui.
+// Partirlos entre los dos modulos es como se acaba con dos voces distintas
+// contando el mismo paso.
+//
+// Van por `STATUS` y no por `TOAST`, y esa diferencia es una salvaguarda, no
+// un detalle de canal: un toast es una ventana del SISTEMA que `HIDE_OVERLAY`
+// no puede retirar, dura unos dos segundos y `images.captureScreen` lo captura
+// igual que a la burbuja. El aviso del paso 1 sale justo antes del arrastre,
+// asi que un recuadro rapido lo mete DENTRO del PNG — y el self-test lo compara
+// contra ese mismo frame, da casi 1.0, lo da por bueno y la automatizacion no
+// vuelve a hacer match nunca en una partida real. Silencioso y caro.
+//
+// `STATUS` escribe en la linea de la burbuja, que es overlay nuestro y por
+// tanto SI se retira antes de capturar. Los avisos de rechazo de mas abajo
+// siguen en `TOAST`: no los introdujo este cambio y tienen el mismo riesgo en
+// su camino de reintento — esta anotado y pendiente, no resuelto aqui.
+const PASO_TRIGGER = '1/3 · Arrastra un recuadro sobre lo que hay que detectar';
+const PASO_ACCION = '2/3 · Recuadro tomado. Ahora toca donde hay que pulsar';
+
+// Los puntos de una secuencia se marcan uno detras de otro, y entre uno y el
+// siguiente no hay dialogo abierto: sin este aviso el picker vuelve a estar
+// transparente y el owner no sabe si el punto anterior se registro ni cuantos
+// lleva. El «2/3» no cambia porque todos los puntos son la MISMA etapa del
+// flujo (recuadro → puntos → nombre); lo que numera es el punto.
+function textoDeSiguientePunto(numero) {
+  return '2/3 · Punto ' + numero + ': toca donde hay que pulsar despues';
+}
+
+// El techo de pasos de una secuencia. La fuente es `.claude/flywheel/DATA.md`
+// §Schema (2..8 pasos) y quien lo VALIDA es `config-validate`, asi que este 8
+// es una segunda copia del mismo numero. No se importa de alli porque ese
+// fichero se esta escribiendo en paralelo (Stream A) y hoy no exporta el
+// limite; unificarlos es nota de contrato para la integracion, no trabajo de
+// este job. Lo que no puede pasar es que el grabador escriba una entrada que
+// el validador manda a cuarentena.
+const MAX_PUNTOS = 8;
+
+// Se avisa al llegar al techo en vez de callar: lo que el owner ve si no es que
+// la pregunta de «otro punto?» deja de aparecer, y eso se lee como una averia.
+const AVISO_LIMITE = 'Ocho puntos es el maximo de una secuencia: seguimos con el resto';
+
+// Spec §E: un paso `null` —«pulsa el punto del match»— solo vale el PRIMERO.
+// El overlay traduce a `null` TODO toque dentro del recuadro, asi que sin esta
+// puerta el segundo punto marcado ahi dentro se grabaria como un `null` ilegal.
+const AVISO_PUNTO_DENTRO = 'Solo el primer punto puede ser el del disparador: toca FUERA del recuadro';
+
 // Copia superficial del state con los campos indicados sobrescritos: `step`
 // jamas muta su entrada.
 function conCambiosRec(state, cambios) {
@@ -64,20 +119,31 @@ function conMargen(rect, margen) {
 function entradaDe(state, event) {
   const settings = state.settings;
   const base = { width: state.frame.width, height: state.frame.height };
-  return {
+  const puntos = state.actionPoints;
+  const entrada = {
     template: 'assets/templates/' + event.id + '@' + base.width + 'x' + base.height + '.png',
     region: recortarAPantalla(conMargen(state.rect, settings.regionMarginPx), state.frame),
     threshold: settings.defaultThreshold,
     // A1-D2: toda automatizacion nace en `detect`, SIEMPRE. Grabar nunca pulsa.
     mode: 'detect',
     name: event.text,
-    tapAt: state.actionPoint,
     baseResolution: base,
     // `targetId` va aunque parezca redundante: `effective` lanza si no coincide
     // con el id del target, y sin el la task embebida no tendria la misma forma
     // que un `src/tasks/<id>.js`.
     task: { targetId: event.id, verify: state.verify },
   };
+
+  // `tapAt` y `tapSequence` son EXCLUYENTES (spec §E), asi que la entrada lleva
+  // uno de los dos y nunca los dos. UN punto es un `tapAt` —eso no es una
+  // secuencia, es la grabacion de siempre— y por eso una automatizacion de un
+  // toque sale hoy campo por campo igual que antes de que `tapSequence`
+  // existiera. La lista se copia: el registro que se persiste no comparte
+  // array con el state del que salio.
+  if (puntos.length > 1) entrada.tapSequence = puntos.slice();
+  else entrada.tapAt = puntos.length ? puntos[0] : null;
+
+  return entrada;
 }
 
 // El id ya existe y la grabacion no puede seguir con ese nombre. Son dos
@@ -113,7 +179,11 @@ function initRecorder(settings) {
     // un arrastre que cruza su propio origen no se puede recalcular. Anotado en
     // el PR.
     origin: null,
-    actionPoint: null,
+    // Los puntos de accion, EN ORDEN. Es una lista y no un punto suelto desde
+    // `tap-sequence`: uno solo sigue saliendo como `tapAt` y dos o mas como
+    // `tapSequence`. Un campo unico y no un punto «en curso» mas la lista,
+    // porque dos sitios contando lo mismo acaban discrepando.
+    actionPoints: [],
     verify: null,
     frame: null,
     // La entrada que construye la regla 5 y consume la regla 6. Tampoco esta en
@@ -143,7 +213,10 @@ function stepRecorder(state, event) {
   }
 
   if (event.type === 'START' && state.phase === 'IDLE') {
-    return { state: conCambiosRec(state, { phase: 'PICK_TRIGGER' }), effects: [] };
+    return {
+      state: conCambiosRec(state, { phase: 'PICK_TRIGGER' }),
+      effects: [{ type: 'STATUS', text: PASO_TRIGGER }],
+    };
   }
 
   // Reglas 2-3: el arrastre que delimita el disparador. Solo en PICK_TRIGGER, y
@@ -194,14 +267,61 @@ function stepRecorder(state, event) {
         frame: event.frame,
         rect: recortarAPantalla(state.rect, event.frame),
       }),
-      effects: [{ type: 'SHOW_OVERLAY' }],
+      // El aviso va DETRAS del `SHOW_OVERLAY`: primero vuelve la interfaz y
+      // luego se dice que toca. Al reves el toast sale sobre una pantalla que
+      // todavia no ha recuperado ni la burbuja.
+      effects: [{ type: 'SHOW_OVERLAY' }, { type: 'STATUS', text: PASO_ACCION }],
     };
   }
 
   // `point: null` = pulsar el propio disparador, es decir el punto del match.
+  //
+  // Con `tap-sequence` cada ACTION anade UN punto a la lista y la grabacion
+  // vuelve a preguntar si hay otro. El bucle PICK_ACTION → ASK_MORE →
+  // PICK_ACTION es lo que convierte «captura un punto» en «captura N».
   if (event.type === 'ACTION' && state.phase === 'PICK_ACTION') {
+    // Spec §E: los pasos que no son el primero son ciegos y no tienen match al
+    // que anclarse, asi que `null` no vale ahi. Se avisa y se sigue en la misma
+    // fase: el punto anterior ya esta tomado y volver a empezar por un toque
+    // mal puesto seria tirar la secuencia entera.
+    if (event.point === null && state.actionPoints.length > 0) {
+      return { state: state, effects: [{ type: 'TOAST', text: AVISO_PUNTO_DENTRO }] };
+    }
+
+    // `concat` y no `push`: el state llega congelado (el test de pureza lo
+    // congela en cada paso) y mutarlo lanzaria.
+    const puntos = state.actionPoints.concat([event.point]);
+
+    // El techo se aplica al TOMAR el punto y no al preguntar: llegado el
+    // ultimo, preguntar «otro?» seria ofrecer algo que ya no se puede dar.
+    if (puntos.length >= MAX_PUNTOS) {
+      return {
+        state: conCambiosRec(state, { phase: 'ASK_VERIFY', actionPoints: puntos }),
+        effects: [{ type: 'STATUS', text: AVISO_LIMITE }, { type: 'ASK_VERIFY' }],
+      };
+    }
+
     return {
-      state: conCambiosRec(state, { phase: 'ASK_VERIFY', actionPoint: event.point }),
+      state: conCambiosRec(state, { phase: 'ASK_MORE', actionPoints: puntos }),
+      effects: [{ type: 'ASK_MORE' }],
+    };
+  }
+
+  // El evento de «ya esta» del spec §O.4: es lo unico que cierra la lista de
+  // puntos, porque la maquina no puede saber cuantos son.
+  //
+  // No hay minimo de dos, y es deliberado: un solo punto es un `tapAt` y no una
+  // secuencia (spec §O.4), asi que el «no» de la primera pregunta deja
+  // exactamente la grabacion que habia antes de este spec.
+  if (event.type === 'MORE' && state.phase === 'ASK_MORE') {
+    if (event.more) {
+      return {
+        state: conCambiosRec(state, { phase: 'PICK_ACTION' }),
+        effects: [{ type: 'STATUS', text: textoDeSiguientePunto(state.actionPoints.length + 1) }],
+      };
+    }
+    return {
+      state: conCambiosRec(state, { phase: 'ASK_VERIFY' }),
       effects: [{ type: 'ASK_VERIFY' }],
     };
   }
