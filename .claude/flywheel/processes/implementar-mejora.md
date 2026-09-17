@@ -1,7 +1,7 @@
 ---
 name: implementar-mejora
 kind: process
-version: 1
+version: 2
 created: 2026-09-17
 persistence: git-nativo — `docs/MEJORAS.md` (forma de la entrada en `.claude/flywheel/DATA.md` §Schema; acceso y convenciones en el mismo fichero)
 metric: "`bash run-tests.sh` sale 0 y `grep` sobre la línea `<!-- fw-mejora: id=<id>; ... -->` de `docs/MEJORAS.md` confirma el `estado` que la salida declara"
@@ -65,12 +65,21 @@ Invocación: `/flywheel-run implementar-mejora <id> [reabrir=si]`.
    `bash run-tests.sh` sale 0. El comando que lo comprueba se cita literal en la
    salida, con su resultado. Prohibidas las dos salidas fáciles: ablandar el
    `Check` para que pase, y declarar hecho sobre un gate en rojo.
-7. **Commit atómico y actualización del estado.** Un commit por mejora, con
-   mensaje descriptivo, y push. Después, reescribir la línea
-   `<!-- fw-mejora: ... -->` de la entrada con `estado=hecha`, su `commit=<sha>`
-   y su `fecha`, y añadir bajo la entrada lo que se hizo. El estado se actualiza
-   **después** del commit del trabajo, nunca antes: hasta que el trabajo
-   aterriza (§Access de `DATA.md`) no hay nada que declarar.
+7. **Cerrar el run por su ruta, sin declarar más de lo que ha aterrizado.**
+   - `[directo]` — commit atómico de la mejora, con mensaje descriptivo, y push.
+     Después, reescribir su línea `<!-- fw-mejora: ... -->` con `estado=hecha`,
+     su `commit=<sha>` y su `fecha`, y añadir bajo la entrada lo que se hizo. El
+     estado se actualiza **después** del commit del trabajo, nunca antes: hasta
+     que el trabajo aterriza (§Access de `DATA.md`) no hay nada que declarar.
+   - `[spec]` — la entrada **sigue `abierta`**. Se le añade `spec=<ruta>` a su
+     línea, que es lo único que ha aterrizado. La marcará `hecha` el run que
+     implemente el resultado de ese spec, no este.
+   - `[upstream]` — la entrada **sigue `abierta`**. No se escribe nada en este
+     repo salvo el `repo=` destino en su línea, si aún no lo lleva.
+
+   Marcar `hecha` una mejora cuyo `Check` no ha pasado lo prohíbe §Guardrails, y
+   estas tres ramas existen para que **ninguna ruta tenga que elegir entre
+   cumplir la regla y cumplir el guardarraíl**.
 
 ## Output schema
 
@@ -145,3 +154,19 @@ reporte es fail-open: nunca bloquea el run. Nunca incluye secretos.
 
 <!-- Append-only. /flywheel-run añade una entrada fechada cuando un run revela un
      refinamiento duradero. Vacío al crear. -->
+
+### 2026-09-17 — la regla 7 se ramifica por ruta; solo `[directo]` marca `hecha`
+
+El primer run (`log-persistido`, ruta `[spec]`) no pudo cerrar. La regla 7 exigía
+reescribir la entrada con `estado=hecha` y `commit=<sha>` tras el commit del
+trabajo, pero en una ruta `[spec]` no hay commit del trabajo —hay un spec— y el
+Output schema ya lo admitía: `accion: spec-arrancado` con `commit: null`. Cumplir
+la regla habría marcado `hecha` una mejora cuyo `Check` no ha pasado, que es lo
+que §Guardrails prohíbe: regla y guardarraíl se contradecían para **toda** entrada
+`[spec]` y `[upstream]`, no para ese input.
+
+El run paró como blocker y no reescribió la regla en caliente. Se arregla aquí,
+como revisión deliberada: la regla 7 pasa a tener una rama por ruta y solo
+`[directo]` marca `hecha`; las otras dos dejan la entrada `abierta` y anotan lo
+único que aterrizó (`spec=` y `repo=`). `DATA.md` §Schema suma `spec=` a la línea
+de metadatos.

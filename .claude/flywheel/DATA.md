@@ -35,7 +35,7 @@ referencian en vez de duplicar los campos.
 - `docs/MEJORAS.md` — registro de mejoras del **flujo de trabajo** (no del juego:
   eso es `docs/BACKLOG.md`). Una entrada por mejora, encabezada por
   `## <id> — <título>` y seguida de la línea greppable
-  `<!-- fw-mejora: id=<id>; estado=<abierta|hecha|desaconsejada>; ruta=<directo|spec|upstream>; [commit=<sha>;] [fecha=<YYYY-MM-DD>;] [prioridad=<n>;] [repo=<owner/name>;] -->`.
+  `<!-- fw-mejora: id=<id>; estado=<abierta|hecha|desaconsejada>; ruta=<directo|spec|upstream>; [commit=<sha>;] [fecha=<YYYY-MM-DD>;] [prioridad=<n>;] [repo=<owner/name>; [spec=<ruta-del-spec>;] -->`.
   El cuerpo lleva **Medición** (obligatoria: la entrada sin número no se admite),
   y según el estado **Propuesta**+**Ruta**+**Check**, o **Hecho**+**Check**, o
   **Por qué se desaconseja**+**Qué la reabriría**. `id` es la clave de
