@@ -153,6 +153,33 @@ test('F3 ▶ arranca el watcher con las automatizaciones de las DOS capas', () =
   });
 });
 
+// Una automatización en `off` no se escanea: ni pide su plantilla, ni cuenta
+// misses. Desde el log sale del run con cero de todo, exactamente igual que una
+// que escanea y no ve nada nunca. El 2026-09-17 esa ambigüedad costó una sesión
+// entera sobre un log de 225 frames en el que `craft-and-close-smoker` no había
+// pedido su plantilla ni una vez.
+test('F3 el arranque del bucle dice a quién vigila, en qué modo y con qué plantilla', () => {
+  const lineas = [];
+  const original = console.log;
+  console.log = function (mensaje) { lineas.push(String(mensaje)); };
+  try {
+    conMain({}, (spies, registro) => { arrancarBucle(registro); });
+  } finally {
+    console.log = original;
+  }
+
+  IDS_DEL_REPO.concat(['bolsa-de-loot']).forEach((id) => {
+    const suya = lineas.filter((l) => l.indexOf('[' + id + '] ') === 0 && / · region \[/.test(l));
+    assert.equal(suya.length, 1,
+      `una línea de arranque para ${id}, y una sola: ${lineas.join(' | ')}`);
+    assert.match(suya[0], /\] (act|detect|off) · /,
+      'el modo va delante: es lo que decide si esa automatización llega a mirar la pantalla');
+    assert.match(suya[0], /\.png · /, 'y la plantilla que va a buscar, que es el otro cero silencioso');
+  });
+  assert.equal(lineas.filter((l) => l.indexOf('[rota]') === 0).length, 0,
+    'la que se queda en cuarentena no se anuncia como vigilada');
+});
+
 test('F3 una entrada inválida queda en cuarentena con su toast y las demás arrancan', () => {
   conMain({}, (spies, registro) => {
     const deps = arrancarBucle(registro);
