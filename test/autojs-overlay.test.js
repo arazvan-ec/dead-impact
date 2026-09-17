@@ -1700,6 +1700,47 @@ test('D1 el latido deja constancia periodica de que el script sigue vivo', () =>
   });
 });
 
+// El otro extremo de la misma averia. Si lo que desaparece es la VENTANA —el
+// sistema la quita de encima del juego— la que la toca despues es el latido, y
+// la toca justo entonces: el juego gira la pantalla, el acotado recalcula y
+// llama a `setPosition` por primera vez desde el arranque. Sobre una vista ya
+// despegada del WindowManager, Android lanza. Esa excepcion ocurre DENTRO del
+// `ui.run`, en el hilo de la interfaz, donde ningun `try` del latido la ve: no
+// capturarla ahi convierte «me han ocultado la burbuja» en «se ha muerto el
+// script», sin una linea en el log. Node ejecuta `ui.run` inline y no puede
+// enseñar esa diferencia; lo que si fija es DONDE se captura, que es lo unico
+// que en el dispositivo la evita.
+test('D1 una ventana que el sistema ya ha quitado no puede llevarse el script', () => {
+  conMocks({}, (spies) => {
+    const sesion = conBurbuja(spies);
+    const latido = spies.timers.intervalos[0];
+
+    // Aparcada abajo del todo en vertical: es la posicion que obliga al acotado
+    // a mover la ventana cuando la pantalla gira, y por tanto la que hace que el
+    // latido la toque. Con la burbuja arriba no habria repintado que contener.
+    sesion.asa.emitir('touch', motionEvent(ACTION_DOWN, 30, 370));
+    sesion.asa.emitir('touch', motionEvent(ACTION_MOVE, 30, 9000));
+    sesion.asa.emitir('touch', motionEvent(ACTION_UP, 30, 9000));
+
+    sesion.ventana.setPosition = function () {
+      throw new Error('View not attached to window manager');
+    };
+    // El juego gira el movil: es lo que hace que el latido toque la ventana.
+    device.width = 2400;
+    device.height = 1080;
+
+    assert.doesNotThrow(() => { latido.fn(); }, 'el latido no propaga nada: de el cuelga el script');
+    assert.ok(spies.logs.some((linea) => /no se pudo repintar/.test(linea)),
+      'capturado dentro del `ui.run`, que es el unico sitio donde el dispositivo lo ve:'
+        + ` ${spies.logs.join(' | ')}`);
+
+    // Y lo que importa: el latido sigue, asi que el script sigue.
+    for (let i = 1; i < LATIDOS_ESPERADOS_POR_LINEA; i += 1) latido.fn();
+    assert.ok(spies.logs.some((linea) => /vivo 30s/.test(linea)),
+      'perder la ventana no es perder el proceso, y el log tiene que poder decirlo');
+  });
+});
+
 test('D1 release() apaga el latido: el script no sobrevive a su propia interfaz', () => {
   conMocks({}, (spies) => {
     const armado = dependencias({ log: spies.log });

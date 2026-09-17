@@ -105,8 +105,30 @@ function createOverlay(deps) {
   }
 
   // Toda mutación de vistas pasa por aquí: un solo sitio que recordar.
+  //
+  // Y un solo sitio donde contener lo que lance. `ui.run` POSTEA al hilo de la
+  // interfaz: lo que se rompa dentro del callback no vuelve por el `return` de
+  // esta función, así que ningún `try` de quien llama puede verlo — en el
+  // dispositivo se va como excepción no capturada del hilo de la interfaz, que
+  // se lleva el script entero sin dejar rastro en el log. Es una muerte
+  // silenciosa por construcción, y es exactamente la forma del fallo que se está
+  // persiguiendo: `setPosition` sobre una ventana que el sistema ya ha quitado
+  // de encima lanza `IllegalArgumentException` («View not attached to window
+  // manager»), y eso pasa justo al abrir el juego, cuando la pantalla gira y el
+  // latido reacota por primera vez desde el arranque.
+  //
+  // Capturar aquí cambia «el script muere sin decir nada» por «la interfaz se
+  // queda como estaba y el log lo cuenta». En Node no se ve la diferencia
+  // —`ui.run` del doble ejecuta inline y la excepción sí volvería—: por eso lo
+  // que la suite puede fijar es DÓNDE se captura, no qué pasa en el hilo.
   function pintar(fn) {
-    ui.run(fn);
+    ui.run(() => {
+      try {
+        fn();
+      } catch (error) {
+        registrar(`overlay: no se pudo repintar (${error.message})`);
+      }
+    });
   }
 
   // --- modos: qué automatizaciones podrían pulsar de verdad ----------------
