@@ -1665,6 +1665,41 @@ test('D1 start() deja un temporizador pendiente que mantiene vivo el script', ()
   });
 });
 
+// El periodo de la linea de vida, copiado de `overlay.js` (`LATIDOS_POR_LINEA`).
+// Es una copia a proposito y no un import: el modulo no la exporta, y lo que
+// este test defiende es el CONTRATO que el owner lee en el movil —«una linea
+// cada 30 s»—, no el valor que tenga la constante. Si alguien cambia el periodo,
+// este test se pone rojo y hay que decidir el contrato nuevo, que es justo lo
+// que tiene que pasar.
+const LATIDOS_ESPERADOS_POR_LINEA = 30;
+
+// La contrapartida de lo anterior: el latido mantiene vivo el script, pero
+// callado no se puede leer desde el movil. El 2026-09-17 la burbuja desaparecio
+// al abrir el juego y el log del dispositivo no dijo NADA en los 3m41s que
+// separan un arranque del siguiente — ni error, ni fin de script, ni vida. Con
+// ese log no se puede distinguir la averia de la ventana (el sistema la oculta
+// sobre el juego y el script sigue) de la del proceso (el ROM lo mata), que se
+// arreglan en sitios distintos. La linea de vida es lo que las separa: si sigue
+// saliendo tras perder la burbuja, el script vive.
+test('D1 el latido deja constancia periodica de que el script sigue vivo', () => {
+  conMocks({}, (spies) => {
+    conBurbuja(spies);
+    const latido = spies.timers.intervalos[0];
+    const vida = () => spies.logs.filter((linea) => /vivo/.test(linea));
+
+    for (let i = 0; i < LATIDOS_ESPERADOS_POR_LINEA - 1; i += 1) latido.fn();
+    assert.deepEqual(vida(), [],
+      'una linea por segundo ahogaria el log del bucle: la vida se cuenta, no se grita');
+
+    latido.fn();
+    assert.equal(vida().length, 1, `una linea cada 30 latidos: ${spies.logs.join(' | ')}`);
+    assert.match(vida()[0], /vivo 30s/,
+      'dice cuanto lleva viva: es lo que se compara con la hora a la que desaparecio la burbuja');
+    assert.match(vida()[0], /24,360/,
+      'y donde esta, que es la otra forma de perderla de vista sin que muera nada');
+  });
+});
+
 test('D1 release() apaga el latido: el script no sobrevive a su propia interfaz', () => {
   conMocks({}, (spies) => {
     const armado = dependencias({ log: spies.log });

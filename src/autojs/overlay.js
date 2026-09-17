@@ -33,6 +33,14 @@ const MS_TRAS_OCULTAR = 80;
 // pendiente, asi que el periodo solo fija cada cuanto se despierta en balde.
 const LATIDO_MS = 1000;
 
+// Cada cuantos latidos el latido DICE que sigue ahi. Hasta aqui no decia nada,
+// y ese silencio es justo lo que impide leer el log del movil cuando la burbuja
+// desaparece: un log que calla no distingue «el sistema ha ocultado la ventana y
+// el script sigue vivo» de «el proceso ha muerto y con el la ventana». Son dos
+// averias distintas —una se arregla en los ajustes del movil y la otra no— y
+// desde fuera se ven igual. Con la linea, la ultima marca de tiempo lo dice.
+const LATIDOS_POR_LINEA = 30;
+
 // createOverlay(deps) -> {start, setStatus, onCommand, isRunning, isCancelled, release}
 function createOverlay(deps) {
   const registrar = deps.log;
@@ -48,6 +56,10 @@ function createOverlay(deps) {
 
   let burbuja = null;
   let latido = null;
+  // Latidos dados desde `start`. Es lo que convierte el latido en un reloj
+  // legible desde el log del movil: sin el, la linea de vida no puede decir
+  // cuanto lleva viva la burbuja.
+  let pulsos = 0;
   let picker = null;
   // El marco de previsualización y el último rectángulo pintado en él. El
   // segundo no es una caché: un MOVE por fotograma con el dedo quieto repetiría
@@ -987,6 +999,29 @@ function createOverlay(deps) {
     return valor > maximo ? maximo : valor;
   }
 
+  // Un latido. Nunca puede lanzar: de este temporizador cuelga que el script
+  // siga vivo, asi que lo que se rompa dentro se cuenta y no se propaga.
+  //
+  // Hace dos cosas, y la segunda es la que faltaba: reacotar la burbuja por si
+  // la pantalla ha girado, y dejar constancia periodica de que el script sigue
+  // corriendo. La linea de vida no es decoracion —es el unico instrumento que
+  // tiene el owner para saber, cuando la burbuja desaparece, si lo que se ha ido
+  // es la VENTANA (el sistema la oculta sobre el juego; el log sigue latiendo) o
+  // el PROCESO (el ROM lo ha matado; el log se corta en seco). Antes de esto el
+  // log del movil no distinguia una de otra: callaba en los dos casos.
+  function pulsar() {
+    try {
+      reacotarBurbuja();
+    } catch (error) {
+      registrar(`overlay: no se pudo reacotar la burbuja (${error.message})`);
+    }
+    pulsos += 1;
+    if (pulsos % LATIDOS_POR_LINEA !== 0) return;
+    const donde = burbujaPos ? `${burbujaPos.x},${burbujaPos.y}` : 'sin posicion';
+    registrar(`overlay: vivo ${Math.round((pulsos * LATIDO_MS) / 1000)}s`
+      + ` · burbuja en ${donde}`);
+  }
+
   function start() {
     if (burbuja) return true;
 
@@ -1013,15 +1048,8 @@ function createOverlay(deps) {
     //
     // Comprobado en dispositivo el 2026-09-14: «overlay: burbuja creada» y en la
     // linea siguiente «terminó en 8,363 segundos», sin error y sin burbuja.
-    latido = setInterval(() => {
-      // Nunca puede lanzar: es el temporizador del que cuelga que el script
-      // siga vivo.
-      try {
-        reacotarBurbuja();
-      } catch (error) {
-        registrar(`overlay: no se pudo reacotar la burbuja (${error.message})`);
-      }
-    }, LATIDO_MS);
+    pulsos = 0;
+    latido = setInterval(pulsar, LATIDO_MS);
     return true;
   }
 
