@@ -281,7 +281,7 @@ seguridad: no los subas hasta que una pasada corta haya salido limpia.
 | El script se queda colgado nada más arrancar | Accesibilidad sin conceder: `auto.waitFor()` está esperando. |
 | No aparece la burbuja y sale un toast de superposición | Falta el permiso de «mostrar sobre otras aplicaciones» (paso 4). |
 | La burbuja está, pero no pasa nada | El bucle no arranca solo: pulsa ▶. |
-| La burbuja desaparece al abrir el juego | No lo decide este script: o el sistema oculta las ventanas flotantes sobre el juego, o el ROM ha matado AutoJS6. Cuál de las dos, lo dice la línea `overlay: vivo` — mira §12.1. |
+| La burbuja aparece y desaparece sola | No la cierra este script salvo con ✕ o un error del bucle, y los dos dejan línea. Mira la **posición** de `overlay: vivo`: si cae fuera de la pantalla, está fuera de cuadro, no cerrada — §12.1. |
 | «'<id>' en cuarentena: …» | Esa entrada no pasa la validación y se queda fuera del run; las demás arrancan igual. Mira el motivo en el toast. |
 | Toast «Sin permiso de captura» y fin | Permiso denegado; relanza y concédelo (no reintenta a propósito). |
 | «plantilla ausente: …» | El PNG no está en el móvil o la ruta del target no coincide. |
@@ -292,36 +292,56 @@ seguridad: no los subas hasta que una pasada corta haya salido limpia.
 | El fallback nunca verifica («no-baseline») | Aún no hay muestras de ruido suficientes; deja correr más frames antes de juzgarlo. |
 | Todo verifica siempre 0 de diff | Ver la nota de Rhino más abajo: el buffer de `getPixels` no es un `int[]` real. |
 
-### 12.1. La burbuja desaparece al abrir el juego
+### 12.1. La burbuja aparece y desaparece
 
 Este script no cierra la burbuja por su cuenta: solo la cierran ✕ y un error del
-bucle, y los dos dejan línea en el log. Si desaparece sin decir nada, ha sido el
-sistema, y hay **dos** averías distintas que desde fuera se ven igual:
+bucle, y los dos dejan línea en el log. Si desaparece sin decir nada, hay **tres**
+averías distintas que desde la pantalla se ven exactamente igual, y el log las
+separa las tres:
 
+- **No se ha ido: está fuera de cuadro.** La ventana existe y el script corre;
+  simplemente está en una posición que no cae dentro de la pantalla. Lo dice la
+  posición de la línea de vida, y es el caso que se vio el 2026-09-17
+  (`burbuja en 0,25200` con la pantalla en 2316x1080, por leer `device.density`
+  como factor de escala cuando venía en dpi).
 - **Se va la ventana y el script sigue.** El ROM esconde las ventanas flotantes
   mientras el juego está en primer plano (Game Turbo / modo juego de
   Xiaomi-Redmi, «modo inmersivo», y en Android 12+ cualquier app puede pedir que
   se oculten los overlays mientras ella manda).
-- **Se va el proceso.** El ROM mata AutoJS6 al arrancar el juego —memoria,
-  ahorro de batería, autoarranque— y con él se va la burbuja.
+- **Se va el proceso.** El ROM mata AutoJS6 —memoria, ahorro de batería,
+  autoarranque— y con él se va la burbuja.
 
 Para saber cuál es, **lee el log, no la pantalla**. Mientras la burbuja existe el
-latido deja una línea cada 30 s:
+latido deja una línea al primer segundo y luego una cada 30 s:
 
 ```
+overlay: vivo 1s · burbuja en 24,360
 overlay: vivo 30s · burbuja en 24,360
 ```
 
-1. Lanza el script y comprueba que esa línea aparece.
-2. Abre el juego, deja pasar un par de minutos y vuelve a AutoJS6.
-3. Mira la hora de la **última** línea `overlay: vivo`:
+La primera hace doble trabajo: dice que el script llegó a latir y confirma que el
+móvil está corriendo esta versión del fichero. Si **no sale ninguna**, no sigas
+por aquí — o no se ha copiado el código nuevo, o el script murió antes del primer
+latido, y lo que hay que buscar en el log es la línea «terminó en N segundos» de
+AutoJS6.
+
+1. Lanza el script y comprueba que sale `overlay: vivo 1s`.
+2. **Mira la posición de esa línea antes que nada.** Tiene que caer dentro de la
+   resolución que declara `env: listo` unas líneas más arriba. Si no cae, se
+   acabó el diagnóstico: la burbuja no se ha ido a ningún sitio, está fuera de
+   cuadro, y eso sí es cosa del código.
+3. Si cae dentro, abre el juego, deja pasar un par de minutos y vuelve a AutoJS6.
+4. Mira la hora de la **última** línea `overlay: vivo`:
    - **Hay líneas posteriores al momento en que la burbuja desapareció** → el
      script está vivo; lo que se ha ido es la ventana. Se arregla en los ajustes
      del móvil: en Game Turbo / Modo juego, permitir las ventanas flotantes (y
      desactivar el bloqueo de notificaciones y flotantes); comprobar que el
      permiso de superposición sigue concedido (paso 4). Si el juego pide ocultar
      los overlays, no hay nada que este script pueda hacer.
-   - **Se cortan justo a la hora de abrir el juego** → el proceso ha muerto. Ahí
+   - **Se cortan antes** → el script ha muerto, y la hora de la última línea dice
+     cuándo. Si se corta justo al abrir el juego, sospecha del ROM; si se corta
+     sin haber abierto nada, el script se está terminando solo y eso sí es cosa
+     del código. Para el primer caso, ahí
      hay que quitarle a AutoJS6 las restricciones de batería, dejarlo en
      autoarranque, fijarlo en recientes y activar su servicio en primer plano.
    - **Aparece `overlay: no se pudo repintar (…)` y, al salir del juego,
@@ -329,8 +349,10 @@ overlay: vivo 30s · burbuja en 24,360
      primer caso con la prueba escrita y con las dos horas: cuándo te la taparon
      y cuándo te la devolvieron.
 
-Los dos casos se distinguen sin salir del log, y eso es todo lo que se puede
-hacer desde aquí: **ninguno de los dos se arregla con código**.
+El primer caso se arregla en el código; los otros dos, **solo en los ajustes del
+móvil**. Por eso el paso 2 va antes: es el único que puede devolver el problema a
+este repositorio, y confundirlo con los otros dos manda a buscar la avería al
+sitio equivocado — que es exactamente lo que pasó el 2026-09-17.
 
 Mientras la ventana esté tapada, lo que **sigue funcionando es el bucle**: capturar
 la pantalla y pulsar no pasan por `floaty`. Lo que se pierde es la interfaz —▶, ■,

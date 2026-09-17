@@ -984,11 +984,26 @@ function createOverlay(deps) {
   // `device.width/height` son PÍXELES. Con el margen escrito en dp la burbuja
   // se iba de la pantalla igual —en un móvil de densidad 3, «48» dejaba visible
   // menos de medio botón, y la promesa de que ■ y 🛡 seguían a mano era falsa—.
-  // La conversión es `device.density`, que el snapshot de la API declara.
+  // La conversión sale de `device.density`, que el snapshot de la API declara —
+  // pero declara el nombre, no la UNIDAD, y ahí estaba el fallo: en el móvil del
+  // owner `device.density` vale **450**, que son puntos por pulgada
+  // (`densityDpi`), no el factor de escala de Android (2,8125). Tomarlo por el
+  // factor multiplica cada dp por 150. Evidencia del 2026-09-17: el log decía
+  // `burbuja en 0,25200` con la pantalla en 2316x1080, y 25200 es exactamente
+  // `MARGEN_SISTEMA` (56 dp) × 450 — el suelo del acotado, 24 pantallas por
+  // debajo del borde. Se veía un instante al crearse, en la posición por defecto
+  // de la ventana, y desaparecía en cuanto `setPosition` la mandaba ahí abajo.
+  // Parecía cosa del juego porque es cuando uno mira.
+  //
+  // Android define `density = densityDpi / 160`, así que la conversión es exacta.
+  // Se aceptan las dos unidades porque desde aquí no hay forma de saber cuál
+  // devuelve cada versión o cada ROM, y el rango las separa sin ambigüedad: no
+  // existe un factor de escala por encima de `LIMITE_ESCALA` (el mayor real ronda
+  // 4) ni un dpi por debajo (el menor ronda 120).
   function densidad() {
-    return typeof device.density === 'number' && device.density > 0
-      ? device.density
-      : DENSIDAD_SUPUESTA;
+    const bruto = device.density;
+    if (typeof bruto !== 'number' || !(bruto > 0)) return DENSIDAD_SUPUESTA;
+    return bruto > LIMITE_ESCALA ? bruto / DPI_POR_ESCALA : bruto;
   }
 
   function margenBurbuja() {
@@ -1055,7 +1070,12 @@ function createOverlay(deps) {
       registrar(`overlay: no se pudo reacotar la burbuja (${error.message})`);
     }
     pulsos += 1;
-    if (pulsos % LATIDOS_POR_LINEA !== 0) return;
+    // El PRIMER latido habla, y luego se espacia. Una linea que tarda 30 s en
+    // llegar no sirve contra un sintoma que dura dos: cuando la burbuja
+    // desaparece «en nada», lo que hay que poder separar es «el script ni
+    // llego a latir» de «latio y murio despues», y eso se decide en el primer
+    // segundo. De paso confirma que el movil esta corriendo esta version.
+    if (pulsos !== 1 && pulsos % LATIDOS_POR_LINEA !== 0) return;
     const donde = burbujaPos ? `${burbujaPos.x},${burbujaPos.y}` : 'sin posicion';
     registrar(`overlay: vivo ${Math.round((pulsos * LATIDO_MS) / 1000)}s`
       + ` · burbuja en ${donde}`);
@@ -1227,6 +1247,16 @@ const MARGEN_SISTEMA = 56;
 // de hoy. Suponer 1 —es decir, tratar los dp como píxeles— es justo el error
 // que dejaba la burbuja medio fuera de la pantalla.
 const DENSIDAD_SUPUESTA = 3;
+
+// La frontera entre las dos unidades que `device.density` puede traer: por
+// encima es un dpi (`densityDpi`) y por debajo un factor de escala. Hay sitio de
+// sobra entre las dos —el factor más alto de un móvil real ronda 4 y el dpi más
+// bajo que define Android es 120—, así que el umbral no tiene que afinarse.
+const LIMITE_ESCALA = 16;
+
+// Lo que Android llama `DENSITY_DEFAULT`: la densidad de referencia con la que
+// se define el dp, y por tanto el divisor que convierte un dpi en factor.
+const DPI_POR_ESCALA = 160;
 
 // Texto inicial de la línea de estado, que además de estado es el asa. Vacía no
 // se puede agarrar: sin texto y sin alto explícito el `<text>` mide cero.
