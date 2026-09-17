@@ -111,6 +111,31 @@ inyectado no sube respecto a la versión anterior.
 
 ---
 
+## linters-de-plan — dos linters de plan que se excluyen entre sí
+<!-- fw-mejora: id=linters-de-plan; estado=abierta; ruta=upstream; repo=arazvan-ec/xmarks; prioridad=3 -->
+
+**Medición.** Los dos formatos de plan son incompatibles, comprobado el
+2026-09-17 sobre planes reales: `plan-route.sh` (flywheel vendored) exige bloques
+`### T<n>` con línea `- route:` y sale **exit 2** sobre
+`.claude/flywheel/specs/tap-sequence.plan.md`, que es un plan ya entregado de
+este repo; y `test/plan-routes.test.js` exige tablas `# | Route | … | Check` y
+tumba 3 casos sobre el formato de bloque. Cumplir los dos a la vez obligaría a
+duplicar cada tarea en las dos formas.
+
+**Coste real.** El plan de `log-persistido` se escribió primero en el formato que
+fija la skill vendored, pasó su linter, y lo tumbó la suite. Un ciclo entero de
+reescritura que ningún linter avisó antes, porque cada uno solo mira el suyo.
+
+**Ruta.** `[upstream]`: manda el test del repo —es la suite y la suite es el
+gate—, así que lo que sobra es que la skill vendored fije un formato que sus
+propios usuarios no usan. Dos salidas posibles, y elegir es parte del trabajo:
+que `plan-route.sh` acepte también la tabla, o que deje de fijar formato y lo
+delegue en el repo. Hasta entonces, en este repo el formato bueno es el de la
+tabla y `plan-route.sh` no sirve para validarlo.
+
+**Check.** En xmarks: `plan-route.sh` sale 0 sobre un plan en formato tabla, o la
+skill deja de prometer un formato que el repo consumidor contradice.
+
 ## claude-md-dieta — mover la doctrina de orquestación fuera de CLAUDE.md
 <!-- fw-mejora: id=claude-md-dieta; estado=desaconsejada; ruta=directo; fecha=2026-09-17 -->
 
