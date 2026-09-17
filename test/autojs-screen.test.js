@@ -380,6 +380,30 @@ test('capture: si sigue fallando tras re-pedirla, devuelve frame perdido', () =>
   });
 });
 
+// Pedir la proyeccion no solo devuelve `false`: lanza. Android saca su dialogo
+// desde una Activity, y con AutoJS6 en segundo plano —la burbuja encima del
+// juego, que es el caso normal de este repo— no hay a quien sacarlo y la
+// peticion revienta por timeout. Dispositivo, 2026-09-17: «TimeoutException:
+// Start activity to request screen capture timeout (5000ms). Make sure that the
+// app is in foreground», grabando con ● desde fuera de AutoJS6. Ese throw se
+// colaba por `capture()`, que promete `Image|null`, y tumbaba al worker del
+// grabador dejando la interfaz oculta.
+test('capture: si pedir la proyección lanza, es un frame perdido y no una excepción', () => {
+  conMocks({
+    captureScreen: capturaQueFallaHasta(99, null),
+    requestScreenCapture: () => {
+      throw new Error('Start activity to request screen capture timeout (5000ms).'
+        + ' Make sure that the app is in foreground');
+    },
+  }, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+
+    assert.equal(screen.capture(), null, 'frame perdido: quien llama sigue vivo');
+    assert.ok(spies.logs.some((l) => /en primer plano/.test(l)),
+      `y queda dicho qué hacer, que desde el log es lo único accionable: ${spies.logs.join(' | ')}`);
+  });
+});
+
 test('capture: deja de re-pedir tras unos cuantos intentos', () => {
   conMocks({ captureScreen: capturaQueFallaHasta(99, null) }, (spies) => {
     const screen = cargarScreen().createScreen({ log: spies.log });

@@ -98,7 +98,28 @@ function createScreen(deps) {
 
     repeticiones += 1;
     registrar(`screen: la captura ha fallado (${error.message}); pidiendo la proyección en este hilo`);
-    if (!images.requestScreenCapture()) {
+
+    // Pedir la proyeccion no solo devuelve `false`: LANZA. Android saca el
+    // dialogo del sistema desde una Activity, y si AutoJS6 no esta en primer
+    // plano —que es el caso normal de este repo: la burbuja encima del juego—
+    // no hay a quien sacarlo y la peticion revienta por timeout a los 5 s.
+    // Comprobado en dispositivo el 2026-09-17 a las 22:08:49, grabando con ●
+    // desde fuera de AutoJS6: «TimeoutException: Start activity to request
+    // screen capture timeout (5000ms). Make sure that the app is in foreground».
+    //
+    // `capture()` promete `Image|null` y ese throw cruzaba la frontera: se lo
+    // comia el worker del grabador, que se quedo sin ejecutar el `SHOW_OVERLAY`
+    // y dejo la interfaz oculta y muerta. Un permiso que no se puede pedir es un
+    // frame perdido como cualquier otro; lo que no puede ser es una excepcion.
+    let concedida;
+    try {
+      concedida = images.requestScreenCapture();
+    } catch (fallo) {
+      registrar(`screen: no se pudo pedir la proyección (${fallo.message});`
+        + ' Android solo la concede con AutoJS6 en primer plano, frame perdido');
+      return null;
+    }
+    if (!concedida) {
       registrar('screen: permiso de captura denegado al re-pedirlo, frame perdido');
       return null;
     }
