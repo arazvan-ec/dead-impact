@@ -359,6 +359,33 @@ test('capture: si la captura lanza, pide la proyección en este hilo y reintenta
   });
 });
 
+// El camino mudo de `capture`: `captureScreen()` devuelve vacío SIN lanzar, el
+// bucle lo trata como TICK —ni un miss, no es un error— y sigue a toda
+// velocidad sin mirar nada. En el log del 2026-09-17 eso fueron 225 frames en
+// 25 s con una sola captura real, y el log no lo decía por ningún sitio: solo
+// se veía un latido repitiendo los mismos ceros.
+test('capture: una racha de frames vacíos se dice una vez, y se dice cuando vuelve', () => {
+  const frame = mocks.crearImagen({ width: 2, height: 2 });
+  let vacias = 3;
+  conMocks({ captureScreen: () => (vacias-- > 0 ? null : frame) }, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+
+    assert.equal(screen.capture(), null);
+    assert.equal(screen.capture(), null);
+    assert.equal(screen.capture(), null);
+    const avisos = spies.logs.filter((l) => /devuelve vacío/.test(l));
+    assert.equal(avisos.length, 1,
+      `una linea por racha: a 10 frames por segundo, una por frame entierra el log`);
+
+    assert.ok(screen.capture() === frame, 'y cuando vuelve, vuelve');
+    const vuelta = spies.logs.filter((l) => /la captura vuelve tras 3 frames vacíos/.test(l));
+    assert.equal(vuelta.length, 1,
+      `cuántos se perdieron mide cuánto tiempo estuvo el bucle sin ver: ${spies.logs.join(' | ')}`);
+    assert.equal(spies.images.requestScreenCapture, 0,
+      'un vacío no es una excepción: no se re-pide la proyección ni sale el diálogo del sistema');
+  });
+});
+
 test('capture: no re-pide cuando la captura va bien', () => {
   const frame = mocks.crearImagen({ width: 2, height: 2 });
   conMocks({ captureScreen: () => frame }, (spies) => {
