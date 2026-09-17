@@ -46,6 +46,11 @@ ausente y `main.js` continúa con las demás tareas. Toda alta de
 
 - `close-loot-bag` — falta el PNG real, la `region`, las coordenadas de
   `fallback` y fijar el `threshold`. Es el Job 7 (#11).
+- `craft-and-close-smoker` — falta el PNG real (el título «AHUMADERO» recortado
+  a 2316x1080, sin los indicadores de nivel que hay a su derecha: cambian al
+  mejorar la estación) y confirmar en `dryRun` los dos puntos de la secuencia y
+  el `waitMs` entre ellos. La `region` y los taps salen de una captura del owner
+  reescalada, no del dispositivo.
 - `overlay-config-mode` — el código está entero y la suite lo cubre, pero lo que
   ninguna suite en Node puede decidir es del Job 7 (#34): que el picker consuma
   de verdad los toques del juego, que `floaty` exponga las vistas hijas como el

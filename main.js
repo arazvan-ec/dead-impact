@@ -39,7 +39,10 @@ const storeFsModule = require('./src/autojs/store-fs');
 
 // Registro de tareas de la capa REPO. Una automatización grabada en el móvil no
 // tiene fichero aquí: lleva su task dentro de la entrada (DATA.md §Schema).
-const TAREAS = [require('./src/tasks/close-loot-bag')];
+const TAREAS = [
+  require('./src/tasks/close-loot-bag'),
+  require('./src/tasks/craft-and-close-smoker'),
+];
 
 // El watcher emite entradas de log como OBJETOS con `kind` ('match', 'tap',
 // 'verify', 'stop', 'heartbeat'); los adaptadores de `src/autojs/` emiten
