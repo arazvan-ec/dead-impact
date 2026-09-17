@@ -139,6 +139,21 @@ Esto es lo que evita tener que volver al ordenador para dar de alta cada
 elemento que hay que pulsar. La grabación **nunca pulsa nada**: mientras está
 abierta, el selector se come todos los toques y el juego no recibe ninguno.
 
+**Antes de entrar al juego, mira el log del arranque.** Grabar captura la
+pantalla, y la captura depende de un permiso que Android **solo concede con
+AutoJS6 en primer plano**: saca su diálogo desde una Activity, y desde el juego
+no hay a quien sacárselo — la petición muere por timeout a los 5 s. Así que la
+proyección tiene que estar viva *antes* de salir de AutoJS6:
+
+- `env: captura de prueba OK` → adelante.
+- `env: la captura de prueba falla aquí (…)` → la proyección que te concedieron
+  ya no sirve. Para **todos** los scripts, relanza uno solo y concede la captura
+  otra vez. Con dos instancias a la vez es peor: se pelean por la misma
+  proyección y la que pierde se cierra sola.
+
+Si grabas igualmente con la proyección muerta, no se rompe nada —la grabación se
+cancela sola y la burbuja vuelve—, pero no habrá plantilla.
+
 Si la burbuja tapa lo que quieres recuadrar, apártala antes de empezar
 arrastrando su línea de estado (la franja de texto encima de los botones) a
 otro punto de la pantalla. La burbuja nace siempre en el mismo sitio, y lo que
@@ -285,6 +300,8 @@ seguridad: no los subas hasta que una pasada corta haya salido limpia.
 | «'<id>' en cuarentena: …» | Esa entrada no pasa la validación y se queda fuera del run; las demás arrancan igual. Mira el motivo en el toast. |
 | Toast «Sin permiso de captura» y fin | Permiso denegado; relanza y concédelo (no reintenta a propósito). |
 | «plantilla ausente: …» | El PNG no está en el móvil o la ruta del target no coincide. |
+| «Start activity to request screen capture timeout (5000ms)» | La proyección de captura se ha perdido y Android no la vuelve a conceder con AutoJS6 en segundo plano. Vuelve a AutoJS6, para el script, relánzalo y concede la captura antes de salir (paso 7). |
+| Dos líneas «Ejecutando» seguidas en el log | Hay dos instancias del script peleándose por la proyección de captura; una se cierra sola con «permiso de captura denegado». Para todas y lanza una. |
 | `Can't resolve relative module ID "./src/…"` | Se está ejecutando como script suelto desde `cache/tmp-scripts/`, no como proyecto (paso 5). |
 | «redeclaración de variable ("const X" existe)» | Dos ficheros declaran `X` en el nivel superior. En AutoJS6 los módulos comparten ámbito; lo vigila `test/rhino-compat.test.js`. |
 | Nunca aparece `similarity` en el log | El mejor candidato queda por debajo del suelo 0.5: plantilla reescalada o de otra resolución. |
