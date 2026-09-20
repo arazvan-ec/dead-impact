@@ -500,6 +500,27 @@ El reparto es el veredicto: **`1/5` es el modo que monta y desmonta; `5/5` es el
 que reutiliza el display**. Si alguna variante da `5/5`, el bucle de escaneo
 vuelve a ser posible y `screen.js` debe adoptarla.
 
+### Medido el 2026-09-20: `{ oneShot: false }` es la salida
+
+Android 16 (SDK 36), AutoJS6 6.7.0:
+
+```
+images.setOneShot          → no existe en esta versión
+requestScreenCapture()     → true, y después 0/5 capturas «Don't re-use the resultData…»
+requestScreenCapture({oneShot:false}) → true, y después 5/5 · 2316x1080
+auto.service.takeScreenshot → function  (vía sin proyección, sin explorar)
+```
+
+**Ese parámetro es la diferencia entre que el bucle vea la pantalla o no la
+vea.** El modo por defecto monta y desmonta un `VirtualDisplay` por captura, y
+Android lo prohíbe a partir de la segunda; con `oneShot: false` se monta uno y se
+lee de él, que es lo que hace un grabador de pantalla. Ya está aplicado en los
+dos sitios que piden la proyección, `env.js` y la re-petición de `screen.js`.
+
+Y queda apuntada una salida de reserva que no ha hecho falta explorar: el
+servicio de accesibilidad crudo **sí** expone `takeScreenshot`, aunque
+`auto.takeScreenshot` no exista. Sería captura sin proyección ninguna.
+
 ## Notas de dispositivo que no se pueden comprobar en desktop
 
 Estas tres cosas son las únicas que la suite de Node no puede demostrar. Si

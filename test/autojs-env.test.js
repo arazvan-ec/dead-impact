@@ -94,6 +94,22 @@ test('ensureReady captura una vez de prueba antes de darse por listo', () => {
   });
 });
 
+// La medida que desatascó la semana. Dispositivo, 2026-09-20 — Android 16 (SDK
+// 36), AutoJS6 6.7.0: la proyección pedida SIN opciones devuelve `true` y luego
+// da 0 de 5 capturas, todas con «Don't re-use the resultData…»; pedida con
+// `{oneShot: false}`, 5 de 5. El modo por defecto monta y desmonta un
+// VirtualDisplay por captura y Android lo prohíbe desde la segunda. Cabe en un
+// parámetro, y sin él el bucle no ve la pantalla ni una vez.
+test('ensureReady pide la proyección en el modo que aguanta más de una captura', () => {
+  conMocks({}, (spies) => {
+    cargarEnv().ensureReady({ toast: () => {}, log: spies.log });
+
+    assert.equal(spies.images.requestScreenCapture, 1, 'se pide una vez, no se reintenta');
+    assert.deepEqual(spies.images.requestScreenCaptureArgs, [{ oneShot: false }],
+      'sin `oneShot: false` la concesión sirve para UNA captura y el bucle se queda ciego');
+  });
+});
+
 // La prueba AVISA, no aborta. Nació como gate y dejó de tener sentido al saber
 // que la proyección es por hilo: este fallo en el principal es recuperable,
 // porque `screen.capture()` la pide en el suyo. Comprobado en dispositivo el

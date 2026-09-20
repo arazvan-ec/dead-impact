@@ -155,7 +155,10 @@ function createScreen(deps) {
     // frame perdido como cualquier otro; lo que no puede ser es una excepcion.
     let concedida;
     try {
-      concedida = images.requestScreenCapture();
+      // Mismo `{ oneShot: false }` que en `env.js`, y por el mismo motivo: sin
+      // el, esta re-peticion devuelve una proyeccion que sirve para UNA captura
+      // y el bucle vuelve a quedarse ciego en el frame siguiente.
+      concedida = images.requestScreenCapture({ oneShot: false });
     } catch (fallo) {
       registrar(`screen: no se pudo pedir la proyección (${fallo.message});`
         + ' Android solo la concede con AutoJS6 en primer plano, frame perdido');

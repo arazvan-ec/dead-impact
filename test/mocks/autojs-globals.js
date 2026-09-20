@@ -270,6 +270,7 @@ function install(overrides) {
     auto: { waitFor: 0 },
     images: {
       requestScreenCapture: 0,
+      requestScreenCaptureArgs: [],
       captureScreen: 0,
       copy: [],
       read: [],
@@ -329,10 +330,15 @@ function install(overrides) {
   });
 
   globalThis.images = {
-    requestScreenCapture: function (landscape) {
+    requestScreenCapture: function (opciones) {
       spies.images.requestScreenCapture += 1;
+      // El ARGUMENTO, no solo la cuenta: en Android 16 la proyeccion pedida sin
+      // opciones solo sirve para una captura, y pedirla con `{oneShot: false}`
+      // aguanta las que hagan falta. La diferencia entre que el bucle vea la
+      // pantalla o no cabe en este parametro, asi que hay que poder afirmarlo.
+      spies.images.requestScreenCaptureArgs.push(opciones);
       registrar('images.requestScreenCapture');
-      return permiso(landscape);
+      return permiso(opciones);
     },
     captureScreen: function () {
       spies.images.captureScreen += 1;
