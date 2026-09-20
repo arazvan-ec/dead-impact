@@ -379,6 +379,31 @@ tendrás que salir de él (o detener el script desde la notificación de AutoJS6
 Grabar sin salir del juego (paso 7) sí deja de ser posible: el picker es otra
 ventana flotante y se la lleva lo mismo.
 
+## 13. La sonda de accesibilidad (`tools/sonda-accesibilidad.js`)
+
+Un script suelto que contesta la pregunta que decide el diseño de todo lo demás:
+**¿el juego expone su interfaz al servicio de accesibilidad, o es un lienzo
+opaco?** Si la expusiera, detectar y pulsar se haría leyendo la ventana —por el
+texto «AHUMADERO», por el botón «Crear»— y sobrarían las plantillas, el
+`threshold` y la captura de pantalla entera, que es la pieza que más guerra ha
+dado en este repositorio.
+
+No se lanza como proyecto: en AutoJS6, abre `tools/sonda-accesibilidad.js` y
+dale a ▶. Tienes 8 segundos para volver al juego y dejar abierta la ventana que
+quieras medir. No toca nada: solo lee y escribe en el log.
+
+Los tres veredictos posibles:
+
+| Lo que dice | Qué significa |
+| --- | --- |
+| `veredicto = HAY INTERFAZ LEGIBLE` | Hay nodos con texto. El diseño cambia: se detecta y se pulsa por texto, sin captura. |
+| `veredicto = SOLO IMAGEN` (con árbol, sin texto) | Un lienzo, normalmente `SurfaceView`. Es lo esperado en un juego Unity. |
+| `veredicto = SOLO IMAGEN` (sin árbol) | Ni eso. Mismo resultado práctico. |
+
+Con cualquiera de los dos «SOLO IMAGEN» queda **medido**, y no hay que volver a
+correrla: la detección de este repositorio va por imagen porque es el único
+camino, no por preferencia.
+
 ## Notas de dispositivo que no se pueden comprobar en desktop
 
 Estas tres cosas son las únicas que la suite de Node no puede demostrar. Si
