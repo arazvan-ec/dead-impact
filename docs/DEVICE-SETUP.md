@@ -448,6 +448,31 @@ Mira también los aciertos por candidato: Android limita la captura por
 accesibilidad a una cada ~1 s, así que `5/5` y `2/5` piden `scanIntervalMs`
 distintos.
 
+### Medido el 2026-09-20: SOLO MEDIAPROJECTION, y una captura por concesión
+
+```
+auto.takeScreenshot   → 0/5 · «No se puede encontrar la función takeScreenshot»
+auto.captureScreen    → 0/5 · «No se puede encontrar la función captureScreen»
+images.captureScreen  → 1/5 · 1080x2316 en 4169 ms, luego «Don't re-use the resultData…»
+```
+
+Tres cosas, y las tres importan:
+
+1. **Las dos vías de accesibilidad no existen en el AutoJS6 instalado.** Sí están
+   en `test/autojs-api.txt`, que se generó de las declaraciones oficiales: eso
+   significa que **la app del móvil es más antigua que la API que este
+   repositorio da por buena**. Actualizar AutoJS6 es lo primero que hay que
+   probar, y no solo por esto: los errores de MediaProjection de aquí abajo son
+   de libro en Android 14 y han tenido arreglos en la propia app.
+2. **La captura funciona UNA vez por concesión.** La primera tardó 4,2 s —eso es
+   el diálogo— y devolvió imagen; las cuatro siguientes fallaron con «don't take
+   multiple captures… on the same instance». No es que el permiso caduque con el
+   tiempo: **lo consume cada captura**.
+3. Por (2), el bucle de escaneo **no puede funcionar en esta versión**: pide un
+   frame por vuelta y solo el primero existe. Y re-pedir la proyección en cada
+   frame tampoco vale, porque el diálogo exige AutoJS6 en primer plano y el juego
+   está delante.
+
 ## Notas de dispositivo que no se pueden comprobar en desktop
 
 Estas tres cosas son las únicas que la suite de Node no puede demostrar. Si
