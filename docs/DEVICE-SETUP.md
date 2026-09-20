@@ -419,6 +419,35 @@ la misma actividad dibujando píxeles distintos—, así que tampoco hay un even
 al que engancharse. Todo lo que este repositorio detecte, lo detecta mirando la
 imagen.
 
+## 14. La sonda de captura (`tools/sonda-captura.js`)
+
+La otra pregunta que decide el diseño: **¿se puede capturar la pantalla sin
+MediaProjection?**
+
+`images.captureScreen()` depende de una proyección, y una proyección es un
+billete de un solo uso: Android entrega un `resultData` al conceder el diálogo,
+AutoJS6 lo guarda para no volver a preguntar, y Android 14 rechaza reutilizarlo
+(«Don't re-use the resultData…»). Por eso el permiso puede estar «concedido» y
+la captura fallar igual: la pregunta que se responde con un sí es «¿tengo
+permiso?», no «¿tengo una proyección viva?».
+
+Pero el inventario de la API (`test/autojs-api.txt`) declara `auto.takeScreenshot`
+y `auto.captureScreen`, que son del **servicio de accesibilidad**. Si alguna
+funciona, no hay proyección, ni diálogo, ni token que caduque — y la
+accesibilidad es lo único que en este dispositivo no ha fallado nunca.
+
+La sonda **no pide la proyección a propósito**: si algo devuelve una imagen
+igualmente, es que no la necesita. Se lanza suelta desde AutoJS6, como la §13.
+
+| Lo que diga | Qué significa |
+| --- | --- |
+| `HAY CAPTURA SIN PROYECCIÓN` | Con el número de aciertos y las dimensiones. El bucle puede dejar de depender de MediaProjection. |
+| `SOLO MEDIAPROJECTION` | No hay otra vía en esta versión: la proyección hay que concederla fresca, con AutoJS6 delante. |
+
+Mira también los aciertos por candidato: Android limita la captura por
+accesibilidad a una cada ~1 s, así que `5/5` y `2/5` piden `scanIntervalMs`
+distintos.
+
 ## Notas de dispositivo que no se pueden comprobar en desktop
 
 Estas tres cosas son las únicas que la suite de Node no puede demostrar. Si
