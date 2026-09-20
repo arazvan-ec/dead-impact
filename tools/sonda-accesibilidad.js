@@ -59,8 +59,8 @@ if (!raiz) {
   for (var i = 0; i < visto.textos.length; i += 1) console.log('sonda:   ' + visto.textos[i]);
 
   if (visto.conTexto === 0) {
-    console.log('sonda: veredicto = SOLO IMAGEN. Hay árbol, pero sin un solo texto dentro:');
-    console.log('sonda: es el lienzo del juego, no su interfaz.');
+    console.log('sonda: veredicto = SOLO IMAGEN. Hay árbol, pero sin una sola vista con texto');
+    console.log('sonda: fuera de la propia superficie: es el lienzo del juego, no su interfaz.');
   } else {
     console.log('sonda: veredicto = HAY INTERFAZ LEGIBLE. Esto cambia el diseño:');
     console.log('sonda: se puede detectar y pulsar por texto, sin captura de pantalla.');
@@ -80,17 +80,29 @@ function recorrer(nodo, nivel, visto) {
   var clase = intentar(function () { return nodo.className(); });
   visto.clases[clase] = true;
 
-  var texto = intentar(function () { return nodo.text(); });
-  var desc = intentar(function () { return nodo.desc(); });
-  var dice = (texto && texto !== 'null' && texto !== '') ? texto
-    : ((desc && desc !== 'null' && desc !== '') ? desc : null);
+  // Por `crudo` y no por `intentar`: `intentar` devuelve el centinela
+  // '(vacío)' cuando no hay valor, y ese centinela es TEXTO. Contarlo como
+  // contenido es lo que hizo que la sonda dijera «7 nodos, 7 con texto» sobre
+  // un árbol de seis contenedores vacíos, y con ello el veredicto contrario al
+  // que tocaba — el 2026-09-20, en el único dato que la sonda existe para dar.
+  var dice = primeroConTexto([
+    crudo(function () { return nodo.text(); }),
+    crudo(function () { return nodo.desc(); }),
+  ]);
 
-  if (intentar(function () { return nodo.clickable(); }) === 'true') visto.clickables += 1;
+  if (crudo(function () { return nodo.clickable(); }) === true) visto.clickables += 1;
 
   if (dice) {
-    visto.conTexto += 1;
+    // La superficie del juego NO es la interfaz del juego. Un Unity expone
+    // siempre su `SurfaceView` con la descripción «Game view», y es un rótulo
+    // fijo del reproductor: contarlo como interfaz legible convierte a CUALQUIER
+    // juego Unity en un falso positivo. Se imprime igual —es parte de la
+    // evidencia— pero no cuenta para el veredicto.
+    var esLaSuperficie = clase.indexOf('SurfaceView') !== -1;
+    if (!esLaSuperficie) visto.conTexto += 1;
     if (visto.textos.length < MAX_IMPRIMIR) {
       visto.textos.push('«' + dice + '» ' + clase
+        + (esLaSuperficie ? ' [la superficie, no cuenta]' : '')
         + ' en ' + intentar(function () { return nodo.bounds(); }));
     }
   }
@@ -105,6 +117,17 @@ function recorrer(nodo, nivel, visto) {
     var hijo = crudo(function () { return nodo.child(i); });
     if (hijo) recorrer(hijo, nivel + 1, visto);
   }
+}
+
+// El primer valor que sea texto DE VERDAD. Un nodo sin texto puede devolver
+// null, undefined o la cadena vacía según el nodo y la versión, y los tres son
+// lo mismo: nada que leer.
+function primeroConTexto(valores) {
+  for (var i = 0; i < valores.length; i += 1) {
+    var valor = valores[i];
+    if (typeof valor === 'string' && valor !== '' && valor !== 'null') return valor;
+  }
+  return null;
 }
 
 function crudo(fn) {

@@ -9,7 +9,8 @@
 //
 // 1. `auto.waitFor()` bloquea hasta que el servicio de accesibilidad está
 //    concedido (AutoJS6 abre los ajustes por su cuenta).
-// 2. `images.requestScreenCapture()` pide el permiso de captura. Si el usuario
+// 2. `images.requestScreenCapture({oneShot: false})` pide el permiso de captura
+//    en el modo que aguanta mas de una captura (ver abajo). Si el usuario
 //    lo deniega devolvemos null SIN reintentar: reintentar solo repite el
 //    diálogo y el parpadeo de pantalla negra que la doc advierte.
 // 3. Con permiso, la resolución nativa sale de `device.width/height`. Es la
@@ -21,7 +22,14 @@ function ensureReady(deps) {
 
   auto.waitFor();
 
-  if (!images.requestScreenCapture()) {
+  // `{ oneShot: false }` NO es decoracion: es la diferencia entre que el bucle
+  // vea la pantalla o no la vea. Medido en dispositivo el 2026-09-20 (Android
+  // 16, SDK 36, AutoJS6 6.7.0): pedida sin opciones, la proyeccion devuelve
+  // `true` y luego 0 de 5 capturas, todas con «Don't re-use the resultData…»;
+  // pedida asi, 5 de 5. El modo por defecto monta y desmonta un VirtualDisplay
+  // por captura, y Android lo prohibe desde la segunda; con `oneShot: false` se
+  // monta uno y se lee de el, que es lo que hace un grabador de pantalla.
+  if (!images.requestScreenCapture({ oneShot: false })) {
     avisar('Sin permiso de captura de pantalla: no puedo automatizar');
     registrar('env: permiso de captura denegado, abortando sin reintento');
     return null;

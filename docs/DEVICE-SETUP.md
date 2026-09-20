@@ -404,6 +404,123 @@ Con cualquiera de los dos «SOLO IMAGEN» queda **medido**, y no hay que volver 
 correrla: la detección de este repositorio va por imagen porque es el único
 camino, no por preferencia.
 
+### Medido el 2026-09-20: SOLO IMAGEN
+
+Con el ahumadero abierto, en `games.synthez.zombie.survival.multiplayer`
+(`com.unity3d.player.UnityPlayerActivity`): **7 nodos, ninguno con texto, cero
+clickables**. Tres clases —`FrameLayout`, `LinearLayout` y un `SurfaceView`—, y
+lo único con contenido es la descripción `«Game view»` de esa superficie, que es
+un rótulo fijo del reproductor de Unity y no interfaz del juego.
+
+Queda cerrado: la interfaz del ahumadero no existe para el servicio de
+accesibilidad. No hay texto que leer, no hay botón que pulsar por su etiqueta, y
+**abrir una ventana del juego tampoco es un cambio de ventana para Android** —es
+la misma actividad dibujando píxeles distintos—, así que tampoco hay un evento
+al que engancharse. Todo lo que este repositorio detecte, lo detecta mirando la
+imagen.
+
+## 14. La sonda de captura (`tools/sonda-captura.js`)
+
+La otra pregunta que decide el diseño: **¿se puede capturar la pantalla sin
+MediaProjection?**
+
+`images.captureScreen()` depende de una proyección, y una proyección es un
+billete de un solo uso: Android entrega un `resultData` al conceder el diálogo,
+AutoJS6 lo guarda para no volver a preguntar, y Android 14 rechaza reutilizarlo
+(«Don't re-use the resultData…»). Por eso el permiso puede estar «concedido» y
+la captura fallar igual: la pregunta que se responde con un sí es «¿tengo
+permiso?», no «¿tengo una proyección viva?».
+
+Pero el inventario de la API (`test/autojs-api.txt`) declara `auto.takeScreenshot`
+y `auto.captureScreen`, que son del **servicio de accesibilidad**. Si alguna
+funciona, no hay proyección, ni diálogo, ni token que caduque — y la
+accesibilidad es lo único que en este dispositivo no ha fallado nunca.
+
+La sonda **no pide la proyección a propósito**: si algo devuelve una imagen
+igualmente, es que no la necesita. Se lanza suelta desde AutoJS6, como la §13.
+
+| Lo que diga | Qué significa |
+| --- | --- |
+| `HAY CAPTURA SIN PROYECCIÓN` | Con el número de aciertos y las dimensiones. El bucle puede dejar de depender de MediaProjection. |
+| `SOLO MEDIAPROJECTION` | No hay otra vía en esta versión: la proyección hay que concederla fresca, con AutoJS6 delante. |
+
+Mira también los aciertos por candidato: Android limita la captura por
+accesibilidad a una cada ~1 s, así que `5/5` y `2/5` piden `scanIntervalMs`
+distintos.
+
+### Medido el 2026-09-20: SOLO MEDIAPROJECTION, y una captura por concesión
+
+```
+auto.takeScreenshot   → 0/5 · «No se puede encontrar la función takeScreenshot»
+auto.captureScreen    → 0/5 · «No se puede encontrar la función captureScreen»
+images.captureScreen  → 1/5 · 1080x2316 en 4169 ms, luego «Don't re-use the resultData…»
+```
+
+Tres cosas, y las tres importan:
+
+1. **Las dos vías de accesibilidad no existen en el AutoJS6 instalado.** Sí están
+   en `test/autojs-api.txt`, que se generó de las declaraciones oficiales: eso
+   significa que **la app del móvil es más antigua que la API que este
+   repositorio da por buena**. Actualizar AutoJS6 es lo primero que hay que
+   probar, y no solo por esto: los errores de MediaProjection de aquí abajo son
+   de libro en Android 14 y han tenido arreglos en la propia app.
+2. **La captura funciona UNA vez por concesión.** La primera tardó 4,2 s —eso es
+   el diálogo— y devolvió imagen; las cuatro siguientes fallaron con «don't take
+   multiple captures… on the same instance». No es que el permiso caduque con el
+   tiempo: **lo consume cada captura**.
+3. Por (2), el bucle de escaneo **no puede funcionar en esta versión**: pide un
+   frame por vuelta y solo el primero existe. Y re-pedir la proyección en cada
+   frame tampoco vale, porque el diálogo exige AutoJS6 en primer plano y el juego
+   está delante.
+
+## 15. La sonda del modo de captura (`tools/sonda-oneshot.js`)
+
+La §14 midió que la captura funciona **una vez por concesión**. El error de
+Android que lo dice —«don't take multiple captures by invoking
+`MediaProjection#createVirtualDisplay` multiple times on the same instance»— no
+prohíbe capturar muchas veces: prohíbe **montar un display nuevo por cada
+captura**. Un grabador de pantalla monta uno y lee mil frames de él.
+
+O sea que puede no ser un problema de permiso sino de **modo**, y el inventario
+de la API declara justo eso: `images.oneShot` y `images.setOneShot`. Esta sonda
+prueba las variantes que pueden cambiarlo y mide cada una con cinco capturas
+seguidas:
+
+1. tal cual, sin tocar nada;
+2. tras `images.setOneShot(false)`;
+3. tras `images.requestScreenCapture({ oneShot: false })`.
+
+Se lanza suelta y **con AutoJS6 delante** —hay que poder conceder el diálogo— y
+no hace falta el juego: lo que se mide es cuántas capturas seguidas aguanta, no
+qué sale en ellas. De paso informa de la versión de Android y de si el servicio
+de accesibilidad crudo (`auto.service`) expone `takeScreenshot`, que sería una
+captura sin proyección.
+
+El reparto es el veredicto: **`1/5` es el modo que monta y desmonta; `5/5` es el
+que reutiliza el display**. Si alguna variante da `5/5`, el bucle de escaneo
+vuelve a ser posible y `screen.js` debe adoptarla.
+
+### Medido el 2026-09-20: `{ oneShot: false }` es la salida
+
+Android 16 (SDK 36), AutoJS6 6.7.0:
+
+```
+images.setOneShot          → no existe en esta versión
+requestScreenCapture()     → true, y después 0/5 capturas «Don't re-use the resultData…»
+requestScreenCapture({oneShot:false}) → true, y después 5/5 · 2316x1080
+auto.service.takeScreenshot → function  (vía sin proyección, sin explorar)
+```
+
+**Ese parámetro es la diferencia entre que el bucle vea la pantalla o no la
+vea.** El modo por defecto monta y desmonta un `VirtualDisplay` por captura, y
+Android lo prohíbe a partir de la segunda; con `oneShot: false` se monta uno y se
+lee de él, que es lo que hace un grabador de pantalla. Ya está aplicado en los
+dos sitios que piden la proyección, `env.js` y la re-petición de `screen.js`.
+
+Y queda apuntada una salida de reserva que no ha hecho falta explorar: el
+servicio de accesibilidad crudo **sí** expone `takeScreenshot`, aunque
+`auto.takeScreenshot` no exista. Sería captura sin proyección ninguna.
+
 ## Notas de dispositivo que no se pueden comprobar en desktop
 
 Estas tres cosas son las únicas que la suite de Node no puede demostrar. Si

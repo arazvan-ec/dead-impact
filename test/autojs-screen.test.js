@@ -386,6 +386,21 @@ test('capture: una racha de frames vacíos se dice una vez, y se dice cuando vue
   });
 });
 
+// Y la re-petición del bucle pide el mismo modo. Si pidiera el de por defecto,
+// recuperaría la captura para UN frame y el siguiente volvería a fallar — que es
+// exactamente la forma que tenían los logs del owner: una captura recuperada y
+// después nada durante cientos de frames.
+test('capture: al re-pedir la proyección también pide `oneShot: false`', () => {
+  const frame = mocks.crearImagen({ width: 2, height: 2 });
+  conMocks({ captureScreen: capturaQueFallaHasta(1, frame) }, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+
+    assert.ok(screen.capture() === frame);
+    assert.deepEqual(spies.images.requestScreenCaptureArgs, [{ oneShot: false }],
+      'una proyección de una sola captura deja al bucle ciego en el frame siguiente');
+  });
+});
+
 test('capture: no re-pide cuando la captura va bien', () => {
   const frame = mocks.crearImagen({ width: 2, height: 2 });
   conMocks({ captureScreen: () => frame }, (spies) => {
