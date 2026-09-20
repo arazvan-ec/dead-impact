@@ -38,6 +38,9 @@ function createScreen(deps) {
   // Frames perdidos SIN excepción, seguidos. Se cuentan porque ese camino no
   // decía nada y es el que más caro sale (ver `capture`).
   let vaciosSeguidos = 0;
+  // Fallos seguidos con los reintentos de permiso ya agotados. Mismo motivo que
+  // el anterior, al revés: ese camino decía DEMASIADO (ver `trasFallarLaCaptura`).
+  let rendidosSeguidos = 0;
 
   // Rutas de plantilla que ya se sabe que no estan, para avisar una sola vez.
   const ausentes = {};
@@ -89,6 +92,10 @@ function createScreen(deps) {
           registrar(`screen: la captura vuelve tras ${vaciosSeguidos} frames vacíos`);
           vaciosSeguidos = 0;
         }
+        if (rendidosSeguidos > 0) {
+          registrar(`screen: la captura vuelve tras ${rendidosSeguidos} frames sin proyección`);
+          rendidosSeguidos = 0;
+        }
         return frame;
       }
       vaciosSeguidos += 1;
@@ -115,7 +122,19 @@ function createScreen(deps) {
   // como TICK y acaba parando por `maxConsecutiveMisses`.
   function trasFallarLaCaptura(error) {
     if (repeticiones >= MAX_REPETICIONES_PERMISO) {
-      registrar(`screen: captura fallida y sin reintentos de permiso (${error.message}), frame perdido`);
+      // UNA vez por racha, no una por frame. Con la proyección muerta el bucle
+      // pasa por aquí a ~11 frames por segundo y esta línea se repetía tantas
+      // veces que se llevaba el log por delante — el del owner del 2026-09-17
+      // llegó con 375 frames y ni una sola línea entre latidos, que es lo que
+      // pasa cuando el único log que queda hay que recortarlo para poder
+      // leerlo. El aviso importa una vez; lo que importa después es CUÁNTO
+      // lleva así, y eso lo dice el recuento al volver.
+      rendidosSeguidos += 1;
+      if (rendidosSeguidos === 1) {
+        registrar(`screen: captura fallida y sin reintentos de permiso (${error.message}).`
+          + ' El bucle seguirá sin ver nada: para el script, reinicia AutoJS6 y'
+          + ' concede la captura otra vez');
+      }
       return null;
     }
 
@@ -149,7 +168,10 @@ function createScreen(deps) {
 
     try {
       const frame = images.captureScreen();
-      if (frame) registrar('screen: captura recuperada tras pedir la proyección en este hilo');
+      if (frame) {
+        registrar('screen: captura recuperada tras pedir la proyección en este hilo');
+        rendidosSeguidos = 0;
+      }
       return frame ? frame : null;
     } catch (segundo) {
       registrar(`screen: la captura sigue fallando tras re-pedirla (${segundo.message}), frame perdido`);

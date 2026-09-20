@@ -442,3 +442,38 @@ test('capture: deja de re-pedir tras unos cuantos intentos', () => {
   });
 });
 
+// Y tampoco puede escribir una línea por frame. Con la proyección muerta el
+// bucle pasa por aquí unas 11 veces por segundo, y el log del owner del
+// 2026-09-17 llegó con 375 frames y nada entre latidos: cuando el único
+// instrumento que queda hay que recortarlo para poder leerlo, ya no es un
+// instrumento. El aviso importa una vez; después importa cuánto lleva así.
+test('capture: sin reintentos de permiso se avisa una vez, no una por frame', () => {
+  const frame = mocks.crearImagen({ width: 2, height: 2 });
+  let rotas = 20;
+  conMocks({
+    captureScreen: function () {
+      if (rotas-- > 0) throw new Error('Cannot create VirtualDisplay with non-current MediaProjection');
+      return frame;
+    },
+    requestScreenCapture: () => false,
+  }, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+
+    for (let i = 0; i < 15; i += 1) assert.equal(screen.capture(), null);
+    const avisos = spies.logs.filter((l) => /sin reintentos de permiso/.test(l));
+    assert.equal(avisos.length, 1, `una por racha, no 15: ${avisos.length} líneas`);
+    assert.match(avisos[0], /reinicia AutoJS6/,
+      'y dice lo único accionable: la proyección no se recupera sola');
+
+    // El resto de la racha, y después vuelve.
+    for (let i = 0; i < 5; i += 1) screen.capture();
+    assert.ok(screen.capture() === frame);
+    const vuelta = spies.logs.filter((l) => /frames sin proyección/.test(l));
+    assert.equal(vuelta.length, 1, `la vuelta también se dice: ${spies.logs.join(' | ')}`);
+    // 17 y no 20: los tres primeros fallos se los llevan los reintentos de
+    // permiso, que son otra cosa y ya dejan su propia línea cada uno.
+    assert.match(vuelta[0], /17 frames sin proyección/,
+      'con el recuento, que es lo que mide cuánto tiempo estuvo el bucle ciego');
+  });
+});
+
