@@ -47,10 +47,28 @@ function ensureReady(deps) {
   //
   // Se conserva porque sigue siendo la unica medida de si la proyeccion nace
   // viva, y eso es lo que separa «no hay permiso» de «hay que pedirla aqui».
+  //
+  // Y se AVISA por toast cuando falla, no solo por consola. Esa era la primera
+  // linea del log del owner del 2026-09-20, y ese run acabo con 375 frames sin
+  // ver la pantalla: cuando esta prueba falla, el bucle puede arrancar ciego y
+  // no hay nada mas en la sesion que lo anuncie a tiempo. En el movil nadie
+  // esta mirando la consola de AutoJS6 — el mismo motivo por el que un settings
+  // invalido se avisa por toast en `main.js`.
+  //
+  // Sigue sin abortar: la proyeccion es POR HILO y el bucle la vuelve a pedir
+  // en el suyo, asi que este fallo es RECUPERABLE. Lo que el 2026-09-20 enseño
+  // es que recuperable no es garantizado —esa re-peticion salio denegada— y lo
+  // que no puede es pasar desapercibido.
   try {
     if (images.captureScreen()) registrar('env: captura de prueba OK');
-    else registrar('env: la captura de prueba no devuelve nada; el bucle la pedirá en su hilo');
+    else {
+      avisar('La captura de pantalla no responde: si el bucle no ve nada,'
+        + ' reinicia AutoJS6 y concede la captura otra vez');
+      registrar('env: la captura de prueba no devuelve nada; el bucle la pedirá en su hilo');
+    }
   } catch (error) {
+    avisar('La captura de pantalla no responde: si el bucle no ve nada,'
+      + ' reinicia AutoJS6 y concede la captura otra vez');
     registrar(`env: la captura de prueba falla aquí (${error.message}); el bucle la pedirá en su hilo`);
   }
 

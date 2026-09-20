@@ -99,7 +99,16 @@ test('ensureReady captura una vez de prueba antes de darse por listo', () => {
 // porque `screen.capture()` la pide en el suyo. Comprobado en dispositivo el
 // 2026-09-15 — con el gate puesto, el script no arrancaba por algo que el bucle
 // ya arregla solo.
-test('ensureReady sigue adelante si la captura de prueba falla aquí', () => {
+//
+// Lo que SÍ cambia el 2026-09-20, y es una corrección de este mismo contrato:
+// el aviso sale por toast y no solo por consola. Hasta aquí este caso afirmaba
+// «no es un problema del owner: es una nota para el log», y el dispositivo lo
+// desmintió — en ese run la re-petición del bucle salió DENEGADA, así que el
+// fallo no era recuperable, y el owner gastó 50 s y dos rondas de ▶ contra un
+// bucle que no veía nada. Recuperable no es lo mismo que garantizado: esta
+// línea es el único aviso que llega a tiempo, y en el móvil nadie está mirando
+// la consola de AutoJS6.
+test('ensureReady avisa por toast si la captura de prueba falla aquí, y sigue', () => {
   conMocks({
         captureScreen: function () {
       throw new Error('Don\'t re-use the resultData to retrieve the same projection instance');
@@ -109,17 +118,21 @@ test('ensureReady sigue adelante si la captura de prueba falla aquí', () => {
     const listo = cargarEnv().ensureReady({ toast: (t) => { avisos.push(t); }, log: spies.log });
 
     assert.notEqual(listo, null, 'abortar aquí sería abortar por algo recuperable');
-    assert.deepEqual(avisos, [], 'no es un problema del owner: es una nota para el log');
+    assert.equal(avisos.length, 1, 'el owner se entera antes de pulsar ▶, no después de 375 frames');
+    assert.match(avisos[0], /reinicia AutoJS6/,
+      'y el aviso dice lo único accionable: la proyección caducada no se arregla desde el script');
     assert.ok(spies.logs.some((l) => l.indexOf('la pedirá en su hilo') !== -1),
       'el log dice dónde se va a resolver, que es lo que lo hace legible');
   });
 });
 
-test('ensureReady sigue adelante si la captura de prueba devuelve vacío', () => {
+test('ensureReady avisa también si la captura de prueba devuelve vacío', () => {
   conMocks({ captureScreen: function () { return null; } }, (spies) => {
-    const listo = cargarEnv().ensureReady({ toast: () => {}, log: spies.log });
+    const avisos = [];
+    const listo = cargarEnv().ensureReady({ toast: (t) => { avisos.push(t); }, log: spies.log });
 
     assert.notEqual(listo, null);
+    assert.equal(avisos.length, 1, 'vacío y excepción son el mismo problema para quien mira la pantalla');
     assert.ok(spies.logs.some((l) => l.indexOf('la pedirá en su hilo') !== -1));
   });
 });
