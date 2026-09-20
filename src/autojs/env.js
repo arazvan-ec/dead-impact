@@ -41,48 +41,59 @@ function ensureReady(deps) {
   // booleano traslada el fallo al primer frame REAL — que ocurre dentro del
   // bucle, en un worker, detras del ▶ y a veces minutos despues de arrancar.
   //
-  // Una captura de prueba aqui cuesta un frame y convierte eso en un aviso
-  // antes de pintar la burbuja. Y dice ADEMAS algo que ningun log tenia: si la
-  // proyeccion estaba viva en el instante de concederla.
+  // Una captura de prueba aqui cuesta un frame y lo convierte en un aviso antes
+  // de pintar la burbuja. El Image de `captureScreen()` NO se recicla nunca
+  // (doc de AutoJS6), ni siquiera este.
   //
-  // El Image de `captureScreen()` NO se recicla nunca (doc de AutoJS6), ni
-  // siquiera este.
-  // AVISA, no aborta. La prueba nacio como gate, y dejo de tener sentido en
-  // cuanto se supo que la proyeccion es POR HILO: este fallo en el hilo
-  // principal es recuperable, porque `screen.capture()` pide la proyeccion en
-  // el suyo y reintenta. Comprobado en dispositivo el 2026-09-15: con el gate
-  // puesto, el script no arrancaba por un fallo que el bucle ya arregla solo.
-  //
-  // Se conserva porque sigue siendo la unica medida de si la proyeccion nace
-  // viva, y eso es lo que separa «no hay permiso» de «hay que pedirla aqui».
-  //
-  // Y se AVISA por toast cuando falla, no solo por consola. Esa era la primera
-  // linea del log del owner del 2026-09-20, y ese run acabo con 375 frames sin
-  // ver la pantalla: cuando esta prueba falla, el bucle puede arrancar ciego y
-  // no hay nada mas en la sesion que lo anuncie a tiempo. En el movil nadie
-  // esta mirando la consola de AutoJS6 — el mismo motivo por el que un settings
-  // invalido se avisa por toast en `main.js`.
-  //
-  // Sigue sin abortar: la proyeccion es POR HILO y el bucle la vuelve a pedir
-  // en el suyo, asi que este fallo es RECUPERABLE. Lo que el 2026-09-20 enseño
-  // es que recuperable no es garantizado —esa re-peticion salio denegada— y lo
-  // que no puede es pasar desapercibido.
-  try {
-    if (images.captureScreen()) registrar('env: captura de prueba OK');
-    else {
-      avisar('La captura de pantalla no responde: si el bucle no ve nada,'
-        + ' reinicia AutoJS6 y concede la captura otra vez');
-      registrar('env: la captura de prueba no devuelve nada; el bucle la pedirá en su hilo');
+  // Y si falla, se PIDE OTRA VEZ. Aqui, y solo aqui, porque este es el unico
+  // momento del run en el que AutoJS6 esta en primer plano: el dialogo de la
+  // proyeccion lo saca una Activity, asi que desde el bucle —con el juego
+  // delante— la peticion sale denegada y no hay nada que hacer. Medido con la
+  // sonda el 2026-09-20: la PRIMERA peticion devolvio una proyeccion que daba
+  // 0 de 5 capturas, y la SEGUNDA, seguida, dio 5 de 5. Un reintento, no un
+  // bucle: si la segunda tampoco vale, insistir solo repite el dialogo y el
+  // parpadeo de pantalla negra que la doc advierte.
+  let viva = pruebaDeCaptura(registrar, 'la captura de prueba');
+  if (!viva) {
+    registrar('env: la proyección no sirve; pidiéndola otra vez, que es lo que aquí sí se puede');
+    if (images.requestScreenCapture({ oneShot: false })) {
+      viva = pruebaDeCaptura(registrar, 'la segunda captura de prueba');
+    } else {
+      registrar('env: la segunda petición salió denegada');
     }
-  } catch (error) {
-    avisar('La captura de pantalla no responde: si el bucle no ve nada,'
-      + ' reinicia AutoJS6 y concede la captura otra vez');
-    registrar(`env: la captura de prueba falla aquí (${error.message}); el bucle la pedirá en su hilo`);
+  }
+
+  // AVISA, no aborta. La prueba nacio como gate y dejo de tener sentido en
+  // cuanto se supo que la proyeccion es POR HILO: `screen.capture()` la pide en
+  // el suyo. Comprobado en dispositivo el 2026-09-15 — con el gate puesto, el
+  // script no arrancaba por algo que el bucle arregla solo a veces.
+  //
+  // Pero el aviso va por TOAST, porque en el movil nadie esta mirando la
+  // consola y esto predice un run entero sin ver la pantalla: el del 2026-09-20
+  // acabo con 375 frames y ni una imagen. Recuperable no es garantizado.
+  if (!viva) {
+    avisar('La captura de pantalla no responde ni tras pedirla dos veces:'
+      + ' fuerza la detención de AutoJS6 y vuelve a abrirlo');
   }
 
   const deviceRes = { width: device.width, height: device.height };
   registrar(`env: listo — resolución del dispositivo ${deviceRes.width}x${deviceRes.height}`);
   return { deviceRes: deviceRes };
+}
+
+// Una captura de prueba: devuelve si la proyeccion esta VIVA, no si hay
+// permiso. Son cosas distintas y confundirlas ha costado una semana.
+function pruebaDeCaptura(registrar, que) {
+  try {
+    if (images.captureScreen()) {
+      registrar(`env: ${que} OK`);
+      return true;
+    }
+    registrar(`env: ${que} no devuelve nada`);
+  } catch (error) {
+    registrar(`env: ${que} falla aquí (${error.message})`);
+  }
+  return false;
 }
 
 // deviceRes() -> {width, height}

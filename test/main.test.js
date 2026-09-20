@@ -180,6 +180,28 @@ test('F3 el arranque del bucle dice a quién vigila, en qué modo y con qué pla
     'la que se queda en cuarentena no se anuncia como vigilada');
 });
 
+// El latido del watcher no sabe nada de la captura, y `screen` no sabe nada del
+// latido: juntarlos es del cableado. Sin esto, «N frames, 0 taps, 0 misses» no
+// dice si el bucle llegó a mirar la pantalla.
+test('F3 el latido lleva la cuenta de la captura', () => {
+  const lineas = [];
+  const original = console.log;
+  console.log = function (mensaje) { lineas.push(String(mensaje)); };
+  try {
+    conMain({}, (spies, registro) => {
+      const deps = arrancarBucle(registro);
+      deps.log({ kind: 'heartbeat', frames: 25, taps: 0, misses: 0 });
+    });
+  } finally {
+    console.log = original;
+  }
+
+  const latidos = lineas.filter((l) => l.indexOf('latido:') === 0);
+  assert.ok(latidos.length > 0, `tiene que haber latido: ${lineas.join(' | ')}`);
+  assert.match(latidos[latidos.length - 1], /capture\(\): \d+ llamadas, \d+ imágenes/,
+    'la cuenta va en la misma línea: es el mismo ritmo y la misma pregunta');
+});
+
 test('F3 una entrada inválida queda en cuarentena con su toast y las demás arrancan', () => {
   conMain({}, (spies, registro) => {
     const deps = arrancarBucle(registro);

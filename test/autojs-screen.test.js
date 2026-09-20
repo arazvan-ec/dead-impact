@@ -401,6 +401,41 @@ test('capture: al re-pedir la proyección también pide `oneShot: false`', () =>
   });
 });
 
+// El latido decia «N frames, 0 taps, 0 misses» tanto si el bucle habia mirado N
+// veces sin ver nada como si no habia llegado a mirar ni una. Son dos averias
+// distintas —una es de umbral o de plantilla, la otra es de captura— y esa
+// ambiguedad se llevo dos sesiones enteras. `stats()` la parte.
+test('capture: lleva la cuenta de lo que hace, para que el latido pueda decirlo', () => {
+  const frame = mocks.crearImagen({ width: 2, height: 2 });
+  let guion = ['imagen', 'vacia', 'lanza', 'imagen'];
+  let i = 0;
+  conMocks({
+    captureScreen: function () {
+      const paso = guion[i]; i += 1;
+      if (paso === 'lanza') throw new Error('Cannot create VirtualDisplay with non-current MediaProjection');
+      return paso === 'imagen' ? frame : null;
+    },
+    requestScreenCapture: () => false,
+  }, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+    for (let n = 0; n < 4; n += 1) screen.capture();
+
+    assert.deepEqual(screen.stats(), { llamadas: 4, imagenes: 2, vacias: 1, fallos: 1 },
+      'cuatro llamadas: dos imágenes, una vacía y una que lanzó');
+  });
+});
+
+test('capture: la cuenta que devuelve `stats()` no se puede tocar desde fuera', () => {
+  conMocks({ captureScreen: () => mocks.crearImagen({ width: 2, height: 2 }) }, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+    screen.capture();
+
+    const copia = screen.stats();
+    copia.imagenes = 999;
+    assert.equal(screen.stats().imagenes, 1, 'es una copia: quien la lee no lleva la cuenta');
+  });
+});
+
 test('capture: no re-pide cuando la captura va bien', () => {
   const frame = mocks.crearImagen({ width: 2, height: 2 });
   conMocks({ captureScreen: () => frame }, (spies) => {

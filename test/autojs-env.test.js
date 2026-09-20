@@ -124,7 +124,33 @@ test('ensureReady pide la proyección en el modo que aguanta más de una captura
 // bucle que no veía nada. Recuperable no es lo mismo que garantizado: esta
 // línea es el único aviso que llega a tiempo, y en el móvil nadie está mirando
 // la consola de AutoJS6.
-test('ensureReady avisa por toast si la captura de prueba falla aquí, y sigue', () => {
+test('ensureReady vuelve a pedir la proyección cuando la primera no vale', () => {
+  // Lo que midió la sonda en el móvil el 2026-09-20: la PRIMERA concesión da
+  // una proyección que no captura, y la SEGUNDA, seguida, sí. Aquí es el único
+  // sitio del run donde se puede pedir — AutoJS6 está delante y el diálogo
+  // puede salir. Desde el bucle, con el juego en pantalla, sale denegada.
+  let intentos = 0;
+  conMocks({
+    captureScreen: function () {
+      intentos += 1;
+      if (intentos === 1) throw new Error('Don\'t re-use the resultData to retrieve the same projection');
+      return mocks.crearImagen({ width: 2316, height: 1080 });
+    },
+  }, (spies) => {
+    const avisos = [];
+    const listo = cargarEnv().ensureReady({ toast: (t) => { avisos.push(t); }, log: spies.log });
+
+    assert.notEqual(listo, null);
+    assert.equal(spies.images.requestScreenCapture, 2, 'se pide otra vez, que es lo que la arregla');
+    assert.deepEqual(spies.images.requestScreenCaptureArgs, [{ oneShot: false }, { oneShot: false }],
+      'y las dos veces en el modo que aguanta más de una captura');
+    assert.ok(spies.logs.some((l) => /la segunda captura de prueba OK/.test(l)),
+      `el log distingue cuál de las dos valió: ${spies.logs.join(' | ')}`);
+    assert.deepEqual(avisos, [], 'si la segunda vale, no hay nada que avisar: el run arranca sano');
+  });
+});
+
+test('ensureReady avisa por toast si tampoco vale la segunda, y sigue', () => {
   conMocks({
         captureScreen: function () {
       throw new Error('Don\'t re-use the resultData to retrieve the same projection instance');
@@ -133,12 +159,11 @@ test('ensureReady avisa por toast si la captura de prueba falla aquí, y sigue',
     const avisos = [];
     const listo = cargarEnv().ensureReady({ toast: (t) => { avisos.push(t); }, log: spies.log });
 
-    assert.notEqual(listo, null, 'abortar aquí sería abortar por algo recuperable');
+    assert.notEqual(listo, null, 'abortar aquí sería abortar por algo que a veces se recupera');
+    assert.equal(spies.images.requestScreenCapture, 2, 'un reintento, no un bucle de diálogos');
     assert.equal(avisos.length, 1, 'el owner se entera antes de pulsar ▶, no después de 375 frames');
-    assert.match(avisos[0], /reinicia AutoJS6/,
-      'y el aviso dice lo único accionable: la proyección caducada no se arregla desde el script');
-    assert.ok(spies.logs.some((l) => l.indexOf('la pedirá en su hilo') !== -1),
-      'el log dice dónde se va a resolver, que es lo que lo hace legible');
+    assert.match(avisos[0], /fuerza la detención de AutoJS6/,
+      'y el aviso dice lo único accionable que queda cuando ni la segunda vale');
   });
 });
 
@@ -149,7 +174,7 @@ test('ensureReady avisa también si la captura de prueba devuelve vacío', () =>
 
     assert.notEqual(listo, null);
     assert.equal(avisos.length, 1, 'vacío y excepción son el mismo problema para quien mira la pantalla');
-    assert.ok(spies.logs.some((l) => l.indexOf('la pedirá en su hilo') !== -1));
+    assert.ok(spies.logs.some((l) => /no devuelve nada/.test(l)));
   });
 });
 

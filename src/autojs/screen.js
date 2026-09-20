@@ -38,6 +38,11 @@ function createScreen(deps) {
   // Frames perdidos SIN excepción, seguidos. Se cuentan porque ese camino no
   // decía nada y es el que más caro sale (ver `capture`).
   let vaciosSeguidos = 0;
+  // Cuenta de lo que hace `capture()`, para que el latido pueda decirlo. Sin
+  // esto, «225 frames, 0 taps, 0 misses» no distingue «he capturado 225 veces y
+  // no habia nada» de «no he capturado ni una»: en los dos casos el bucle sale
+  // con cero de todo, y esa ambiguedad se ha llevado dos sesiones enteras.
+  const cuenta = { llamadas: 0, imagenes: 0, vacias: 0, fallos: 0 };
   // Fallos seguidos con los reintentos de permiso ya agotados. Mismo motivo que
   // el anterior, al revés: ese camino decía DEMASIADO (ver `trasFallarLaCaptura`).
   let rendidosSeguidos = 0;
@@ -77,6 +82,7 @@ function createScreen(deps) {
   // nunca (lo dice la doc de AutoJS6) y no se guarda de un frame a otro salvo
   // como `prev` de `regionDiff`, que es responsabilidad del runner.
   function capture() {
+    cuenta.llamadas += 1;
     try {
       const frame = images.captureScreen();
       // `captureScreen()` puede devolver vacío SIN lanzar, y ese era el camino
@@ -96,8 +102,10 @@ function createScreen(deps) {
           registrar(`screen: la captura vuelve tras ${rendidosSeguidos} frames sin proyección`);
           rendidosSeguidos = 0;
         }
+        cuenta.imagenes += 1;
         return frame;
       }
+      cuenta.vacias += 1;
       vaciosSeguidos += 1;
       if (vaciosSeguidos === 1) {
         registrar('screen: captureScreen() devuelve vacío sin lanzar — frame perdido;'
@@ -105,8 +113,22 @@ function createScreen(deps) {
       }
       return null;
     } catch (error) {
-      return trasFallarLaCaptura(error);
+      cuenta.fallos += 1;
+      const recuperado = trasFallarLaCaptura(error);
+      if (recuperado) cuenta.imagenes += 1;
+      return recuperado;
     }
+  }
+
+  // stats() -> {llamadas, imagenes, vacias, fallos}. Copia, no el objeto vivo:
+  // quien lo lee no puede tocar la cuenta.
+  function stats() {
+    return {
+      llamadas: cuenta.llamadas,
+      imagenes: cuenta.imagenes,
+      vacias: cuenta.vacias,
+      fallos: cuenta.fallos,
+    };
   }
 
   // La proyeccion de captura es POR HILO: quien captura tiene que haberla
@@ -290,6 +312,7 @@ function createScreen(deps) {
     capture: capture,
     match: match,
     regionDiff: regionDiff,
+    stats: stats,
     release: release,
   };
 }
