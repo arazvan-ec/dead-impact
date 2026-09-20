@@ -70,7 +70,18 @@ function formatear(entrada) {
   }
   if (k === 'stop') return `${quien}stop: ${entrada.reason}`;
   if (k === 'heartbeat') {
-    return `latido: ${entrada.frames} frames, ${entrada.taps} taps, ${entrada.misses} misses seguidos`;
+    // La cuenta de la captura va AQUI y no en una linea propia: es el mismo
+    // ritmo y la misma pregunta. «225 frames, 0 taps, 0 misses» no distingue
+    // «he mirado 225 veces y no habia nada» de «no he llegado a mirar», y esa
+    // ambiguedad se ha llevado dos sesiones enteras. Con la cuenta al lado, la
+    // primera linea del latido ya lo dice.
+    const c = entrada.captura;
+    const capturas = c
+      ? ` · capture(): ${c.llamadas} llamadas, ${c.imagenes} imágenes,`
+        + ` ${c.vacias} vacías, ${c.fallos} fallos`
+      : '';
+    return `latido: ${entrada.frames} frames, ${entrada.taps} taps,`
+      + ` ${entrada.misses} misses seguidos${capturas}`;
   }
   return JSON.stringify(entrada);
 }
@@ -236,7 +247,18 @@ function correr(overlay, screen, storeFs, deviceRes, enCurso) {
     tapper: tapper,
     clock: { now: function () { return Date.now(); } },
     sleep: sleep,
-    log: registrar,
+    // El latido del watcher sale con lo que la maquina sabe; lo que ha hecho la
+    // captura lo sabe `screen`, y quien tiene a los dos delante es este
+    // cableado. Juntarlos aqui es exactamente el trabajo del composition root.
+    // El latido del watcher sale con lo que la maquina sabe; lo que ha hecho la
+    // captura lo sabe `screen`, y quien tiene a los dos delante es este
+    // cableado. Juntarlos aqui es exactamente el trabajo del composition root.
+    log: function (entrada) {
+      if (entrada && entrada.kind === 'heartbeat' && typeof screen.stats === 'function') {
+        entrada.captura = screen.stats();
+      }
+      registrar(entrada);
+    },
     rng: Math.random,
     // ■ de la burbuja: el único stop que no es de ninguna máquina.
     isCancelled: overlay.isCancelled,
