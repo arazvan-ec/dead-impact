@@ -473,6 +473,33 @@ Tres cosas, y las tres importan:
    frame tampoco vale, porque el diálogo exige AutoJS6 en primer plano y el juego
    está delante.
 
+## 15. La sonda del modo de captura (`tools/sonda-oneshot.js`)
+
+La §14 midió que la captura funciona **una vez por concesión**. El error de
+Android que lo dice —«don't take multiple captures by invoking
+`MediaProjection#createVirtualDisplay` multiple times on the same instance»— no
+prohíbe capturar muchas veces: prohíbe **montar un display nuevo por cada
+captura**. Un grabador de pantalla monta uno y lee mil frames de él.
+
+O sea que puede no ser un problema de permiso sino de **modo**, y el inventario
+de la API declara justo eso: `images.oneShot` y `images.setOneShot`. Esta sonda
+prueba las variantes que pueden cambiarlo y mide cada una con cinco capturas
+seguidas:
+
+1. tal cual, sin tocar nada;
+2. tras `images.setOneShot(false)`;
+3. tras `images.requestScreenCapture({ oneShot: false })`.
+
+Se lanza suelta y **con AutoJS6 delante** —hay que poder conceder el diálogo— y
+no hace falta el juego: lo que se mide es cuántas capturas seguidas aguanta, no
+qué sale en ellas. De paso informa de la versión de Android y de si el servicio
+de accesibilidad crudo (`auto.service`) expone `takeScreenshot`, que sería una
+captura sin proyección.
+
+El reparto es el veredicto: **`1/5` es el modo que monta y desmonta; `5/5` es el
+que reutiliza el display**. Si alguna variante da `5/5`, el bucle de escaneo
+vuelve a ser posible y `screen.js` debe adoptarla.
+
 ## Notas de dispositivo que no se pueden comprobar en desktop
 
 Estas tres cosas son las únicas que la suite de Node no puede demostrar. Si
