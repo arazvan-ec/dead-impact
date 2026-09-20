@@ -404,6 +404,21 @@ Con cualquiera de los dos «SOLO IMAGEN» queda **medido**, y no hay que volver 
 correrla: la detección de este repositorio va por imagen porque es el único
 camino, no por preferencia.
 
+### Medido el 2026-09-20: SOLO IMAGEN
+
+Con el ahumadero abierto, en `games.synthez.zombie.survival.multiplayer`
+(`com.unity3d.player.UnityPlayerActivity`): **7 nodos, ninguno con texto, cero
+clickables**. Tres clases —`FrameLayout`, `LinearLayout` y un `SurfaceView`—, y
+lo único con contenido es la descripción `«Game view»` de esa superficie, que es
+un rótulo fijo del reproductor de Unity y no interfaz del juego.
+
+Queda cerrado: la interfaz del ahumadero no existe para el servicio de
+accesibilidad. No hay texto que leer, no hay botón que pulsar por su etiqueta, y
+**abrir una ventana del juego tampoco es un cambio de ventana para Android** —es
+la misma actividad dibujando píxeles distintos—, así que tampoco hay un evento
+al que engancharse. Todo lo que este repositorio detecte, lo detecta mirando la
+imagen.
+
 ## Notas de dispositivo que no se pueden comprobar en desktop
 
 Estas tres cosas son las únicas que la suite de Node no puede demostrar. Si
