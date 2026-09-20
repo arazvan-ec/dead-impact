@@ -214,6 +214,18 @@ function correr(overlay, screen, storeFs, deviceRes, enCurso) {
     return null;
   }
 
+  // Quién entra en el run y en qué modo. Una `off` no se escanea —ni pide su
+  // plantilla, ni cuenta misses—, así que desde fuera es indistinguible de una
+  // que escanea y no ve nada nunca: las dos salen del run con cero de todo. El
+  // 2026-09-17 esa ambigüedad costó una sesión entera de arqueología sobre un
+  // log de 225 frames. Una línea por automatización al arrancar lo resuelve
+  // antes de mirar nada más, y de paso dice qué plantilla va a buscar cada una.
+  automatizaciones.forEach((automatizacion) => {
+    registrar(`[${automatizacion.id}] ${automatizacion.cfg.mode}`
+      + ` · ${automatizacion.cfg.template}`
+      + ` · region ${JSON.stringify(automatizacion.regionDev)}`);
+  });
+
   const watcher = watcherModule.createWatcher({
     machine: taskMachine,
     toTap: targetResolver.toTap,

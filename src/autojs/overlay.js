@@ -797,6 +797,14 @@ function createOverlay(deps) {
   function pintarPanel() {
     if (!panelVista || !panelVisible) return;
     const filas = filasDelPanel();
+    // Lo que el panel ENSEÑA, no lo que debería enseñar. Un panel vacío y uno
+    // cuyas filas no responden al toque se ven igual desde fuera —el owner
+    // pulsa y no pasa nada— y hasta aquí el log no los distinguía: conmutar
+    // deja línea, no conmutar no dejaba ninguna. Con esta, la ausencia de
+    // `'<id>' pasa a …` después de ver las filas señala al toque, y un panel
+    // sin filas se delata solo.
+    registrar(`overlay: panel con ${filas.length} filas`
+      + (filas.length ? ` (${filas.map((f) => `${f.id}=${f.mode}`).join(', ')})` : ''));
     pintar(() => { panelVista.show(filas); });
   }
 

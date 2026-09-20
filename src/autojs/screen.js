@@ -35,6 +35,9 @@ function createScreen(deps) {
 
   // Veces que se ha re-pedido la proyeccion (ver `trasFallarLaCaptura`).
   let repeticiones = 0;
+  // Frames perdidos SIN excepción, seguidos. Se cuentan porque ese camino no
+  // decía nada y es el que más caro sale (ver `capture`).
+  let vaciosSeguidos = 0;
 
   // Rutas de plantilla que ya se sabe que no estan, para avisar una sola vez.
   const ausentes = {};
@@ -73,7 +76,27 @@ function createScreen(deps) {
   function capture() {
     try {
       const frame = images.captureScreen();
-      return frame ? frame : null;
+      // `captureScreen()` puede devolver vacío SIN lanzar, y ese era el camino
+      // mudo: el bucle lo trata como TICK —frame perdido, ni un miss, no es un
+      // error— y sigue a toda velocidad. En el log del 2026-09-17 eso son 225
+      // frames en 25 s con UNA sola captura real: ninguna automatización llegó
+      // a mirar la pantalla, y lo único que se veía era un latido repitiendo
+      // los mismos ceros. Un frame perdido suelto no es noticia; doscientos
+      // seguidos son la avería entera, así que se dice el primero de cada racha
+      // y se dice cuándo vuelve.
+      if (frame) {
+        if (vaciosSeguidos > 0) {
+          registrar(`screen: la captura vuelve tras ${vaciosSeguidos} frames vacíos`);
+          vaciosSeguidos = 0;
+        }
+        return frame;
+      }
+      vaciosSeguidos += 1;
+      if (vaciosSeguidos === 1) {
+        registrar('screen: captureScreen() devuelve vacío sin lanzar — frame perdido;'
+          + ' si no vuelve, el bucle escanea sin ver nada');
+      }
+      return null;
     } catch (error) {
       return trasFallarLaCaptura(error);
     }

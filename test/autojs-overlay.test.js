@@ -1311,6 +1311,28 @@ test('panel: ☰ lo muestra con una fila por automatización', () => {
   });
 });
 
+// Un panel vacío y un panel cuyas filas no responden al toque se ven igual desde
+// fuera: el owner pulsa y no pasa nada. Y hasta aquí el log tampoco los
+// distinguía —conmutar deja línea, no conmutar no dejaba ninguna—, así que el
+// 2026-09-17 «no he podido activar la autorización» no se pudo diagnosticar con
+// el log delante. Esta línea parte el caso en dos.
+test('panel: ☰ deja dicho qué filas enseña y en qué modo', () => {
+  conMocks({}, (spies) => {
+    const storeFs = storeFsFalso();
+    storeFs.loadDevice = function () { return { grabada: { mode: 'detect', name: 'Grabada' } }; };
+    conPanel(spies, {
+      storeFs: storeFs,
+      repoTargets: { 'bolsa-de-loot': fixtures.entradaGrabada({ mode: 'act' }) },
+    });
+
+    const linea = spies.logs.filter((l) => /panel con/.test(l));
+    assert.equal(linea.length, 1, `una línea por pintada: ${spies.logs.join(' | ')}`);
+    assert.match(linea[0], /panel con 2 filas/, 'cuántas ve el owner');
+    assert.match(linea[0], /bolsa-de-loot=act/, 'y en qué modo está cada una');
+    assert.match(linea[0], /grabada=detect/);
+  });
+});
+
 test('panel: ☰ dos veces lo oculta', () => {
   conMocks({}, (spies) => {
     const sesion = conPanel(spies, {});
