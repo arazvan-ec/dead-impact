@@ -213,3 +213,14 @@ test('deviceRes mide la pantalla EN EL MOMENTO, no la del arranque', () => {
       'leer la de hace minutos escalaría la region al revés');
   });
 });
+
+test('guardarLogEn copia la consola en el fichero pedido, con hora y rotación', () => {
+  conMocks({}, (spies) => {
+    cargarEnv().guardarLogEn('logs/dead-impact.log');
+    assert.equal(spies.console.setGlobalLogConfig.length, 1);
+    const config = spies.console.setGlobalLogConfig[0];
+    assert.equal(config.file, 'logs/dead-impact.log');
+    assert.match(config.filePattern, /%d\{HH:mm:ss\.SSS\} %m%n/);
+    assert.ok(config.maxFileSize > 0 && config.maxBackupSize > 0, 'sin rotación el fichero crece sin límite');
+  });
+});

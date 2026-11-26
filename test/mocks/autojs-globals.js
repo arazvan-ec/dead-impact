@@ -40,6 +40,10 @@ const GLOBALES = ['images', 'press', 'gesture', 'swipe', 'back', 'auto', 'device
 
 let previos = null;
 
+// `console` no se sustituye entero —Node lo necesita para informar de la suite—:
+// solo se le cuelga el miembro de AutoJS6 que usa `env.guardarLogEn`.
+let previoLogConfig = null;
+
 // Imagen falsa con la forma que usa `src/autojs/`: `width`, `height`,
 // `getBitmap().getPixels(...)`, `recycle()` y `recycled`.
 // - `{width, height, pixels}` — `pixels` es ARGB por fila mayor, longitud w*h.
@@ -267,7 +271,10 @@ function install(overrides) {
       : { presente: false };
   });
 
+  previoLogConfig = { presente: 'setGlobalLogConfig' in console, valor: console.setGlobalLogConfig };
+
   const spies = {
+    console: { setGlobalLogConfig: [] },
     auto: { waitFor: 0 },
     images: {
       requestScreenCapture: 0,
@@ -425,6 +432,10 @@ function install(overrides) {
     spies.backs += 1;
     registrar('back');
     return true;
+  };
+
+  console.setGlobalLogConfig = function (config) {
+    spies.console.setGlobalLogConfig.push(config);
   };
 
   globalThis.events = {
@@ -717,6 +728,9 @@ function uninstall() {
     if (anterior.presente) globalThis[clave] = anterior.valor;
     else delete globalThis[clave];
   });
+  if (previoLogConfig.presente) console.setGlobalLogConfig = previoLogConfig.valor;
+  else delete console.setGlobalLogConfig;
+  previoLogConfig = null;
   previos = null;
 }
 

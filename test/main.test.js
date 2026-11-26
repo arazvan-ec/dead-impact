@@ -155,6 +155,12 @@ test('F3 la burbuja es la interfaz por defecto: el script la pinta y NO arranca 
   });
 });
 
+test('el log se copia a fichero desde el arranque, antes de pedir permisos', () => {
+  conMain({}, (spies) => {
+    assert.deepEqual(spies.console.setGlobalLogConfig.map((c) => c.file), [settings.logFile]);
+  });
+});
+
 test('F3 ▶ arranca el watcher con las automatizaciones de las DOS capas', () => {
   conMain({}, (spies, registro) => {
     const deps = arrancarBucle(registro);

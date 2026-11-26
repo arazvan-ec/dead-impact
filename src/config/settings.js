@@ -64,6 +64,10 @@ module.exports = {
   // directorio del script, como `deviceStorePath`.
   flowsDir: 'data/flows',
 
+  // Copia en fichero de todo el log, para pasárselo a quien depura. Relativa al
+  // directorio del script: en el móvil queda en `<carpeta>/logs/`.
+  logFile: 'logs/dead-impact.log',
+
   // Espera tras la acción de un nodo y antes de la siguiente captura: con un
   // frame viejo, el candidato que acaba de irse se reconocería otra vez. Es
   // también la espera inicial del corredor, para que la vuelta del watcher que

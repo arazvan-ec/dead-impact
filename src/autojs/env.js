@@ -111,4 +111,18 @@ function deviceRes() {
   return { width: device.width, height: device.height };
 }
 
-module.exports = { ensureReady: ensureReady, deviceRes: deviceRes };
+// guardarLogEn(ruta): todo lo que el script escribe por consola se copia
+// también en `ruta` (relativa al directorio del script), con la hora de cada
+// línea. Es para que el owner pase el log como un fichero en vez de copiarlo de
+// la pantalla de AutoJS6. Rota a 1 MB y guarda 3 copias, así que no crece sin
+// límite. Firma verificada en `aj6-int-console.d.ts` (commit 58af960).
+function guardarLogEn(ruta) {
+  console.setGlobalLogConfig({
+    file: ruta,
+    filePattern: '%d{HH:mm:ss.SSS} %m%n',
+    maxFileSize: 1024 * 1024,
+    maxBackupSize: 3,
+  });
+}
+
+module.exports = { ensureReady: ensureReady, deviceRes: deviceRes, guardarLogEn: guardarLogEn };

@@ -339,9 +339,6 @@ function correr(overlay, screen, storeFs, deviceRes, enCurso, corredor) {
     // El latido del watcher sale con lo que la maquina sabe; lo que ha hecho la
     // captura lo sabe `screen`, y quien tiene a los dos delante es este
     // cableado. Juntarlos aqui es exactamente el trabajo del composition root.
-    // El latido del watcher sale con lo que la maquina sabe; lo que ha hecho la
-    // captura lo sabe `screen`, y quien tiene a los dos delante es este
-    // cableado. Juntarlos aqui es exactamente el trabajo del composition root.
     log: function (entrada) {
       if (entrada && entrada.kind === 'heartbeat' && typeof screen.stats === 'function') {
         entrada.captura = screen.stats();
@@ -372,6 +369,7 @@ function correr(overlay, screen, storeFs, deviceRes, enCurso, corredor) {
 function main() {
   // Accesibilidad + permiso de captura. null = el usuario denegó la captura:
   // salida limpia, sin reintento.
+  env.guardarLogEn(settings.logFile);
   const listo = env.ensureReady({ toast: toast, log: registrar });
   if (!listo) return;
 
