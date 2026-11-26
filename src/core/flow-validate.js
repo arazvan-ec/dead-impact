@@ -168,6 +168,17 @@ function flujoValidate(flow, knownTargetIds) {
     flujoValidarNodo(id, flow.nodes[id], flow, knownTargetIds, errors);
   });
 
+  // Un nodo de rescate se entra por timeout, sin reconocerse: no hay match que
+  // pulsar, y la máquina lanzaría en mitad del rescate.
+  Object.keys(flow.nodes).forEach((id) => {
+    const rescate = flujoEsObjeto(flow.nodes[id]) ? flow.nodes[id].onTimeout : undefined;
+    const destino = typeof rescate === 'string' ? flow.nodes[rescate] : undefined;
+    if (flujoEsObjeto(destino) && flujoEsObjeto(destino.action)
+      && destino.action.kind === 'tap' && destino.action.at === 'match') {
+      errors.push('flow.nodes.' + rescate + ': tap at "match" no vale en un nodo de onTimeout (' + id + ')');
+    }
+  });
+
   // Sin start válido no hay punto de partida desde el que medir alcance.
   if (errors.every((e) => e.indexOf('flow.start') !== 0)) {
     const vistos = flujoAlcanzables(flow);

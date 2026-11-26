@@ -90,6 +90,13 @@ test('rechaza un tap at match sobre un reconocedor always', () => {
   assert.match(errores(f), /no hay match/);
 });
 
+test('rechaza un tap at match en un nodo que se entra por onTimeout', () => {
+  const f = flujo();
+  f.nodes.rescate = nodo({ recognize: { kind: 'template', target: 'camp-b' }, action: { kind: 'tap', at: 'match' } });
+  f.nodes.a.onTimeout = 'rescate';
+  assert.match(errores(f), /onTimeout \(a\)/);
+});
+
 test('rechaza acciones mal formadas', () => {
   const malas = [
     { kind: 'volar' },
