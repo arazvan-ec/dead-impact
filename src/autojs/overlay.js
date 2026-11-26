@@ -43,6 +43,8 @@ const LATIDOS_POR_LINEA = 30;
 
 // createOverlay(deps) -> {start, setStatus, onCommand, onModeChange, onFlowSelected,
 //   setFlowActive, isRunning, isCancelled, isReleased, release}
+// `deps.routePad` (opcional) es el panel de rutas de `route-pad.js`: 🧭 lo abre,
+// ■ lo para y soltar la interfaz lo cierra.
 function createOverlay(deps) {
   const registrar = deps.log;
   const settings = deps.settings;
@@ -929,6 +931,10 @@ function createOverlay(deps) {
     if (nombre === 'stop') {
       cancelado = true;
       ejecutando = false;
+      // ■ también corta una prueba del panel de rutas (entre pasos). Es un
+      // aviso y no la bandera `cancelado`: esa se queda puesta hasta el próximo
+      // ▶, y una prueba posterior nacería ya parada.
+      if (deps.routePad) deps.routePad.stop();
       return;
     }
     if (nombre === 'panel') {
@@ -951,6 +957,10 @@ function createOverlay(deps) {
       encolar([{ type: 'PICK_FLOW' }]);
       return;
     }
+    if (nombre === 'rutas') {
+      abrirRutas();
+      return;
+    }
     if (nombre === 'dryRun') {
       settings.dryRun = !settings.dryRun;
       registrar(`overlay: dryRun ${settings.dryRun ? 'encendido' : 'APAGADO'}`);
@@ -966,6 +976,29 @@ function createOverlay(deps) {
       registrar('overlay: salir — se cierra la interfaz y con ella el script');
       release();
     }
+  }
+
+  // 🧭: el panel de flechas para grabar rutas. Grabar es MOVER de verdad al
+  // personaje, así que con 🛡 encendido no abre nada y lo dice: `dryRun` sigue
+  // suprimiendo todos los gestos sin excepción, y un panel que parece grabar pero
+  // no mueve apuntaría una ruta que nadie ha caminado. Va por la línea de estado
+  // y no por toast (ver `TEXTO_RUTAS_DRYRUN` y LEARNINGS sobre toasts).
+  function abrirRutas() {
+    if (!deps.routePad) {
+      registrar('overlay: rutas — sin panel de rutas cableado');
+      return;
+    }
+    if (settings.dryRun !== false) {
+      registrar('overlay: rutas — 🛡 encendido, no se abre: grabar es mover de verdad');
+      setStatus(TEXTO_RUTAS_DRYRUN);
+      return;
+    }
+    if (flujoActivo) {
+      registrar('overlay: rutas — hay un flujo en marcha, ■ lo para');
+      setStatus(TEXTO_RUTAS_FLUJO);
+      return;
+    }
+    deps.routePad.open(densidad());
   }
 
   function isRunning() { return ejecutando; }
@@ -1051,7 +1084,7 @@ function createOverlay(deps) {
       enlazar(burbuja, nombre, () => { emitirComando(nombre); });
     });
 
-    // El asa es la LÍNEA DE ESTADO, no la ventana entera: los siete controles
+    // El asa es la LÍNEA DE ESTADO, no la ventana entera: los ocho controles
     // consumen su propio toque, así que un listener en la raíz solo recibiría
     // lo que cae fuera de ellos — pero eso es un detalle de Android que no se
     // puede afirmar desde Node. La línea de estado es una vista con límites
@@ -1264,6 +1297,9 @@ function createOverlay(deps) {
     // intercepción puesta, el volumen quedaría sin función hasta que el sistema
     // limpie el script.
     if (flujoActivo) setFlowActive(false);
+    // El panel de rutas es una ventana `floaty` más: sin cerrarla sobreviviría
+    // a la burbuja, como el picker y el marco.
+    if (deps.routePad) deps.routePad.close();
     cerrarPicker();
     // `cerrarPicker` ya lo cierra, pero solo si había picker: soltar la
     // interfaz tiene que soltarlo TODO, venga de donde venga la llamada.
@@ -1312,14 +1348,18 @@ function createOverlay(deps) {
 const ID_MIN = 3;
 const ID_MAX = 32;
 
-// Los siete controles de la burbuja. El id del control ES el comando que
+// Los ocho controles de la burbuja. El id del control ES el comando que
 // emite: una sola lista, y el layout no puede desalinearse del dispatch.
-const COMANDOS = ['record', 'run', 'stop', 'dryRun', 'flujos', 'panel', 'salir'];
+const COMANDOS = ['record', 'run', 'stop', 'dryRun', 'flujos', 'rutas', 'panel', 'salir'];
 
 // La tecla que para un flujo. Una de las cinco de `events.keys` (`home`, `menu`,
 // `back`, `volume_up`, `volume_down`): bajar volumen porque se alcanza con el
 // pulgar sin mirar y, a diferencia de `back` o `home`, no cambia de pantalla.
 const TECLA_DE_PARADA = 'volume_down';
+
+// Los avisos de 🧭 cuando no abre. Cortos: caben en la línea de estado.
+const TEXTO_RUTAS_DRYRUN = '🧭 necesita 🛡 apagado: grabar mueve de verdad';
+const TEXTO_RUTAS_FLUJO = '🧭 no con un flujo en marcha: ■ lo para';
 
 // Acciones de MotionEvent que la máquina entiende. Los enteros son los de
 // `android.view.MotionEvent`; los nombres, la forma en que un doble puede
@@ -1421,7 +1461,7 @@ const DPI_POR_ESCALA = 160;
 // se puede agarrar: sin texto y sin alto explícito el `<text>` mide cero.
 const TEXTO_ASA = 'arrastra aquí para mover';
 
-// Los siete controles llevan ancho EXPLICITO. Sin el, un `<button>` de Android
+// Los ocho controles llevan ancho EXPLICITO. Sin el, un `<button>` de Android
 // arrastra su minWidth de 64dp mas los insets de su fondo, y los cinco no caben
 // en el ancho que mide la ventana `floaty`: comprobado en dispositivo el
 // 2026-09-14, se veian `●` `▶` `■` y medio control, con `dryRun` y `panel`
@@ -1447,6 +1487,7 @@ const LAYOUT_BURBUJA = [
   boton('stop', '■'),
   boton('dryRun', '🛡'),
   boton('flujos', '⛓'),
+  boton('rutas', '🧭'),
   boton('panel', '☰'),
   boton('salir', '✕'),
   '</horizontal>',
