@@ -60,6 +60,10 @@ module.exports = {
 
   // --- flujos (docs/plans/campamento-flows.md, PR-2) ---
 
+  // Dónde están los flujos, un `*.json` por flujo (`data/flows/`). Relativa al
+  // directorio del script, como `deviceStorePath`.
+  flowsDir: 'data/flows',
+
   // Espera tras la acción de un nodo y antes de la siguiente captura: con un
   // frame viejo, el candidato que acaba de irse se reconocería otra vez. Es
   // también la espera inicial del corredor, para que la vuelta del watcher que
