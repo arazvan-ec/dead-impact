@@ -15,11 +15,16 @@ Antes de nada, copia a otro sitio estas dos cosas de la carpeta actual:
 
 ## 1. Poner la versión nueva en el móvil (3 min)
 
-1. En el móvil, abre esta dirección y se descarga un ZIP:
-   `https://github.com/arazvan-ec/dead-impact/archive/refs/heads/ccr-491b3fd0-l4pvj8.zip`
+1. Consigue el ZIP. El repositorio es privado, así que el enlace de GitHub da
+   «not found» si el navegador del móvil no tiene tu sesión iniciada. Hay dos
+   formas:
+   - Pedírselo a Claude en el chat: lo genera y te lo manda como
+     `dead-impact-movil.zip`.
+   - Iniciar sesión en github.com en el navegador del móvil y abrir
+     `https://github.com/arazvan-ec/dead-impact/archive/refs/heads/<rama>.zip`.
 2. Descomprímelo **dentro de la carpeta de scripts de AutoJS6**. Sale una carpeta
-   `dead-impact-ccr-491b3fd0-l4pvj8/` con `project.json` dentro: esa es la buena
-   (detalle en `docs/DEVICE-SETUP.md` §5).
+   con `project.json` dentro: esa es la buena (detalle en
+   `docs/DEVICE-SETUP.md` §5).
 3. Si guardaste cosas en el paso 0, vuelve a copiarlas a la carpeta nueva.
 
 ## 2. Arrancar y comprobar el log (2 min)
