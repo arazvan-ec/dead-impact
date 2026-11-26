@@ -251,6 +251,17 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
   de móvil o actualiza AutoJS6: primero comprobar en el móvil
   `typeof images.matchFeatures`.
 
+## AutoJS6 6.8.0 en el móvil (2026-11-26)
+
+El móvil ya no tiene la 6.7.0 con la que se midió todo, sino la **6.8.0**. Dos
+consecuencias:
+
+- Trae un módulo global `settings` que tumbaba el arranque (`46f18f0`, ahora
+  vigilado por `test/autojs-globales.txt`).
+- `test/autojs-api.txt` sigue congelado en las declaraciones de 6.7.0
+  (`58af960`). Hay que regenerarlo contra 6.8.0. Puede que `images.matchFeatures`
+  ya exista, que es la condición para retomar PR-6.
+
 ## Lo que enseñó el vídeo del Campamento (2026-11-26)
 
 Detalle y coordenadas en `docs/research/campamento-video.md`. Lo que cambia PR-3:
