@@ -527,3 +527,94 @@ test('capture: sin reintentos de permiso se avisa una vez, no una por frame', ()
   });
 });
 
+
+// --- matchText --------------------------------------------------------------
+
+function caja(label, left, top, right, bottom) {
+  return { label: label, confidence: 0.9, bounds: { left: left, top: top, right: right, bottom: bottom } };
+}
+
+function textoCon(cajas, cuerpo) {
+  const recortes = [];
+  conMocks({
+    clip: () => { const r = mocks.crearImagen({ width: 4, height: 4, nombre: 'recorte' }); recortes.push(r); return r; },
+    ocrDetect: () => cajas,
+  }, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+    cuerpo(screen, spies, recortes);
+  });
+}
+
+test('matchText encuentra el texto sin importar mayúsculas, acentos ni espacios', () => {
+  textoCon([caja('  Cámara   de  Ahumadéro ', 10, 20, 110, 60)], (screen) => {
+    const frame = mocks.crearImagen({ width: 2316, height: 1080 });
+    const m = screen.matchText(frame, 'camara de AHUMADERO', [100, 200, 600, 100]);
+    assert.equal(m.similarity, 1);
+  });
+});
+
+test('matchText acepta el sufijo de nivel: «AHUMADERO • III» contiene «ahumadero»', () => {
+  textoCon([caja('AHUMADERO • III', 0, 0, 100, 40)], (screen) => {
+    const frame = mocks.crearImagen({ width: 2316, height: 1080 });
+    assert.ok(screen.matchText(frame, 'Ahumadero', [0, 0, 500, 100]));
+  });
+});
+
+test('matchText devuelve null si ninguna caja contiene el texto', () => {
+  textoCon([caja('ALMACEN', 0, 0, 100, 40)], (screen) => {
+    const frame = mocks.crearImagen({ width: 2316, height: 1080 });
+    assert.equal(screen.matchText(frame, 'Recoger', [0, 0, 500, 100]), null);
+  });
+});
+
+test('matchText: el point es el centro de la caja en píxeles del dispositivo (offset de la región)', () => {
+  textoCon([caja('Recoger', 10, 20, 110, 60)], (screen) => {
+    const frame = mocks.crearImagen({ width: 2316, height: 1080 });
+    const m = screen.matchText(frame, 'recoger', [100, 200, 600, 100]);
+    assert.deepEqual(m.point, { x: 160, y: 240 });
+  });
+});
+
+test('matchText recorta a la región antes del OCR, recicla el recorte y no el frame', () => {
+  textoCon([caja('Recoger', 0, 0, 10, 10)], (screen, spies, recortes) => {
+    const frame = mocks.crearImagen({ width: 2316, height: 1080 });
+    screen.matchText(frame, 'Recoger', [100, 200, 600, 100]);
+
+    assert.deepEqual(spies.images.clip.map((c) => [c.x, c.y, c.w, c.h]), [[100, 200, 600, 100]]);
+    assert.equal(spies.ocr.detect.length, 1);
+    assert.equal(spies.ocr.detect[0].img, recortes[0], 'el OCR ve el recorte, no el frame');
+    assert.equal(recortes[0].recycleCount, 1);
+    assert.equal(frame.recycled, false, 'el frame de captureScreen no se recicla nunca');
+  });
+});
+
+test('matchText recicla el recorte aunque el OCR lance', () => {
+  const recortes = [];
+  conMocks({
+    clip: () => { const r = mocks.crearImagen({ width: 4, height: 4 }); recortes.push(r); return r; },
+    ocrDetect: () => { throw new Error('ocr roto'); },
+  }, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+    const frame = mocks.crearImagen({ width: 100, height: 100 });
+    assert.throws(() => screen.matchText(frame, 'x', [0, 0, 50, 50]), /ocr roto/);
+    assert.equal(recortes[0].recycleCount, 1);
+  });
+});
+
+test('matchText sin región no pasa OCR a pantalla completa', () => {
+  textoCon([caja('Recoger', 0, 0, 10, 10)], (screen, spies) => {
+    const frame = mocks.crearImagen({ width: 100, height: 100 });
+    assert.equal(screen.matchText(frame, 'Recoger', null), null);
+    assert.equal(spies.ocr.detect.length, 0);
+  });
+});
+
+test('matchText limita la región a la imagen y descarta la que queda fuera', () => {
+  textoCon([], (screen, spies) => {
+    const frame = mocks.crearImagen({ width: 100, height: 100 });
+    screen.matchText(frame, 'x', [80, 80, 500, 500]);
+    assert.deepEqual([spies.images.clip[0].w, spies.images.clip[0].h], [20, 20]);
+    assert.equal(screen.matchText(frame, 'x', [200, 0, 50, 50]), null);
+    assert.equal(spies.ocr.detect.length, 1, 'la región fuera de la imagen ni se recorta');
+  });
+});

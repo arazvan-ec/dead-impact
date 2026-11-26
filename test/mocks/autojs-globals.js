@@ -13,7 +13,7 @@
 // `press`, `gesture`, `swipe`, `back`, `auto.waitFor`, `device.{width,height}`, `toast`,
 // `sleep`, `java`, `files.{read,write,exists,cwd,move,remove,listDir}`,
 // `dialogs.{confirm,rawInput,select}`, `events.{observeKey,onKeyDown,setKeyInterceptionEnabled}`,
-// `ui.run`, `threads.start` y `floaty.{window,rawWindow,hasPermission,requestPermission}`.
+// `ocr.detect`, `ui.run`, `threads.start` y `floaty.{window,rawWindow,hasPermission,requestPermission}`.
 //
 // `ui.run` y `threads.start` ejecutan **inline**, a proposito. La concurrencia
 // real no se puede reproducir en Node y se valida en el movil (Job 7); lo que
@@ -33,7 +33,7 @@
 // que dejaría el camino real sin cubrir.
 
 const GLOBALES = ['images', 'press', 'gesture', 'swipe', 'back', 'auto', 'device', 'toast', 'sleep', 'java',
-  'files', 'dialogs', 'events', 'ui', 'threads', 'floaty',
+  'files', 'dialogs', 'events', 'ocr', 'ui', 'threads', 'floaty',
   // Node ya los tiene: entran aqui para que `uninstall` restaure los suyos y
   // ningun test deje al runner con el doble puesto.
   'setInterval', 'clearInterval'];
@@ -279,6 +279,7 @@ function install(overrides) {
       clip: [],
       save: [],
     },
+    ocr: { detect: [] },
     press: [],
     gestures: [],
     swipes: [],
@@ -322,6 +323,9 @@ function install(overrides) {
   });
   const emparejar = comoFuncion(opciones.matchTemplate, function () { return crearResultado([]); });
   const recortar = comoFuncion(opciones.clip, function (img) { return img; });
+  // `ocr.detect(img)` devuelve cajas `{label, confidence, bounds: {left, top, right, bottom}}`,
+  // la forma de `OcrResult`. Sin override no lee nada.
+  const leerTexto = comoFuncion(opciones.ocrDetect, function () { return []; });
   const guardar = comoFuncion(opciones.save, function () { return true; });
   // Sin override no se confirma y no se escribe nada: el camino feliz hay que
   // pedirlo, igual que `dryRun: true` en las fixtures.
@@ -385,6 +389,14 @@ function install(overrides) {
       registrar('images.save', { ruta: ruta, formato: formato, calidad: calidad });
       sistemaFicheros[normalizarRuta(ruta, cwd)] = `<png ${img.width}x${img.height}>`;
       return guardar(img, ruta, formato, calidad);
+    },
+  };
+
+  globalThis.ocr = {
+    detect: function (img, opcionesOcr) {
+      spies.ocr.detect.push({ img: img, options: opcionesOcr });
+      registrar('ocr.detect');
+      return leerTexto(img, opcionesOcr);
     },
   };
 

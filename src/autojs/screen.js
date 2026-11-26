@@ -24,7 +24,7 @@ const UMBRAL_SUELO = 0.5;
 // verdad no dispare el dialogo del sistema una vez por frame.
 const MAX_REPETICIONES_PERMISO = 3;
 
-// createScreen({log}) -> {capture, match, regionDiff, release}
+// createScreen({log}) -> {capture, match, matchText, regionDiff, stats, release}
 function createScreen(deps) {
   const registrar = deps.log;
 
@@ -230,6 +230,71 @@ function createScreen(deps) {
     };
   }
 
+  // Minúsculas fuera, acentos fuera, espacios colapsados. A mano y no con
+  // `String.prototype.normalize`: Rhino no garantiza que exista, y la tabla
+  // cubre lo que el juego escribe (español).
+  const SIN_ACENTO = { 'Á': 'A', 'À': 'A', 'Ä': 'A', 'Â': 'A', 'É': 'E', 'È': 'E', 'Ë': 'E', 'Ê': 'E',
+    'Í': 'I', 'Ì': 'I', 'Ï': 'I', 'Î': 'I', 'Ó': 'O', 'Ò': 'O', 'Ö': 'O', 'Ô': 'O',
+    'Ú': 'U', 'Ù': 'U', 'Ü': 'U', 'Û': 'U', 'Ñ': 'N', 'Ç': 'C' };
+
+  function normalizarTexto(texto) {
+    return String(texto).toUpperCase()
+      .replace(/[ÁÀÄÂÉÈËÊÍÌÏÎÓÒÖÔÚÙÜÛÑÇ]/g, (letra) => SIN_ACENTO[letra])
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // matchText(img, text, region) -> {point, similarity, text, confidence} | null
+  //
+  // Reconoce por TEXTO: recorta `region` ([x, y, w, h], píxeles del dispositivo,
+  // como en `match`), pasa OCR solo a ese recorte y devuelve la primera caja
+  // cuyo texto CONTIENE `text` ya normalizado (el título del juego lleva sufijo
+  // de nivel, «AHUMADERO • III»). El OCR es lento: sin región no se mira nada,
+  // jamás se pasa a pantalla completa.
+  //
+  // `similarity` es 1 en un acierto: la inclusión de texto no tiene grado, y así
+  // el corredor usa el mismo `isHit` que con plantillas. La confianza del motor
+  // va aparte. `point` es el centro de la caja, en píxeles del dispositivo.
+  //
+  // El `Image` del frame no se recicla (norma de `captureScreen()`); el recorte
+  // SÍ, siempre: uno perdido por frame agota la memoria del móvil.
+  function matchText(img, text, region) {
+    if (!img || !region) return null;
+    const buscado = normalizarTexto(text);
+    if (buscado === '') return null;
+
+    const x = Math.max(0, Math.round(region[0]));
+    const y = Math.max(0, Math.round(region[1]));
+    const w = Math.min(Math.round(region[2]), img.width - x);
+    const h = Math.min(Math.round(region[3]), img.height - y);
+    if (w <= 0 || h <= 0) return null;
+
+    const recorte = images.clip(img, x, y, w, h);
+    if (!recorte) return null;
+    let cajas;
+    try {
+      cajas = ocr.detect(recorte);
+    } finally {
+      if (recorte !== img) recorte.recycle();
+    }
+    if (!cajas) return null;
+
+    for (let i = 0; i < cajas.length; i += 1) {
+      const caja = cajas[i];
+      if (!caja || !caja.bounds || normalizarTexto(caja.label).indexOf(buscado) === -1) continue;
+      return {
+        point: {
+          x: Math.round(x + (caja.bounds.left + caja.bounds.right) / 2),
+          y: Math.round(y + (caja.bounds.top + caja.bounds.bottom) / 2),
+        },
+        similarity: 1,
+        text: caja.label,
+        confidence: caja.confidence,
+      };
+    }
+    return null;
+  }
+
   // Recorte efectivo: la región pedida, limitada a lo que existe en las DOS
   // imágenes. `Bitmap.getPixels` lanza si el recorte se sale de los límites, y
   // una región mal escalada no puede tumbar el bucle de escaneo. Devuelve null
@@ -311,6 +376,7 @@ function createScreen(deps) {
   return {
     capture: capture,
     match: match,
+    matchText: matchText,
     regionDiff: regionDiff,
     stats: stats,
     release: release,

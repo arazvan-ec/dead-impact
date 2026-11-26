@@ -527,18 +527,18 @@ test('F4 un flujo inválido se descarta del selector con sus errores y los demá
   });
 });
 
-test('F4 un flujo con un recognize text se elige pero NO corre: aún sin cablear', () => {
-  const conTexto = Object.assign({}, FLUJO_EJEMPLO, {
-    id: 'texto',
-    title: 'Por texto',
+test('F4 un flujo con un recognize features se elige pero NO corre: aún sin cablear', () => {
+  const conFeatures = Object.assign({}, FLUJO_EJEMPLO, {
+    id: 'features',
+    title: 'Por features',
     nodes: Object.assign({}, FLUJO_EJEMPLO.nodes, {
       'crear-y-cerrar': Object.assign({}, FLUJO_EJEMPLO.nodes['crear-y-cerrar'], {
-        recognize: { kind: 'text', text: 'Crear', region: [0, 0, 100, 100] },
+        recognize: { kind: 'features', target: 'craft-and-close-smoker' },
       }),
     }),
   });
   capturandoLog((lineas) => {
-    conMain({ flujos: { texto: conTexto }, mocks: Object.assign({ select: 0 }, VE_EL_TITULO), alDormir: soltarAlEstarOcioso }, (spies, registro) => {
+    conMain({ flujos: { features: conFeatures }, mocks: Object.assign({ select: 0 }, VE_EL_TITULO), alDormir: soltarAlEstarOcioso }, (spies, registro) => {
       registro.burbuja.flujos.emitir('click');
 
       assert.ok(lineas.some((l) => /stop: unsupported/.test(l)));
