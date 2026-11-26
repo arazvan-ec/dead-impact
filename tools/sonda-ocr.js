@@ -26,7 +26,11 @@ if (!images.requestScreenCapture({ oneShot: false })) {
   toast('OCR: sin permiso de captura');
   exit();
 }
-sleep(1000);
+// La captura es de lo que haya en pantalla: hay que dar tiempo a volver al
+// juego con el panel abierto. Con 1 s se medía la pantalla de AutoJS6.
+toast('OCR: tienes 8 segundos para volver al juego');
+console.log('ocr: 8 s para volver al juego con el panel abierto');
+sleep(8000);
 
 // 1) BASE: captura + recorte, sin OCR.
 var base = [];
