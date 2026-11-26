@@ -73,108 +73,115 @@ footer h2 { font: 700 1.2rem/1.1 var(--f-display); text-transform: uppercase; ma
 
 <header class="bar">
   <div class="wrap">
-    <h1>Sesión de móvil · Dead Impact</h1>
+    <h1>Grabar rutas · Dead Impact</h1>
     <div class="progress"><div class="track"><div class="fill" id="fill"></div></div><span id="count">0 / 0</span></div>
   </div>
 </header>
 
 <main class="wrap">
-  <p class="intro">Marca cada paso al hacerlo. Si algo no sale como dice «Debes ver», no lo repitas: sigue y al final pasa el log.</p>
+  <p class="intro">Sesión 2: grabar las rutas del Campamento con 🧭. Marca cada paso al hacerlo. Si algo no sale como dice «Debes ver», no lo repitas: sigue y al final pasa el log.</p>
 
   <div class="legend" aria-label="Botones de la burbuja">
     <div><b>▶</b>arranca el bucle</div>
     <div><b>■</b>para todo</div>
     <div><b>🛡</b>modo simulado</div>
     <div><b>⛓</b>elegir un flujo</div>
+    <div><b>🧭</b>grabar una ruta</div>
   </div>
 
-  <div class="rule">🛡 encendido toda la sesión. Así nada se pulsa de verdad, solo se apunta en el log.</div>
+  <div class="rule">Para grabar rutas, 🛡 tiene que estar APAGADO: grabar es mover al personaje de verdad. Las flechas solo caminan, no pulsan nada del juego.</div>
 
   <section class="stage">
-    <div class="stage-head"><h2>Arrancar</h2><span class="mins">2 min</span></div>
-    <label class="step"><input type="checkbox" id="s1"><div class="text"><p>Comprueba que existe <code>scripts/dead-impact/project.json</code>.</p></div></label>
-    <label class="step"><input type="checkbox" id="s2"><div class="text"><p>Abre la app <b>AutoJS6</b>, entra en <code>dead-impact</code> y ejecútalo con el ▶ de AutoJS6.</p></div></label>
-    <label class="step"><input type="checkbox" id="s3"><div class="text"><p>Concede accesibilidad, superposición y captura de pantalla. Aparece la burbuja.</p></div></label>
+    <div class="stage-head"><h2>Poner la versión nueva</h2><span class="mins">3 min</span></div>
+    <label class="step"><input type="checkbox" id="s1"><div class="text"><p>Descarga el <code>dead-impact-movil.zip</code> que Claude ha mandado en el chat.</p></div></label>
+    <label class="step"><input type="checkbox" id="s2"><div class="text"><p>Sustituye la carpeta <code>scripts/dead-impact/</code> entera por la del ZIP.</p></div></label>
+    <label class="step"><input type="checkbox" id="s3"><div class="text">
+      <p>Arranca el proyecto en AutoJS6. La burbuja tiene un botón nuevo, 🧭.</p>
+      <p class="note">Si 🧭 o alguna flecha ↖ ↗ ↙ ↘ sale como un cuadrado, apúntalo.</p>
+    </div></label>
+  </section>
+
+  <section class="stage">
+    <div class="stage-head"><h2>Comprobar la salvaguarda</h2><span class="tag">PR-4a</span><span class="mins">1 min</span></div>
     <label class="step"><input type="checkbox" id="s4"><div class="text">
-      <p>Mira la consola de AutoJS6.</p>
+      <p>Con 🛡 <b>encendido</b>, pulsa 🧭.</p>
       <span class="expect">Debes ver</span>
-      <pre class="log">overlay: tecla de parada armada (bajar volumen)
-… 2316x1080 …</pre>
+      <pre class="log">🧭 necesita 🛡 apagado…</pre>
+      <p class="note">No se abre ningún panel y el personaje no se mueve.</p>
     </div></label>
-    <label class="step"><input type="checkbox" id="s5"><div class="text"><p>Con el gestor de archivos, comprueba que existe <code>scripts/dead-impact/logs/dead-impact.log</code>.</p><p class="note">Si no existe, sigue igual. Al final se saca el log por otro camino.</p></div></label>
-    <label class="step"><input type="checkbox" id="s6"><div class="text"><p>Comprueba que 🛡 está <b>encendido</b>.</p></div></label>
   </section>
 
   <section class="stage">
-    <div class="stage-head"><h2>Medir el Ahumadero</h2><span class="tag">PR-0</span><span class="mins">2 min</span></div>
-    <label class="step"><input type="checkbox" id="s7"><div class="text"><p>En el juego, abre el panel del <b>Ahumadero</b>.</p></div></label>
-    <label class="step"><input type="checkbox" id="s8"><div class="text"><p>Pulsa ▶ en la burbuja y espera <b>30 s</b> sin tocar nada.</p>
-      <div class="row"><button type="button" class="act" data-timer="30">Contar 30 s</button><span class="timer" aria-live="polite"></span></div></div></label>
-    <label class="step"><input type="checkbox" id="s9"><div class="text"><p>Cierra el panel del Ahumadero y espera <b>otros 30 s</b> en el Campamento.</p>
-      <div class="row"><button type="button" class="act" data-timer="30">Contar 30 s</button><span class="timer" aria-live="polite"></span></div></div></label>
-    <label class="step"><input type="checkbox" id="s10"><div class="text"><p>Pulsa ■ en la burbuja.</p></div></label>
+    <div class="stage-head"><h2>Primera ruta: aparición → Fundición</h2><span class="tag">PR-4a</span><span class="mins">4 min</span></div>
+    <label class="step"><input type="checkbox" id="s5"><div class="text"><p>Ve al punto de aparición: junto a la bruja y las calabazas, con la camioneta roja a la derecha. Lo más exacto es entrar en la base y no moverse.</p></div></label>
+    <label class="step"><input type="checkbox" id="s6"><div class="text"><p>Apaga 🛡 y pulsa 🧭. Se abre el panel de flechas arriba a la derecha.</p></div></label>
+    <label class="step"><input type="checkbox" id="s7"><div class="text">
+      <p>Pulsa ↑ una vez para probar.</p>
+      <span class="expect">Debes ver</span>
+      <pre class="log">1 paso · 600 ms</pre>
+      <p class="note">en la cabecera del panel, y el personaje anda hacia arriba.</p>
+    </div></label>
+    <label class="step"><input type="checkbox" id="s8"><div class="text"><p>Pulsa <b>Cancelar</b> y vuelve al punto de aparición: esa prueba no cuenta.</p></div></label>
+    <label class="step"><input type="checkbox" id="s9"><div class="text">
+      <p>Pulsa 🧭 otra vez y ve a la <b>Fundición</b> con las flechas. Elige la duración (300, 600 u 800 ms) antes de cada flecha.</p>
+      <p class="note">Referencia del vídeo: casi todo el camino va hacia arriba y luego hacia la izquierda (↖ y ←). Para cuando el personaje esté pegado a la Fundición.</p>
+    </div></label>
+    <label class="step"><input type="checkbox" id="s10"><div class="text">
+      <p>Sin cerrar el panel, vuelve <b>a mano</b> al punto de aparición con el joystick del juego. Pulsa <b>Probar</b>.</p>
+      <span class="expect">Debes ver</span>
+      <p>El personaje repite el camino y acaba pegado a la Fundición. Hazlo dos veces.</p>
+      <p class="note">Si se queda corto o se pasa, pulsa Cancelar y graba la ruta de nuevo.</p>
+    </div></label>
+    <label class="step"><input type="checkbox" id="s11"><div class="text">
+      <p>Pulsa <b>Guardar</b> y ponle de nombre:</p>
+      <pre class="log" id="n1">aparicion-fundicion</pre>
+      <div class="row"><button type="button" class="ghost" data-copy="n1">Copiar nombre</button><span class="note" aria-live="polite"></span></div>
+      <p class="note">La burbuja dice «Ruta … guardada».</p>
+    </div></label>
   </section>
 
   <section class="stage">
-    <div class="stage-head"><h2>Flujo de prueba</h2><span class="tag">PR-2</span><span class="mins">2 min</span></div>
-    <label class="step"><input type="checkbox" id="s11"><div class="text"><p>Abre otra vez el panel del Ahumadero.</p></div></label>
+    <div class="stage-head"><h2>Las rutas cortas</h2><span class="tag">PR-4a</span><span class="mins">5 min</span></div>
     <label class="step"><input type="checkbox" id="s12"><div class="text">
-      <p>Pulsa ⛓ y elige <b>«Ahumadero: crear y cerrar»</b>.</p>
-      <span class="expect">Debes ver en el log</span>
-      <pre class="log">[flujo ahumadero] nodo ahumadero-abierto (paso 1)
-[flujo ahumadero] nodo crear-y-cerrar (paso 2)
-[flujo ahumadero] TAP SIMULADO …
-[flujo ahumadero] TAP SIMULADO …
-[flujo ahumadero] stop: done …</pre>
+      <p>Desde la Fundición, graba la ruta al <b>Banco de carpintero</b> y guárdala como:</p>
+      <pre class="log" id="n2">fundicion-banco</pre>
+      <div class="row"><button type="button" class="ghost" data-copy="n2">Copiar nombre</button><span class="note" aria-live="polite"></span></div>
+      <p class="note">Referencia: ↗ 400 ms y ↑ 400 ms. Como antes: Probar dos veces y después Guardar.</p>
     </div></label>
-  </section>
-
-  <section class="stage">
-    <div class="stage-head"><h2>Parar en seco</h2><span class="tag">PR-2</span><span class="mins">2 min</span></div>
-    <label class="step"><input type="checkbox" id="s13"><div class="text"><p>Cierra el panel. Pulsa ⛓ y elige el mismo flujo: se queda esperando hasta 5 s.</p></div></label>
+    <label class="step"><input type="checkbox" id="s13"><div class="text">
+      <p>Desde el Banco, graba la ruta a la <b>Mesa de costura</b>:</p>
+      <pre class="log" id="n3">banco-mesa</pre>
+      <div class="row"><button type="button" class="ghost" data-copy="n3">Copiar nombre</button><span class="note" aria-live="polite"></span></div>
+      <p class="note">Referencia: ↗ 600 ms.</p>
+    </div></label>
     <label class="step"><input type="checkbox" id="s14"><div class="text">
-      <p>Enseguida, pulsa <b>bajar volumen</b>.</p>
+      <p>Durante una de las grabaciones, pulsa ■ a mitad de un paso.</p>
       <span class="expect">Debes ver</span>
-      <pre class="log">[flujo ahumadero] stop: killed …</pre>
-      <p class="note">Si sale <code>stop: abort</code> a los 5 s, también vale: apúntalo.</p>
+      <p>El personaje se para en menos de 1 s.</p>
     </div></label>
-    <label class="step"><input type="checkbox" id="s15"><div class="text"><p>Repite los dos pasos anteriores pulsando <b>■</b> en vez del volumen.</p></div></label>
   </section>
 
   <section class="stage">
-    <div class="stage-head"><h2>Lectura de texto</h2><span class="tag">PR-5</span><span class="tag opt">Opcional</span><span class="mins">3 min</span></div>
+    <div class="stage-head"><h2>Pasar el resultado</h2><span class="mins">2 min</span></div>
+    <label class="step"><input type="checkbox" id="s15"><div class="text"><p>Pulsa ■ y cierra el script.</p></div></label>
     <label class="step"><input type="checkbox" id="s16"><div class="text">
-      <p>En AutoJS6, abre <code>tools/sonda-ocr.js</code> y cambia la línea de <code>REGION</code> por esta:</p>
-      <pre class="log" id="region">var REGION = [110, 25, 500, 75];</pre>
-      <div class="row"><button type="button" class="ghost" data-copy="region">Copiar línea</button><span class="note" aria-live="polite"></span></div>
-    </div></label>
-    <label class="step"><input type="checkbox" id="s17"><div class="text"><p>Ejecuta la sonda y, en menos de <b>8 s</b>, vuelve al juego con el panel de la <b>Fundición</b> abierto.</p></div></label>
-    <label class="step"><input type="checkbox" id="s18"><div class="text">
-      <p>Haz una captura de la consola de AutoJS6.</p>
-      <span class="expect">Debes ver</span>
-      <pre class="log">FUNDICIÓN • VII  … ms</pre>
-    </div></label>
-  </section>
-
-  <section class="stage">
-    <div class="stage-head"><h2>Pasar el log</h2><span class="mins">1 min</span></div>
-    <label class="step"><input type="checkbox" id="s19"><div class="text"><p>Pulsa ■ y cierra el script.</p></div></label>
-    <label class="step"><input type="checkbox" id="s20"><div class="text">
-      <p>Adjunta en el chat con Claude el fichero <code>scripts/dead-impact/logs/dead-impact.log</code>, y la captura del OCR si la hiciste.</p>
-      <p class="note">Si el fichero no existe: AutoJS6 → menú lateral → Log → compartir.</p>
+      <p>Adjunta en el chat con Claude:</p>
+      <pre class="log">scripts/dead-impact/logs/dead-impact.log
+scripts/dead-impact/data/routes/   (los .json grabados)</pre>
+      <p class="note">Las rutas viven solo en el móvil hasta que Claude las sube al repo. No sustituyas la carpeta antes de pasarlas.</p>
     </div></label>
   </section>
 
   <footer>
     <h2>Después</h2>
-    <p class="note">Claude fija el umbral del Ahumadero con tu log y te manda un ZIP nuevo. En la siguiente sesión se apaga 🛡 y se hace el primer tap real. Con eso se cierran PR-0 y PR-2 y empieza el flujo del Campamento.</p>
+    <p class="note">Claude sube tus rutas al repo y escribe el flujo del Campamento con ellas: caminar, tocar la mano, leer el título del panel, crear lo disponible y cerrar. Lo probarás con 🛡 encendido primero.</p>
     <div class="row"><button type="button" class="ghost" id="reset">Desmarcar todo</button></div>
   </footer>
 </main>
 
 <script>
 (function () {
-  var KEY = 'dead-impact-guia-v1';
+  var KEY = 'dead-impact-guia-v2';
   var boxes = Array.prototype.slice.call(document.querySelectorAll('label.step input[type=checkbox]'));
   var saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { saved = {}; }
