@@ -168,17 +168,15 @@ Antes de las tres de arriba va una que es más barata y se saltó una vez: **abr
 trabajo delegado —una sesión hija o un subagente— es elegir su tier, no
 heredarlo**. Sin `model` explícito el hijo se queda con el de quien lo llama, en
 silencio; el 2026-09-13 eso puso en Opus cinco jobs de `overlay-config-mode` que
-el plan enrutaba a Sonnet, y no se vio hasta preguntarlo. Desde el 2026-11-26 los
-hooks de flywheel están desconectados de `.claude/settings.json`, así que ningún
-arnés lo vigila: se decide a mano en cada delegación.
+el plan enrutaba a Sonnet, y no se vio hasta preguntarlo. Desde el 2026-11-26 no hay
+hooks de flywheel, así que ningún arnés lo vigila: se decide a mano en cada delegación.
 
 Tres cosas se deciden, y ninguna tiene el mismo canal:
 
-- **Modelo** — parámetro `model`. Sale de la columna `Route` del plan; los tiers
-  los fija `.claude/flywheel/bin/route-tiers.txt`. Un job cuyas tareas no
-  comparten tier se abre en el de la **mayoría** de sus tareas, y `flywheel-work`
-  §*Honor the plan's route* sube desde ahí donde haga falta: subir una tarea es
-  barato, bajar no está escrito en ninguna parte y por eso no ocurre solo.
+- **Modelo** — parámetro `model`. Sale del plan, o de los roles de pstack si el
+  plan no lo dice. Un job cuyas tareas no comparten tier se abre en el de la
+  **mayoría** de sus tareas y sube donde haga falta: subir una tarea es barato,
+  bajar no está escrito en ninguna parte y por eso no ocurre solo.
 - **Esfuerzo** — **no es parámetro de ninguna de las dos herramientas**. Viaja en
   el prompt del hijo, que luego hace `/model <tier> <esfuerzo>`. Si no se dice,
   no se cumple.
@@ -233,6 +231,4 @@ es la que más tarde se paga porque **ninguna de sus dos formas se ve**:
   reparto que el plan pide es legítimo; un abanico que ha ido creciendo sesión a
   sesión no lo pidió nadie, y la diferencia solo la sabe quien reparte.
 
-Antes de delegar se comprueban las dos a mano. El script que lo hacía
-(`.claude/flywheel/bin/delegation-guard.sh`) sigue en el repo pero ya no está
-conectado como hook.
+Antes de delegar se comprueban las dos a mano: ningún script lo vigila.
