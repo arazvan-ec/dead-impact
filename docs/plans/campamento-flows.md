@@ -245,6 +245,22 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
   de móvil o actualiza AutoJS6: primero comprobar en el móvil
   `typeof images.matchFeatures`.
 
+## Lo que enseñó el vídeo del Campamento (2026-11-26)
+
+Detalle y coordenadas en `docs/research/campamento-video.md`. Lo que cambia PR-3:
+
+- Joystick flotante: `walk` solo necesita un centro en la mitad izquierda.
+- Llegar a una estación = aparece el botón de mano (1728, 815). Se pulsa para
+  abrir el panel.
+- La producción terminada se recoge sola al acercarse: la ronda no tiene que
+  «recoger».
+- «Disponible» = «Se puede crear: N» > 0 en una fila del panel (OCR, PR-5).
+- **Trampa:** con una receta en marcha, el botón «Crear» pasa a ser «Acelerar»
+  (gasta gemas) **en el mismo sitio**. El nodo de crear se reconoce por el
+  texto «Crear», nunca se pulsa por posición.
+- Estaciones vistas: Fundición, Banco de carpintero, Mesa de costura (y el
+  Ahumadero ya conocido). Además, el cofre con «Disponer todo».
+
 ## Lo que ya se sabe del juego
 
 Investigado el 2026-11-26 en `docs/research/dead-impact-juego.md`, con fuente o
