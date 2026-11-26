@@ -235,6 +235,14 @@ dialogs.thread
 dialogs.title
 dialogs.titleColor
 dialogs.wrapInScrollView
+# Añadidos a mano, SOLO los miembros que usa el código: verificados contra
+# declarations/autojs6/aj6-int-events.d.ts del mismo commit 58af960
+# (Events.observeKey, Events.onKeyDown(keyName, listener),
+# Events.setKeyInterceptionEnabled(keyName, enabled)). Si se regenera el
+# fichero entero, hay que volver a dejarlos.
+events.observeKey
+events.onKeyDown
+events.setKeyInterceptionEnabled
 files.append
 files.appendBytes
 files.constructor

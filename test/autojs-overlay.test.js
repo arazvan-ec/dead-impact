@@ -2598,3 +2598,175 @@ test('T8 un segundo punto DENTRO del disparador se rechaza sin tirar la secuenci
       'el toque ilegal no entra en la secuencia, y el siguiente sigue siendo el paso 2');
   });
 });
+
+// --- PR-2 de flujos: selector en la burbuja y kill-switch -------------------
+
+const FLUJOS = [
+  { id: 'ahumadero', title: 'Ahumadero: crear y cerrar' },
+  { id: 'ronda', title: 'Ronda corta' },
+];
+
+function conOverlayDeFlujos(overrides, extra, cuerpo) {
+  conMocks(overrides, (spies) => {
+    const armado = dependencias({ log: spies.log });
+    armado.deps.flows = (extra && extra.flows) || (() => FLUJOS);
+    const overlay = cargarOverlay().createOverlay(armado.deps);
+    const elegidos = [];
+    overlay.onFlowSelected((id) => { elegidos.push(id); });
+    overlay.start();
+    cuerpo(spies, overlay, elegidos);
+  });
+}
+
+test('F2 la burbuja trae el botón de flujos, a la derecha del 🛡 para no mover el acotado de ■', () => {
+  conMocks({}, (spies) => {
+    const armado = dependencias({ log: spies.log });
+    cargarOverlay().createOverlay(armado.deps).start();
+
+    const layout = spies.floaty.windows[0].layout;
+    assert.ok(spies.floaty.windows[0].flujos, 'el layout declara la vista `flujos`');
+    const ids = (layout.match(/<button id="([^"]+)"/g) || []).map((b) => /id="([^"]+)"/.exec(b)[1]);
+    assert.deepEqual(ids.slice(0, 5), ['record', 'run', 'stop', 'dryRun', 'flujos'],
+      'los cuatro primeros no se mueven: el acotado de la burbuja cuenta hasta el 🛡');
+  });
+});
+
+test('F2 elegir un flujo: dialogs.select desde el WORKER con los títulos, y avisa con el id', () => {
+  conOverlayDeFlujos({ select: 1 }, null, (spies, overlay, elegidos) => {
+    spies.floaty.windows[0].flujos.emitir('click');
+
+    assert.deepEqual(spies.dialogs.select, [{
+      titulo: 'Flujos',
+      items: ['Ahumadero: crear y cerrar', 'Ronda corta'],
+    }]);
+    assert.deepEqual(elegidos, ['ronda'], 'el índice 1 es el segundo');
+    const idxSelect = spies.eventos.findIndex((e) => e.tipo === 'dialogs.select');
+    const idxHilo = spies.eventos.findIndex((e) => e.tipo === 'threads.start');
+    assert.ok(idxHilo !== -1 && idxHilo < idxSelect, 'el diálogo bloquea: va en un hilo, no en el de la interfaz');
+  });
+});
+
+test('F2 cancelar el selector (-1) no arranca nada, y vuelve a poder elegirse', () => {
+  conOverlayDeFlujos({}, null, (spies, overlay, elegidos) => {
+    spies.floaty.windows[0].flujos.emitir('click');
+    spies.floaty.windows[0].flujos.emitir('click');
+
+    assert.deepEqual(elegidos, []);
+    assert.equal(spies.dialogs.select.length, 2, 'cancelar suelta el selector');
+  });
+});
+
+test('F2 sin flujos válidos: aviso y ningún diálogo', () => {
+  conOverlayDeFlujos({ select: 0 }, { flows: () => [] }, (spies, overlay, elegidos) => {
+    spies.floaty.windows[0].flujos.emitir('click');
+
+    assert.deepEqual(spies.dialogs.select, []);
+    assert.deepEqual(elegidos, []);
+    assert.ok(spies.toasts.some((t) => /No hay flujos/.test(t)));
+  });
+});
+
+test('F2 un segundo toque en flujos con el selector abierto no abre otro', () => {
+  let burbuja = null;
+  conOverlayDeFlujos({
+    select: function () {
+      burbuja.flujos.emitir('click');
+      return -1;
+    },
+  }, null, (spies) => {
+    burbuja = spies.floaty.windows[0];
+    burbuja.flujos.emitir('click');
+
+    assert.equal(spies.dialogs.select.length, 1);
+  });
+});
+
+test('F2 elegir un flujo rearma la cancelación: un ■ anterior no lo deja nacer parado', () => {
+  conOverlayDeFlujos({ select: 0 }, null, (spies, overlay) => {
+    const burbuja = spies.floaty.windows[0];
+    burbuja.stop.emitir('click');
+    assert.equal(overlay.isCancelled(), true);
+
+    burbuja.flujos.emitir('click');
+
+    assert.equal(overlay.isCancelled(), false);
+  });
+});
+
+test('F2 con un flujo en marcha, flujos no abre otro selector y ■ lo para', () => {
+  conOverlayDeFlujos({ select: 0 }, null, (spies, overlay, elegidos) => {
+    const burbuja = spies.floaty.windows[0];
+    burbuja.flujos.emitir('click');
+    assert.deepEqual(elegidos, ['ahumadero']);
+
+    burbuja.flujos.emitir('click');
+
+    assert.equal(spies.dialogs.select.length, 1, 'sigue habiendo un solo selector');
+    assert.ok(spies.toasts.some((t) => /ya hay un flujo|Ya hay un flujo/.test(t)));
+    burbuja.stop.emitir('click');
+    assert.equal(overlay.isCancelled(), true, '■ es la parada de siempre');
+  });
+});
+
+test('F2 al arrancar se arma la tecla de bajar volumen, y sin flujo no cancela nada', () => {
+  conOverlayDeFlujos({}, null, (spies, overlay) => {
+    assert.equal(spies.events.observeKey, 1);
+    assert.deepEqual(spies.events.listeners.map((l) => l.tecla), ['volume_down']);
+
+    spies.events.pulsar('volume_down');
+
+    assert.equal(overlay.isCancelled(), false, 'fuera de un flujo es el volumen del juego');
+    assert.deepEqual(spies.events.interceptions, [], 'y no se le quita su función al volumen');
+  });
+});
+
+test('F2 con un flujo activo, bajar volumen cancela; la intercepción vive lo que dura el flujo', () => {
+  conOverlayDeFlujos({}, null, (spies, overlay) => {
+    overlay.setFlowActive(true);
+    assert.deepEqual(spies.events.interceptions, [{ tecla: 'volume_down', activa: true }]);
+
+    spies.events.pulsar('volume_down');
+    assert.equal(overlay.isCancelled(), true);
+
+    overlay.setFlowActive(false);
+    assert.deepEqual(spies.events.interceptions[1], { tecla: 'volume_down', activa: false });
+  });
+});
+
+test('F2 elegir un flujo ya activa la tecla: no hay hueco hasta que main lo lance', () => {
+  conOverlayDeFlujos({ select: 0 }, null, (spies, overlay) => {
+    spies.floaty.windows[0].flujos.emitir('click');
+
+    spies.events.pulsar('volume_down');
+
+    assert.equal(overlay.isCancelled(), true);
+  });
+});
+
+test('F2 si la observación de teclas no está disponible, el script arranca y ■ sigue valiendo', () => {
+  conMocks({ observeKeyLanza: true }, (spies) => {
+    const armado = dependencias({ log: spies.log });
+    armado.deps.flows = () => FLUJOS;
+    const overlay = cargarOverlay().createOverlay(armado.deps);
+
+    assert.equal(overlay.start(), true, 'sin tecla de parada la burbuja arranca igual');
+    overlay.setFlowActive(true);
+
+    assert.deepEqual(spies.events.interceptions, [], 'sin tecla armada no se intercepta nada');
+    assert.ok(spies.logs.some((l) => /sin tecla de parada/.test(l)), 'y el log dice por qué');
+    spies.floaty.windows[0].stop.emitir('click');
+    assert.equal(overlay.isCancelled(), true);
+  });
+});
+
+test('F2 release() suelta la intercepción de la tecla y marca el overlay como liberado', () => {
+  conOverlayDeFlujos({}, null, (spies, overlay) => {
+    overlay.setFlowActive(true);
+    assert.equal(overlay.isReleased(), false);
+
+    overlay.release();
+
+    assert.equal(overlay.isReleased(), true);
+    assert.deepEqual(spies.events.interceptions.slice(-1), [{ tecla: 'volume_down', activa: false }]);
+  });
+});
