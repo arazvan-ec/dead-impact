@@ -141,8 +141,9 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 - Pendientes que salieron al construirlo:
   - [ ] Un flujo no declara `baseResolution`: sus puntos son píxeles del móvil
         del owner (2316x1080) y no se escalan. Vale para su móvil, no es portable.
-  - [ ] `screen.js` permite 3 re-peticiones de proyección por proceso y cada
-        ▶ gasta una. Conviene un presupuesto por hilo antes de PR-3.
+  - [x] `screen.js` permite 3 re-peticiones de proyección por proceso y cada
+        ▶ gasta una. Arreglado: el contador se pone a 0 cuando la captura se
+        recupera, así que solo lo agotan las denegaciones (2 tests nuevos).
   - [ ] El centro y el radio del joystick (`flowJoystick` en `settings.js`)
         son un placeholder sin medir.
   - Decidido: ■ para todo (watcher y flujo). Bajar volumen solo para el flujo.
@@ -235,6 +236,14 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
       la encuentran.
 - [ ] Perf: ms por match frente a la plantilla normal (base primero). Falla si
       supera 3×.
+- **Aplazado el 2026-11-26.** `images.matchFeatures` no existe en las
+  declaraciones fijadas en `test/autojs-api.txt` (commit 58af960), que son las
+  de la versión del móvil. Sí existe en las declaraciones actuales de AutoJS6
+  (`detectAndComputeFeatures` + `matchFeatures`, que devuelve un `ObjectFrame`).
+  Además no hace falta todavía: el owner graba las plantillas en el mismo móvil
+  donde corren, así que no hay otra resolución que cubrir. Se retoma si cambia
+  de móvil o actualiza AutoJS6: primero comprobar en el móvil
+  `typeof images.matchFeatures`.
 
 ## Lo que ya se sabe del juego
 
