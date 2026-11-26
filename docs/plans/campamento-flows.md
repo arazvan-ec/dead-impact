@@ -205,17 +205,25 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 
 ### PR-5 · Reconocer por texto (OCR) (Tarea 3a)
 
-- [ ] Depende de: PR-1.
-- [ ] Ficheros: `src/autojs/screen.js` (`matchText` sobre `ocr.detect` en una
+- [x] Depende de: PR-1.
+- [x] Ficheros: `src/autojs/screen.js` (`matchText` sobre `ocr.detect` en una
       región), `src/core/flow-machine.js` (el kind `text` ya existe en la unión:
       solo se cablea) y sus tests.
-- [ ] Cambio: un nodo puede reconocerse por un texto, como el nombre del edificio
+- [x] Cambio: un nodo puede reconocerse por un texto, como el nombre del edificio
       o «Recoger».
-- [ ] Unit: el doble de `ocr` devuelve cajas y `matchText` encuentra el texto
+- [x] Unit: el doble de `ocr` devuelve cajas y `matchText` encuentra el texto
       normalizado (mayúsculas y acentos).
 - [ ] Live (owner): sonda en el Campamento. Pasa si lee el título de 3 edificios.
 - [ ] Perf: ms por `ocr.detect` en la región, con la base medida primero. Falla
       si supera los 1500 ms.
+- Código hecho el 2026-11-26 (suite 775 → 784). API verificada en las
+  declaraciones oficiales: `ocr.detect(img) → [{label, confidence, bounds}]`.
+  `flow-machine.js` no necesitó cambios.
+- Live y Perf: `tools/sonda-ocr.js` en el móvil, con `REGION` sobre el título
+  de 3 edificios. Imprime lo leído, los ms de cada pasada y un veredicto contra
+  1500 ms.
+- Límites conocidos: un nodo `text` no tiene umbral de confianza (acierta si el
+  texto está contenido) y un texto partido en dos cajas no se reconoce.
 
 ### PR-6 · `matchFeatures` para no depender de la resolución (Tarea 3b)
 
