@@ -44,6 +44,7 @@ function ajustes(over) {
     flowSettleMs: 600,
     flowKillPollMs: 100,
     flowJoystick: { center: { x: 300, y: 800 }, radius: 100 },
+    flowJoystickRampMs: 100,
   }, over || {}));
 }
 
@@ -128,8 +129,15 @@ function banco(over) {
     publish: function (estado) { registro.publicaciones.push(estado); },
     isCancelled: function () { return o.cancelado ? o.cancelado(orden, reloj) : false; },
     rng: function () { return 0.5; },
+    trazoDeJoystick: require('../src/core/joystick-trazo.js').trazoDeJoystick,
   });
   return { screen: screen, corredor: corredor, orden: orden, reloj: reloj, registro: registro, ajuste: ajuste };
+}
+
+// Los dos primeros puntos de un trazo de joystick (apoyo y borde) y su
+// duración: el resto es el vaivén que mantiene el dedo en el borde.
+function inicio(g) {
+  return { durationMs: g.durationMs, points: g.points.slice(0, 2) };
 }
 
 function correr(b, flow, extra) {
@@ -279,8 +287,8 @@ test('swipe, back y walk salen por los gestos de AutoJS6 con los datos del nodo'
 
     assert.equal(resultado.stop.reason, 'done');
     assert.deepEqual(spies.swipes, [{ x1: 100, y1: 200, x2: 300, y2: 400, durationMs: 250 }]);
-    assert.deepEqual(spies.gestures, [{ durationMs: 700, points: [[300, 800], [400, 800]] }],
-      'walk: gesture(ms, centro, centro + dir·radio) sobre el joystick de settings');
+    assert.deepEqual(spies.gestures.map(inicio), [{ durationMs: 700, points: [[300, 800], [400, 800]] }],
+      'walk: gesture(ms, centro, borde, …mantener) sobre el joystick de settings');
     assert.equal(spies.backs, 1);
   });
 });
@@ -642,7 +650,12 @@ test('walk(dir, ms) sale por el MISMO gesto que un nodo walk, y dice que se ejec
 
     assert.equal(b.corredor.walk({ dx: 1, dy: 0 }, 700), true);
 
-    assert.deepEqual(spies.gestures, [{ durationMs: 700, points: [[300, 800], [400, 800]] }]);
+    assert.deepEqual(spies.gestures.map(inicio), [{ durationMs: 700, points: [[300, 800], [400, 800]] }]);
+    // Y MANTIENE el dedo en el borde: el arrastre lento de centro a borde (solo
+    // dos puntos) no movió al personaje en el móvil.
+    const resto = spies.gestures[0].points.slice(2);
+    assert.ok(resto.length > 10, 'sin vaivén en el borde, el paso es el arrastre que no anda');
+    resto.forEach((p) => assert.ok(Math.hypot(p[0] - 400, p[1] - 800) <= 2));
     const accion = b.registro.logs.filter((l) => l.kind === 'flow-action');
     assert.deepEqual(accion.map((a) => [a.action, a.dryRun]), [['WALK', false]]);
   });
@@ -657,6 +670,19 @@ test('walk con dryRun: no hay gesto, se registra SIMULADO y devuelve false', () 
     assert.deepEqual(spies.gestures, []);
     const accion = b.registro.logs.filter((l) => l.kind === 'flow-action');
     assert.deepEqual(accion.map((a) => [a.action, a.dryRun]), [['WALK', true]]);
+  });
+});
+
+test('walk devuelve false si Android no completa el gesto, y lo deja en el log', () => {
+  conMocks({}, () => {
+    const b = banco();
+    const origen = globalThis.gesture;
+    globalThis.gesture = function () { origen.apply(null, arguments); return false; };
+    assert.equal(b.corredor.walk({ dx: 0, dy: -1 }, 600), false,
+      'un gesto cancelado no puede grabarse como un paso que anduvo');
+    const accion = b.registro.logs.find((l) => l && l.kind === 'flow-action');
+    assert.equal(accion.detail.completed, false);
+    globalThis.gesture = origen;
   });
 });
 
@@ -702,7 +728,7 @@ test('una acción walks hace un gesto por paso, en orden, y ■ entre pasos para
     const resultado = correr(b, flow);
 
     assert.equal(resultado.stop.reason, 'done');
-    assert.deepEqual(spies.gestures, [
+    assert.deepEqual(spies.gestures.map(inicio), [
       { durationMs: 600, points: [[300, 800], [300, 700]] },
       { durationMs: 300, points: [[300, 800], [400, 800]] },
       { durationMs: 1000, points: [[300, 800], [300, 900]] },

@@ -40,6 +40,7 @@ const panelModule = require('./src/autojs/panel');
 const prompts = require('./src/autojs/prompts');
 const storeFsModule = require('./src/autojs/store-fs');
 const flowRunnerModule = require('./src/autojs/flow-runner');
+const joystickTrazo = require('./src/core/joystick-trazo');
 const routePadModule = require('./src/autojs/route-pad');
 
 // Cada cuánto mira el hilo de flujos si hay uno pedido. Solo es la latencia
@@ -510,6 +511,7 @@ function main() {
     publish: function (estado) { overlay.setStatus(resumirFlujo(estado)); },
     isCancelled: overlay.isCancelled,
     rng: Math.random,
+    trazoDeJoystick: joystickTrazo.trazoDeJoystick,
   });
 
   // Un solo hilo para TODOS los flujos, que espera a que se pida uno. No es

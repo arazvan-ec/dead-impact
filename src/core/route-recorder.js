@@ -158,9 +158,10 @@ function rutaStep(state, event) {
 
   if (fase === 'WALKING' && event.type === 'WALKED') {
     if (event.ok !== true) {
-      // El gesto no se ejecutó (🛡 encendido, o un flujo es dueño de los
-      // gestos): el personaje no se ha movido y el paso NO se apunta.
-      return rutaVuelve(state, 'No se movió: ¿🛡 encendido o flujo?');
+      // El gesto no se ejecutó (🛡 encendido, un flujo es dueño de los gestos)
+      // o Android no lo completó (un toque real lo cancela): el paso NO se
+      // apunta, porque el personaje no anduvo lo que diría.
+      return rutaVuelve(state, 'No se movió: el paso no se apuntó (¿tocaste la pantalla mientras andaba?)');
     }
     const paso = { dir: { dx: event.dir.dx, dy: event.dir.dy }, ms: event.ms };
     const nuevo = rutaCambios(state, { phase: 'RECORDING', steps: state.steps.concat([paso]) });

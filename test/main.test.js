@@ -622,7 +622,7 @@ test('F5 con dryRun apagado la ruta sale por el joystick de settings, con la dur
       registro.burbuja.flujos.emitir('click');
 
       const { center, radius } = settings.flowJoystick;
-      assert.deepEqual(spies.gestures, [
+      assert.deepEqual(spies.gestures.map((g) => ({ durationMs: g.durationMs, points: g.points.slice(0, 2) })), [
         { durationMs: 600, points: [[center.x, center.y], [center.x, center.y - radius]] },
         { durationMs: 300, points: [[center.x, center.y], [center.x + radius, center.y]] },
       ]);
@@ -686,7 +686,7 @@ test('F5 grabar de punta a punta: 🧭, una flecha con gesto REAL, guardar, y un
 
       const { center, radius } = settings.flowJoystick;
       const diagonal = Math.round(radius * Math.SQRT1_2);
-      assert.deepEqual(spies.gestures, [
+      assert.deepEqual(spies.gestures.map((g) => ({ durationMs: g.durationMs, points: g.points.slice(0, 2) })), [
         { durationMs: 800, points: [[center.x, center.y], [center.x, center.y - radius]] },
         { durationMs: 300, points: [[center.x, center.y], [center.x + diagonal, center.y + diagonal]] },
       ], 'cada flecha camina por el joystick, que es el mismo gesto de un nodo walk');

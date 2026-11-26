@@ -52,6 +52,9 @@ function createFlowRunner(deps) {
   const publish = deps.publish;
   const isCancelled = deps.isCancelled;
   const rng = deps.rng;
+  // `trazoDeJoystick` de `src/core/joystick-trazo.js`: la forma del gesto que
+  // MUEVE al personaje (medida en el móvil). Llega inyectada desde `main.js`.
+  const trazoDeJoystick = deps.trazoDeJoystick;
 
   let activo = false;
 
@@ -70,40 +73,29 @@ function createFlowRunner(deps) {
     }
   }
 
-  // El vector del joystick: `dir · radio`, con `dir` normalizado. Un `dir` de
-  // (1, 1) sin normalizar arrastraría el dedo √2 radios y lo sacaría del
-  // joystick; con (1, 0) y (0, 1) da lo mismo que el producto directo.
-  function destinoDelJoystick(dir) {
-    const largo = Math.sqrt(dir.dx * dir.dx + dir.dy * dir.dy);
-    const centro = settings.flowJoystick.center;
-    const radio = settings.flowJoystick.radius;
-    return {
-      from: { x: Math.round(centro.x), y: Math.round(centro.y) },
-      to: {
-        x: Math.round(centro.x + (dir.dx / largo) * radio),
-        y: Math.round(centro.y + (dir.dy / largo) * radio),
-      },
-    };
-  }
-
   // El gesto «de verdad» pasa por una sola puerta con dos llaves, como en el
   // watcher: el `dryRun` global lo suprime y se registra igualmente con su
-  // motivo. Devuelve si se ejecutó.
+  // motivo. `accion` devuelve si Android completó el gesto (`gesture` da
+  // `false` si se cancela, por ejemplo porque el owner toca la pantalla).
+  // Devuelve true solo si el gesto se ejecutó Y se completó.
   function ejecutar(flowId, tipo, detalle, accion) {
     const real = settings.dryRun === false;
-    if (real) accion();
-    log({ kind: 'flow-action', id: flowId, action: tipo, dryRun: !real, detail: detalle });
-    return real;
+    const completado = real ? accion() === true : false;
+    const conResultado = Object.assign({}, detalle, real ? { completed: completado } : {});
+    log({ kind: 'flow-action', id: flowId, action: tipo, dryRun: !real, detail: conResultado });
+    return real && completado;
   }
 
   // El caminar, que es de un nodo `walk`, de cada paso de una ruta y del panel
-  // de rutas: el vector del joystick, el `gesture` y el `dryRun`, en un solo
-  // sitio. Devuelve si el gesto se ejecutó.
+  // de rutas: el trazo del joystick, el `gesture` y el `dryRun`, en un solo
+  // sitio. El trazo lleva el dedo al borde en `flowJoystickRampMs` y lo MANTIENE
+  // el resto del paso: el arrastre lento de centro a borde no movía al
+  // personaje (sonda del 2026-11-26). Devuelve si el gesto se completó.
   function caminar(flowId, dir, ms) {
-    const trazo = destinoDelJoystick(dir);
-    return ejecutar(flowId, 'WALK', { from: trazo.from, to: trazo.to, ms: ms }, () => {
-      gesture(ms, [trazo.from.x, trazo.from.y], [trazo.to.x, trazo.to.y]);
-    });
+    const joystick = settings.flowJoystick;
+    const trazo = trazoDeJoystick(joystick.center, dir, joystick.radius, ms, settings.flowJoystickRampMs);
+    const detalle = { from: trazo.puntos[0], to: trazo.puntos[1], ms: ms };
+    return ejecutar(flowId, 'WALK', detalle, () => gesture.apply(null, [trazo.ms].concat(trazo.puntos)));
   }
 
   function aplicar(flow, efecto, ctx) {
@@ -132,13 +124,12 @@ function createFlowRunner(deps) {
         tapDurationMs: settings.tapDurationMs,
         rng: rng,
       });
-      ejecutar(flow.id, 'TAP', { point: tap.point, durationMs: tap.durationMs }, () => { tapper.tap(tap); });
+      ejecutar(flow.id, 'TAP', { point: tap.point, durationMs: tap.durationMs }, () => { tapper.tap(tap); return true; });
       return;
     }
     if (efecto.type === 'SWIPE') {
-      ejecutar(flow.id, 'SWIPE', { from: efecto.from, to: efecto.to, ms: efecto.ms }, () => {
-        swipe(efecto.from.x, efecto.from.y, efecto.to.x, efecto.to.y, efecto.ms);
-      });
+      ejecutar(flow.id, 'SWIPE', { from: efecto.from, to: efecto.to, ms: efecto.ms },
+        () => swipe(efecto.from.x, efecto.from.y, efecto.to.x, efecto.to.y, efecto.ms));
       return;
     }
     if (efecto.type === 'WALK') {
@@ -146,7 +137,7 @@ function createFlowRunner(deps) {
       return;
     }
     if (efecto.type === 'BACK') {
-      ejecutar(flow.id, 'BACK', {}, () => { back(); });
+      ejecutar(flow.id, 'BACK', {}, () => back());
       return;
     }
     throw new Error('flow-runner: efecto desconocido: ' + efecto.type);

@@ -187,9 +187,11 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 
 ### PR-4a · Grabador de rutas desde la burbuja
 
-- [ ] Sonda: `tools/sonda-caminar.js` (2026-11-26), tras ver en el móvil que
-      los 43 gestos del grabador no movieron al personaje. Mide qué forma de
-      gesto mueve de verdad. El grabador se corrige con ese dato.
+- [x] Sonda: `tools/sonda-caminar.js` (2026-11-26), tras ver en el móvil que
+      los 43 gestos del grabador no movieron al personaje. Resultado medido en
+      sus capturas: anda con «borde en 100 ms y mantener» (B, C, D, E), con
+      cualquier punto de apoyo; el control quieto no anda. El buscador de suelo
+      de la sonda falló en 4 de 5 casos: la medida buena salió de las fotos.
 - [x] Depende de: PR-2.
 - [x] Forma de los datos (se fija antes de la lógica):
       `Route = { id, title, steps: [{ dir: {dx, dy}, ms }] }`, un fichero por
@@ -225,9 +227,12 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
   pasos seguidos lleve al mismo sitio que grabarlos con pausas.
 - Revisión independiente del 2026-11-26 (dos revisores). Pendiente de arreglar
   **después** de que `sonda-caminar` diga qué gesto mueve al personaje:
-  - [ ] `walk` ignora lo que devuelve `gesture`: un gesto fallido se graba como
-        paso entero (flow-runner.js ~92–107). El doble de `gesture` siempre
-        devuelve `true`, por eso ningún test lo veía.
+  - [x] `walk` ignora lo que devuelve `gesture`: un gesto fallido se graba como
+        paso entero. Arreglado: solo cuenta un gesto completado.
+  - [x] **La base, medida con la sonda:** el paso de joystick era un arrastre
+        lento de centro a borde, que no mueve al personaje. Ahora va al borde en
+        100 ms y mantiene (`src/core/joystick-trazo.js`); la sonda midió ~250 px
+        en 600 ms con esa forma. Pendiente de confirmar en el móvil con 🧭.
   - [ ] Elegir duración mientras camina se ignora sin avisar.
   - [ ] `walk` y `run` comparten la bandera de «dueño de los gestos»; ⛓ no
         comprueba si el panel de rutas está abierto.

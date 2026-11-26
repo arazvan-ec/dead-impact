@@ -86,6 +86,12 @@ module.exports = {
   // captura nativa: puede bailar unos píxeles. `docs/research/campamento-video.md`.
   flowJoystick: { center: { x: 367, y: 781 }, radius: 130 },
 
+  // Cuánto tarda el dedo en llegar al borde del joystick en un paso; el resto
+  // del paso lo mantiene ahí. MEDIDO el 2026-11-26 con `tools/sonda-caminar.js`:
+  // 100 ms y mantener movió al personaje ~250 px en 600 ms; arrastrar despacio
+  // durante todo el paso no lo movió.
+  flowJoystickRampMs: 100,
+
   // --- rutas (docs/plans/campamento-flows.md, PR-4a) ---
 
   // Dónde están las rutas grabadas, un `<id>.json` por ruta. Relativa al
