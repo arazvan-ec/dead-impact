@@ -82,8 +82,10 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 - [ ] Ficheros: `src/config/targets.js` (solo `threshold`) y `docs/DEVICE-SETUP.md`.
 - [ ] Cambio: el `threshold` de `craft-and-close-smoker` sale de un
       `similarity` medido, no del valor por defecto.
-- [ ] En la misma sesión: las capturas de §Capturas de
-      `docs/research/dead-impact-juego.md`.
+- [x] En la misma sesión: las capturas de §Capturas de
+      `docs/research/dead-impact-juego.md`. Sustituidas por dos vídeos del
+      owner (2026-11-26): `docs/research/campamento-video.md`.
+- Guía paso a paso de la sesión de móvil: `docs/GUIA-PRUEBA-FLUJOS.md`.
 - [ ] Resultado visible: en el log hay dos pasadas de 30 s, una con el ahumadero
       abierto y otra cerrado, con sus `similarity`, y después un tap real con
       `dryRun` apagado que crea y cierra.

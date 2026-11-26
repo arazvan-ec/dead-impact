@@ -1,90 +1,86 @@
-# Guía: probar los flujos en el móvil y pasar el log
+# Guía: sesión de móvil (PR-0 y la prueba en vivo de PR-2)
 
-Unos 15 minutos. Comprueba en el móvil lo que hoy solo está probado en Node: el
-selector de flujos ⛓, la parada con bajar volumen y el log en fichero. Para cada
-paso dice qué debes ver. Si ves otra cosa, apúntalo y sigue: el log lo cuenta
-todo.
+Sigue el orden de `docs/plans/campamento-flows.md`. Primero **PR-0**: fijar el
+umbral del Ahumadero con datos. Después, la prueba en vivo de **PR-2** (flujos
+con ⛓ y parada) **sin pulsar de verdad**. El primer tap real llega en una
+segunda sesión, cuando el umbral esté fijado con tu log.
 
-## 0. Guardar lo grabado (1 min)
+Las capturas que pedía PR-0 ya están cubiertas por los dos vídeos del Campamento
+(`docs/research/campamento-video.md`).
 
-Sustituir la carpeta del script **borra** lo que hayas grabado en el móvil.
-Antes de nada, copia a otro sitio estas dos cosas de la carpeta actual:
+Si un paso no sale como se describe, no lo repitas: sigue y pásame el log.
 
-- `data/targets.json`
-- `assets/templates/` (las plantillas grabadas)
+## 1. Tener el proyecto en el móvil
 
-## 1. Poner la versión nueva en el móvil (3 min)
+- Consigue el ZIP. El repo es privado, así que el enlace de GitHub da «not found»
+  sin sesión iniciada. Pídeselo a Claude en el chat (`dead-impact-movil.zip`).
+- Descomprímelo en la carpeta de scripts de AutoJS6. Tiene que quedar
+  `scripts/dead-impact/project.json`.
+- Lo que grabes en el móvil vive solo en esa carpeta (`data/targets.json` y
+  `assets/templates/`). Antes de sustituirla por otro ZIP, pásaselo a Claude
+  para subirlo al repo.
 
-1. Consigue el ZIP. El repositorio es privado, así que el enlace de GitHub da
-   «not found» si el navegador del móvil no tiene tu sesión iniciada. Hay dos
-   formas:
-   - Pedírselo a Claude en el chat: lo genera y te lo manda como
-     `dead-impact-movil.zip`.
-   - Iniciar sesión en github.com en el navegador del móvil y abrir
-     `https://github.com/arazvan-ec/dead-impact/archive/refs/heads/<rama>.zip`.
-2. Descomprímelo **dentro de la carpeta de scripts de AutoJS6**. Sale una carpeta
-   con `project.json` dentro: esa es la buena (detalle en
-   `docs/DEVICE-SETUP.md` §5).
-3. Si guardaste cosas en el paso 0, vuelve a copiarlas a la carpeta nueva.
+## 2. Arrancar (2 min)
 
-## 2. Arrancar y comprobar el log (2 min)
+1. Abre la app **AutoJS6**.
+2. Entra en la carpeta `dead-impact` y ejecuta el proyecto (▶ de AutoJS6).
+3. Concede lo que pida: accesibilidad, superposición y captura de pantalla.
+   Aparece la **burbuja**.
+4. En la consola de AutoJS6 tienen que salir estas dos líneas:
+   - `overlay: tecla de parada armada`
+   - la resolución del móvil (2316x1080)
+5. Con el gestor de archivos, comprueba que existe
+   `scripts/dead-impact/logs/dead-impact.log`.
 
-1. En AutoJS6, abre la carpeta y pulsa ▶ (ejecutar proyecto).
-2. Concede lo que pida (captura de pantalla). Sale la burbuja.
-3. En la consola de AutoJS6 tienen que salir estas dos líneas:
-   - `overlay: tecla de parada armada`. Si sale `sin tecla de parada`, sigue
-     igualmente: ■ también para.
-   - La resolución del móvil (2316x1080).
-4. Con el gestor de archivos, entra en la carpeta del script. Tiene que existir
-   `logs/dead-impact.log`. **Si no existe, avísame**: el plan B es la pantalla de
-   Log de AutoJS6 (menú lateral → Log → compartir).
+**🛡 se queda encendido toda esta sesión.** Con 🛡 encendido nada se pulsa de
+verdad: solo se escribe en el log.
 
-## 3. Flujo de prueba sin pulsar nada (3 min)
+## 3. PR-0: medir el Ahumadero (2 min)
 
-1. En el juego, ve al **Ahumadero** y abre su panel.
-2. Deja 🛡 encendido. Mientras esté encendido no se pulsa nada de verdad.
-3. Pulsa ⛓ en la burbuja y elige **«Ahumadero: crear y cerrar»**.
-4. Lo que debes ver en el log, en este orden:
+1. En el juego, abre el panel del **Ahumadero**.
+2. Pulsa ▶ **en la burbuja**: arranca el bucle que vigila las plantillas.
+3. Espera **30 segundos** sin tocar nada.
+4. Cierra el panel del Ahumadero y espera **otros 30 segundos** en el Campamento.
+5. Pulsa ■ en la burbuja.
+
+En el log quedan las `similarity` con el panel abierto y con el panel cerrado.
+Con ellas se fija el `threshold` (paso 10 de `docs/DEVICE-SETUP.md`).
+
+## 4. PR-2: flujo de prueba (2 min)
+
+1. Abre otra vez el panel del Ahumadero.
+2. Pulsa ⛓ en la burbuja y elige **«Ahumadero: crear y cerrar»**.
+3. En el log tiene que salir, en este orden:
    - `[flujo ahumadero] nodo ahumadero-abierto (paso 1)`
    - `[flujo ahumadero] nodo crear-y-cerrar (paso 2)`
    - dos líneas `[flujo ahumadero] TAP SIMULADO …`
    - `[flujo ahumadero] stop: done …`
 
-   En la burbuja: `Ahumadero: crear y cerrar · parada: done en crear-y-cerrar`.
+## 5. PR-2: parar en seco (2 min)
 
-## 4. El mismo flujo pulsando de verdad (2 min)
+1. Cierra el panel. Pulsa ⛓ y elige el mismo flujo: se queda esperando el título
+   hasta 5 s.
+2. Pulsa **bajar volumen**. En el log tiene que salir
+   `[flujo ahumadero] stop: killed …`. Si no sale, a los 5 s acaba solo con
+   `stop: abort`, y eso también vale como dato.
+3. Repite pulsando ■ en vez del volumen.
 
-1. Apaga 🛡.
-2. Vuelve a abrir el panel del Ahumadero, pulsa ⛓ y elige el mismo flujo.
-3. Debe pulsar «Crear» y cerrar el panel. Si pulsa en otro sitio, enciende 🛡 y
-   apúntalo.
+## 6. Opcional, PR-5: el OCR (3 min)
 
-## 5. Parar en seco (2 min)
+1. En AutoJS6, abre `tools/sonda-ocr.js` y pon `REGION = [110, 25, 500, 75]`.
+2. Ejecútala y, en los 8 s siguientes, vuelve al juego con el panel de la
+   **Fundición** abierto.
+3. El resultado sale en la consola de AutoJS6, no en el fichero de log. Haz una
+   captura de esa pantalla.
 
-1. Con el panel del Ahumadero **cerrado**, pulsa ⛓ y elige el flujo. Se queda
-   esperando el título hasta 5 s.
-2. Pulsa **bajar volumen**. En el log: `[flujo ahumadero] stop: killed …` en
-   menos de 1 s. Si no pasa nada, el título del Ahumadero no se reconoció y el
-   flujo acaba solo a los 5 s con `stop: abort`: también vale como dato.
-3. Repite pulsando ■ en vez del volumen. Mismo resultado.
+## 7. Pasarle el log a Claude
 
-## 6. Opcional: el OCR (3 min)
+1. Pulsa ■ y cierra el script.
+2. Adjunta `scripts/dead-impact/logs/dead-impact.log` en el chat.
+3. Si ese fichero no existe, ve a AutoJS6 → menú lateral → Log → compartir.
 
-1. En AutoJS6, abre `tools/sonda-ocr.js` y edita `REGION` arriba del todo para
-   que cubra el título de un panel. Para un panel de estación vale
-   `[110, 25, 500, 75]`.
-2. Ejecuta la sonda desde AutoJS6, acepta el permiso de captura y en los 8 s
-   siguientes vuelve al juego con el panel de una estación abierto (por ejemplo
-   la Fundición). Tiene que leer `FUNDICIÓN • VII` y decir cuántos ms tarda.
-3. La sonda no escribe en `logs/dead-impact.log`: su resultado sale en la
-   consola de AutoJS6. Haz una captura de esa pantalla o copia el texto.
+## Siguiente sesión (después del log)
 
-## 7. Pasarme el log
-
-1. Pulsa ■ en la burbuja para parar el script.
-2. Con el gestor de archivos, ve a `<carpeta del script>/logs/dead-impact.log`.
-3. Adjúntalo en el chat igual que hiciste con el vídeo. Si hay ficheros
-   `dead-impact.log.1`, `.2`…, son logs más antiguos: no hacen falta.
-
-Si algo se cuelga o la burbuja desaparece sin decir nada, `docs/DEVICE-SETUP.md`
-§12 explica qué mirar. Pásame igualmente el log.
+Claude fija el `threshold` con tus datos y te manda un ZIP nuevo. Entonces se
+hace el **primer tap real**: apagar 🛡 y repetir el paso 4. Con eso se cierran
+PR-0 y PR-2, y empieza PR-3 (el flujo del Campamento).
