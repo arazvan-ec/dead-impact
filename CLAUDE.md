@@ -23,6 +23,25 @@ tiene que cambiar, el cambio va en un plan nuevo de `docs/plans/`. Las normas
 de coordinación de sesiones en paralelo de la etapa flywheel están en
 `docs/flywheel-legacy/coordinacion.md`.
 
+## Verificación: nada llega al móvil sin estas tres puertas
+
+Regla del owner desde el 2026-11-26, tras mandar al móvil un grabador de rutas
+que solo había pasado tests de Node y que no se pudo usar. Los tests de Node
+corren contra un AutoJS6 falso (`test/mocks/`): prueban la lógica, no que la
+burbuja, un panel o un gesto funcionen en el dispositivo. Por eso un ZIP para
+el móvil exige, en este orden:
+
+1. **Suite en verde** (`bash run-tests.sh`).
+2. **Revisión independiente** del cambio por un agente que no lo escribió,
+   más `/deslop`. La autorevisión, la suite o el CI no cuentan como revisión.
+3. **Una sonda de dispositivo** de 1–2 minutos para cada funcionalidad nueva
+   con interfaz o gestos (ver `tools/sonda-*.js`), que el owner ejecuta antes
+   de usarla de verdad. Dice qué debe salir en el log para que pase.
+
+Hasta que su sonda pase en el móvil, una funcionalidad se presenta como
+**«sin probar en el móvil»**, nunca como «lista». Las casillas Live de un plan
+solo se marcan con el log del móvil delante.
+
 ## Trabajo pendiente / cómo continuar
 
 1. Mira `docs/plans/*.md`: la primera casilla sin marcar es el siguiente paso.
