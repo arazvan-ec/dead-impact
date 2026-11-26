@@ -2,14 +2,14 @@
 
 ## Store
 
-Git-nativo: no hay base de datos. Los datos que los procesos flywheel leen y
+Git-nativo: no hay base de datos. Los datos que el proyecto lee y
 escriben son ficheros versionados de este repo.
 
 ## Access
 
 Edición directa de ficheros + `git add` + `git commit`. Un write ha
-"aterrizado" cuando está **commiteado** (commit atómico por cambio lógico);
-los procesos `/flywheel-run` commitean su resultado como parte de la ejecución.
+"aterrizado" cuando está **commiteado** (commit atómico por cambio lógico).
+Cada alta commitea su resultado.
 
 ## Schema
 
@@ -31,7 +31,6 @@ referencian en vez de duplicar los campos.
   un objeto de overrides opcionales sobre `settings.stops`; los que no aparezcan
   se heredan, y `maxConsecutiveMisses` sigue teniendo que quedar por encima del
   `fallbackAfterMisses` efectivo.
-- `.claude/flywheel/runs/<slug>/<fecha>.jsonl` — telemetría de ejecuciones.
 - `data/targets.json` — **capa device** del store de targets: la que escribe el
   móvil al grabar (`overlay-config-mode`). Mismo mapa `{ "<id>": <registro> }` y
   **misma forma de registro** que `src/config/targets.js`, que es la **capa

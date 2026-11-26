@@ -1,7 +1,7 @@
 'use strict';
 
 // Registro de la tarea: qué target automatiza y cómo se comprueba que el tap
-// surtió efecto. Schema en `.claude/flywheel/DATA.md`.
+// surtió efecto. Schema en `docs/DATA.md`.
 //
 // Es deliberadamente declarativo y sin lógica: añadir una automatización es
 // una entrada en `targets.js` + su PNG + un fichero como este + su registro en

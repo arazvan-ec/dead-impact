@@ -52,7 +52,7 @@ Out of scope (primer corte, y cada uno con su motivo):
 ## E — Entities
 
 El cambio de datos es UN campo en la entrada del store. Fuente canónica del
-schema: `.claude/flywheel/DATA.md` §Schema — este spec lo modifica, no lo copia.
+schema: `docs/DATA.md` §Schema — este spec lo modifica, no lo copia.
 
 | Campo | Hoy | Con este spec |
 | --- | --- | --- |
@@ -123,7 +123,7 @@ en medio y los stops cuentan de verdad.
 
 | Fichero | Cambio |
 | --- | --- |
-| `.claude/flywheel/DATA.md` | `tapSequence` en §Schema, con sus invariantes |
+| `docs/DATA.md` | `tapSequence` en §Schema, con sus invariantes |
 | `src/core/config-validate.js` | valida `tapSequence` y la exclusión con `tapAt`; normaliza los dos a una lista interna, para que la máquina tenga un solo camino |
 | `src/core/task-machine.js` | fase de secuencia, índice de paso, un TAP por step |
 | `src/core/recorder-machine.js` | captura N puntos de acción en vez de uno |

@@ -11,7 +11,7 @@
 // esos 20 tests pasan a ser lo que el plan dice que son: la red del camino de
 // una sola tarea **sobre el bucle real**.
 //
-// El contrato de ENTRADA y de SALIDA no cambia (`.claude/flywheel/specs/
+// El contrato de ENTRADA y de SALIDA no cambia (`docs/specs/
 // close-loot-bag.plan.md` §Runner): mismos `deps`, mismo `{taps, misses, stop,
 // elapsedMs}` y mismas entradas de log. Lo que sigue es exactamente la
 // traducción entre ese contrato y el del watcher, que es más ancho.

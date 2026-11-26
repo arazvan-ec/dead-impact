@@ -37,9 +37,8 @@ AutoJS6, que tiene esa página incompleta; y el ruido de fondo del juego puede
 no dejar separar la señal del verify de fallback, en cuyo caso ese fallback se
 degrada a «no verificable» y queda acotado solo por `maxTaps` y el cooldown.
 
-- Siguiente paso y estado vivo: la línea `**Status:**` del spec en
-  `.claude/flywheel/specs/close-loot-bag.md`; el resto de ideas, en
-  `docs/BACKLOG.md`.
+- Siguiente paso: la primera casilla sin marcar de `docs/plans/*.md`; las ideas
+  sin plan, en `docs/BACKLOG.md`.
 
 ## Cómo está montado
 
@@ -65,5 +64,4 @@ defecto hasta calibrar y stops obligatorios (`maxRuntimeMs`, `maxTaps`,
 
 ## Desarrollo
 
-Abre el repo con Claude Code (los comandos `/flywheel-*` cargan solos desde
-`.claude/skills/`). Tests: `bash run-tests.sh` (cuando exista código).
+Abre el repo con Claude Code (proceso pstack, ver `CLAUDE.md`). Tests: `bash run-tests.sh` (cuando exista código).

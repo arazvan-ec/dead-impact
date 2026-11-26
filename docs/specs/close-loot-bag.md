@@ -28,7 +28,7 @@ tecla física (`events.observeKey`), empaquetado APK.
 
 | Entidad | Campos clave | Relación |
 | --- | --- | --- |
-| target | ver Schema en `.claude/flywheel/DATA.md` (canónico del schema persistido) | registrado en `src/config/targets.js`; su PNG en `assets/templates/` |
+| target | ver Schema en `docs/DATA.md` (canónico del schema persistido) | registrado en `src/config/targets.js`; su PNG en `assets/templates/` |
 | task | targetId, regla verify ("el target desaparece tras el tap"), overrides de stops | `src/tasks/<id>.js`; consume un target |
 | match | point {x,y} nativo, similarity | producido por el adaptador screen; consumido por target-resolver |
 | tap resuelto | point, source: 'template'\|'fallback', durationMs | salida de target-resolver; ejecutado por tapper |
@@ -135,7 +135,7 @@ inyectados; solo `src/autojs/` toca globals AutoJS6.
   infinito.
 - Memoria: reciclar plantillas al cerrar; jamás el Image de `captureScreen()`.
 - Sin secretos ni red: el proyecto no hace peticiones.
-- Idempotencia de datos según `.claude/flywheel/DATA.md` (clave target-id).
+- Idempotencia de datos según `docs/DATA.md` (clave target-id).
 
 ## Success metric
 

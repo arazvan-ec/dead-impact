@@ -1,6 +1,6 @@
 # Plan: tap-sequence
 
-Spec firmado: `.claude/flywheel/specs/tap-sequence.md`. Este plan no repite sus
+Spec firmado: `docs/specs/tap-sequence.md`. Este plan no repite sus
 contratos —schema, invariantes, salvaguardas y métrica viven allí— y lo que
 añade es el reparto, el orden y el check de cada paso.
 
@@ -49,7 +49,7 @@ el trabajo abre su captura, su ritmo o sus stops, toca volver al spec.
 
 | # | Route | Tarea | Ficheros | Check local | TF |
 | --- | --- | --- | --- | --- | --- |
-| T1 | `haiku/low+delegate` | Declarar `tapSequence` en el schema con los invariantes del spec §E | `.claude/flywheel/DATA.md` | el bloque nombra los identificadores de sus invariantes: `for k in tapSequence tapAt baseResolution cooldownMs; do grep -q "$k" .claude/flywheel/DATA.md \|\| exit 1; done`, y `bash run-tests.sh` exit 0. Que no copie el texto del spec se revisa en el PR: no es pass/fail | — |
+| T1 | `haiku/low+delegate` | Declarar `tapSequence` en el schema con los invariantes del spec §E | `docs/DATA.md` | el bloque nombra los identificadores de sus invariantes: `for k in tapSequence tapAt baseResolution cooldownMs; do grep -q "$k" docs/DATA.md \|\| exit 1; done`, y `bash run-tests.sh` exit 0. Que no copie el texto del spec se revisa en el PR: no es pass/fail | — |
 | T2 | `opus/high` | `effective()`: normaliza `tapAt` y `tapSequence` a UNA lista, sin compartir referencia con el store, y rechaza la exclusión **por capa** | `src/core/config-validate.js`, `test/config-validate.test.js` | `bash run-tests.sh` verde con: (a) `tapAt` y una lista de un paso dan la misma forma interna; (b) el default de `waitMs` del spec §E, y el explícito conservado; (c) mutar `cfg` no toca el registro del store (lo que `region` ya garantiza con su copia); (d) un `tapAt` en el target y un `tapSequence` en la capa **task** se rechazan — el caso que `validate` no puede ver. Cada aserción por mutación | TF |
 | T3 | `sonnet/medium` | `validate()` rechaza una secuencia imposible, con el error bajo su id | `src/core/config-validate.js`, `test/config-validate.test.js` | `bash run-tests.sh` verde con la tabla de rechazos del spec §E y §S —exclusión, número de pasos, `waitMs`, punto no numérico, y `null` fuera de la primera posición— sin reimprimir aquí sus valores, y con el error bajo `byId`. Por mutación | TF |
 | T4 | `opus/high` | La fase de secuencia: un TAP por step, índice, aborto y verify al final | `src/core/task-machine.js`, `test/task-machine.test.js` | `bash run-tests.sh` verde con los puntos 1, 2, 4, 7 y 8 de la métrica del spec, más: tras el último paso la fase entra en COOLDOWN con el mismo `pendingVerify` que una automatización de un solo tap, y un TICK a mitad no avanza el paso ni reescribe su espera (spec §S). La línea base del punto 4 es un fixture capturado en T2. Cada uno por mutación | TF |

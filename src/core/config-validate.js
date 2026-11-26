@@ -346,7 +346,7 @@ function copiarLlano(origen, excluir) {
 //
 // Cada paso lleva su punto (`null` = el punto del match, igual que `tapAt:
 // null`) y su `waitMs`, que es lo que se espera ANTES de dar ese paso —la
-// fuente es `.claude/flywheel/DATA.md` §Schema, no este comentario—. Ausente,
+// fuente es `docs/DATA.md` §Schema, no este comentario—. Ausente,
 // vale el `cooldownMs` YA RESUELTO de la entrada: se lee de `cfg` y no de la
 // capa target para que un override de settings o de la task no se quede fuera.
 //

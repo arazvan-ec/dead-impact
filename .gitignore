@@ -1,6 +1,0 @@
-# Caché del gate de flywheel: el hash del árbol y el código de salida de la
-# última verificación en ESTA máquina, que `gate.sh` reescribe en cada Stop
-# hook. Es estado local, no contenido del repo — commitearlo metería en la rama
-# la caché de una máquina concreta, y el propio `gate.sh` ya excluye
-# `.claude/flywheel` de la firma que calcula por la misma razón.
-.claude/flywheel/.gate-state

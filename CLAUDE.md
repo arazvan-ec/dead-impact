@@ -14,19 +14,18 @@ El proceso por defecto es **pstack** (`/poteto-mode` y sus playbooks). Los
 planes viven en `docs/plans/<slug>.md` y el estado vivo de cada uno está en sus
 casillas. Las ideas nuevas se apuntan en `docs/BACKLOG.md`.
 
-**flywheel es opcional.** Sigue vendored en `.claude/skills/flywheel-*` y
-`.claude/flywheel/` y puede usarse si se pide, pero nada obliga a recorrer su
-ciclo. Lo que dejó sigue valiendo como referencia: los specs y planes cerrados en
-`.claude/flywheel/specs/`, el schema de datos en `.claude/flywheel/DATA.md`, las
-lecciones en `.claude/flywheel/LEARNINGS.md` y el contrato
-`.claude/flywheel/processes/add-tap-task.md` para dar de alta un tap simple.
+flywheel se retiró del repo el 2026-11-26. Lo que dejó y sigue valiendo como
+referencia vive en `docs/`: los specs y planes cerrados en `docs/specs/`, el
+schema de datos en `docs/DATA.md`, las lecciones de dispositivo en
+`docs/LEARNINGS.md` y la receta para dar de alta un tap simple en
+`docs/add-tap-task.md`.
 
 ## Trabajo pendiente / cómo continuar
 
 1. Mira `docs/plans/*.md`: la primera casilla sin marcar es el siguiente paso.
 2. Mira `docs/BACKLOG.md` para las ideas sin plan.
-3. Los specs flywheel antiguos (`.claude/flywheel/specs/*.md`) dicen en su línea
-   `**Status:**` qué les falta. Solo importan si se retoma esa línea de trabajo.
+3. Los specs antiguos (`docs/specs/*.md`) dicen en su línea `**Status:**` qué
+   les falta. Solo importan si se retoma esa línea de trabajo.
 
 ## Convenciones del proyecto (cuando exista código)
 
@@ -132,7 +131,7 @@ media hora parado esperando una respuesta del owner, y nadie dice cuándo toca e
 siguiente paso.
 
 1. **Registrar a los hijos al lanzarlos.** Una línea por sesión en
-   `.claude/flywheel/runs/<spec-slug>/sessions.jsonl` con
+   `docs/plans/<slug>.sessions.jsonl` con
    `{ts, job, issue, branch, session_id, title}`. Reconstruirlo después es
    adivinar: una sesión lanzada a mano solo se distingue por su título y su hora.
    El `session_id` lo devuelve `create_session`; si las lanzó el owner, la

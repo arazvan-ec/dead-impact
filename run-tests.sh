@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Suite del repo: cero dependencias, solo el runner de Node (v18+; probada en 22).
-# Es el success metric de los specs y lo que ejecuta el gate de flywheel.
+# Es la verificación unitaria de cada PR.
 #
 # El glob `test/*.test.js` es deliberado y no debe cambiarse por `node --test
 # test/`: esa forma recorre el directorio entero y trata los ficheros de apoyo
