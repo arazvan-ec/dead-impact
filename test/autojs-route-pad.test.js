@@ -85,7 +85,7 @@ test('abrir crea UNA ventana con las ocho flechas, las tres duraciones y las tre
     assert.equal(spies.floaty.windows.length, 1);
     const w = ventana(spies);
     Object.keys(FLECHAS).forEach((d) => { assert.ok(w['flecha-' + d], 'flecha ' + d); });
-    [300, 600, 1000].forEach((ms) => { assert.ok(w['ms-' + ms], 'duración ' + ms); });
+    [300, 600, 800].forEach((ms) => { assert.ok(w['ms-' + ms], 'duración ' + ms); });
     ['guardar', 'probar', 'cancelar', 'estado'].forEach((id) => { assert.ok(w[id], id); });
     assert.equal(pad.isOpen(), true);
     assert.equal(pad.open(3), false, 'abrir otra vez no apila una segunda ventana');
@@ -169,15 +169,15 @@ test('elegir una duración la marca con un punto y la usa en la flecha siguiente
   conPad(null, {}, (spies, pad, reg) => {
     pad.open(3);
 
-    pulsar(spies, 'ms-1000');
+    pulsar(spies, 'ms-800');
     pulsar(spies, 'flecha-n');
     pulsar(spies, 'ms-300');
     pulsar(spies, 'flecha-e');
 
-    assert.deepEqual(reg.caminados.map((c) => c.ms), [1000, 300]);
+    assert.deepEqual(reg.caminados.map((c) => c.ms), [800, 300]);
     const w = ventana(spies);
     assert.equal(w['ms-300'].textos[w['ms-300'].textos.length - 1], '● 300');
-    assert.equal(w['ms-1000'].textos[w['ms-1000'].textos.length - 1], '1000', 'la anterior pierde el punto');
+    assert.equal(w['ms-800'].textos[w['ms-800'].textos.length - 1], '800', 'la anterior pierde el punto');
   });
 });
 
@@ -237,7 +237,7 @@ test('Guardar pregunta el nombre, escribe la ruta con id seguro, avisa en la bur
     pad.open(3);
     pulsar(spies, 'ms-300');
     pulsar(spies, 'flecha-n');
-    pulsar(spies, 'ms-1000');
+    pulsar(spies, 'ms-800');
     pulsar(spies, 'flecha-e');
 
     pulsar(spies, 'guardar');
@@ -245,7 +245,7 @@ test('Guardar pregunta el nombre, escribe la ruta con id seguro, avisa en la bur
     assert.deepEqual(reg.guardadas, [{
       id: 'aparicion-a-fundicion',
       title: 'Aparición a Fundición',
-      steps: [{ dir: { dx: 0, dy: -1 }, ms: 300 }, { dir: { dx: 1, dy: 0 }, ms: 1000 }],
+      steps: [{ dir: { dx: 0, dy: -1 }, ms: 300 }, { dir: { dx: 1, dy: 0 }, ms: 800 }],
     }]);
     assert.match(ultimoEstado(reg), /Ruta «Aparición a Fundición» guardada: 2 pasos/, 'queda en la burbuja al cerrarse');
     assert.equal(ventana(spies).cerrada, true);
@@ -332,7 +332,7 @@ test('Cancelar descarta la ruta y cierra sin escribir', () => {
 
 function grabarTres(spies) {
   pulsar(spies, 'flecha-n');
-  pulsar(spies, 'ms-1000');
+  pulsar(spies, 'ms-800');
   pulsar(spies, 'flecha-e');
   pulsar(spies, 'ms-300');
   pulsar(spies, 'flecha-se');
@@ -348,7 +348,7 @@ test('Probar reproduce los pasos grabados, en orden, con su duración, desde el 
 
     assert.deepEqual(reg.caminados, [
       { dir: { dx: 0, dy: -1 }, ms: 600 },
-      { dir: { dx: 1, dy: 0 }, ms: 1000 },
+      { dir: { dx: 1, dy: 0 }, ms: 800 },
       { dir: { dx: 1, dy: 1 }, ms: 300 },
     ]);
     assert.equal(ultimoEstado(reg), 'Prueba terminada');

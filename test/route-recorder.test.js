@@ -48,17 +48,17 @@ test('arranca grabando, sin pasos, con la duración por defecto de los ajustes',
   assert.equal(state.phase, 'RECORDING');
   assert.deepEqual(state.steps, []);
   assert.equal(state.ms, settings.routeDefaultStepMs);
-  assert.deepEqual(state.durations, [300, 600, 1000]);
+  assert.deepEqual(state.durations, [300, 600, 800]);
 });
 
 test('una flecha emite UN WALK con la duración elegida y solo apunta el paso cuando el gesto se dio', () => {
-  const a = conducir([{ type: 'DURATION', ms: 1000 }, { type: 'ARROW', dir: NORTE }]);
-  assert.deepEqual(a.efectos.filter((e) => e.type === 'WALK'), [{ type: 'WALK', dir: NORTE, ms: 1000 }]);
+  const a = conducir([{ type: 'DURATION', ms: 800 }, { type: 'ARROW', dir: NORTE }]);
+  assert.deepEqual(a.efectos.filter((e) => e.type === 'WALK'), [{ type: 'WALK', dir: NORTE, ms: 800 }]);
   assert.equal(a.state.steps.length, 0, 'mientras camina, el paso aún no está apuntado');
 
-  const b = conducir([{ type: 'WALKED', ok: true, dir: NORTE, ms: 1000 }], a.state);
-  assert.deepEqual(b.state.steps, [{ dir: NORTE, ms: 1000 }]);
-  assert.deepEqual(estados(b.efectos), ['1 paso · 1000 ms']);
+  const b = conducir([{ type: 'WALKED', ok: true, dir: NORTE, ms: 800 }], a.state);
+  assert.deepEqual(b.state.steps, [{ dir: NORTE, ms: 800 }]);
+  assert.deepEqual(estados(b.efectos), ['1 paso · 800 ms']);
 });
 
 test('si el gesto no se ejecutó (🛡 o flujo) el paso NO se apunta y se dice por qué', () => {

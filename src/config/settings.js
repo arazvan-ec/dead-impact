@@ -95,7 +95,8 @@ module.exports = {
   // Duraciones que ofrece el panel de flechas (ms por paso) y la que arranca
   // elegida. Un paso es un `gesture` de esa duración sobre el joystick, y el
   // corredor no puede interrumpirlo a medias: las tres cortas son para poder
-  // parar entre pasos; la de 1000 ms deja ~1 s de latencia al parar.
-  routeStepMs: [300, 600, 1000],
+  // parar entre pasos. El techo es 800 ms y no 1000, la decisión de PR-2: un
+  // gesto empezado no se interrumpe, y ■ tiene que parar en menos de 1 s.
+  routeStepMs: [300, 600, 800],
   routeDefaultStepMs: 600,
 };

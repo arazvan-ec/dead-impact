@@ -679,7 +679,7 @@ test('F5 grabar de punta a punta: 🧭, una flecha con gesto REAL, guardar, y un
       const panel = spies.floaty.windows[1];
       assert.ok(panel, '🧭 con 🛡 apagado abre el panel');
 
-      panel['ms-1000'].emitir('click');
+      panel['ms-800'].emitir('click');
       panel['flecha-n'].emitir('click');
       panel['ms-300'].emitir('click');
       panel['flecha-se'].emitir('click');
@@ -687,7 +687,7 @@ test('F5 grabar de punta a punta: 🧭, una flecha con gesto REAL, guardar, y un
       const { center, radius } = settings.flowJoystick;
       const diagonal = Math.round(radius * Math.SQRT1_2);
       assert.deepEqual(spies.gestures, [
-        { durationMs: 1000, points: [[center.x, center.y], [center.x, center.y - radius]] },
+        { durationMs: 800, points: [[center.x, center.y], [center.x, center.y - radius]] },
         { durationMs: 300, points: [[center.x, center.y], [center.x + diagonal, center.y + diagonal]] },
       ], 'cada flecha camina por el joystick, que es el mismo gesto de un nodo walk');
       assert.deepEqual(spies.press, [], 'y ningún tap: caminar no pulsa');
@@ -698,7 +698,7 @@ test('F5 grabar de punta a punta: 🧭, una flecha con gesto REAL, guardar, y un
       assert.deepEqual(guardada, {
         id: 'aparicion-fundicion',
         title: 'Aparición → Fundición',
-        steps: [{ dir: { dx: 0, dy: -1 }, ms: 1000 }, { dir: { dx: 1, dy: 1 }, ms: 300 }],
+        steps: [{ dir: { dx: 0, dy: -1 }, ms: 800 }, { dir: { dx: 1, dy: 1 }, ms: 300 }],
       });
       assert.deepEqual(flowValidate.validateRoute(guardada), { ok: true });
       assert.equal(panel.cerrada, true, 'guardar cierra el panel');
