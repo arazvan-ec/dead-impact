@@ -168,9 +168,9 @@ Antes de las tres de arriba va una que es más barata y se saltó una vez: **abr
 trabajo delegado —una sesión hija o un subagente— es elegir su tier, no
 heredarlo**. Sin `model` explícito el hijo se queda con el de quien lo llama, en
 silencio; el 2026-09-13 eso puso en Opus cinco jobs de `overlay-config-mode` que
-el plan enrutaba a Sonnet, y no se vio hasta preguntarlo. Lo vigila el hook
-`PreToolUse` `.claude/flywheel/bin/delegation-guard.sh`, que pide confirmación en vez
-de dejar pasar el default.
+el plan enrutaba a Sonnet, y no se vio hasta preguntarlo. Desde el 2026-11-26 los
+hooks de flywheel están desconectados de `.claude/settings.json`, así que ningún
+arnés lo vigila: se decide a mano en cada delegación.
 
 Tres cosas se deciden, y ninguna tiene el mismo canal:
 
@@ -213,10 +213,8 @@ opcional por defecto:
    él pueda leer: vive en el PR del job anterior, y si no se lo pasas lo
    redescubre pagándolo.
 
-Lo mecánico de esto lo mira `delegation-guard.sh` —que haya ancla, que no sea una
-copia pegada— y lo demás no se puede comprobar por grep: por eso la razón del
-hook recita las cuatro cada vez que salta. Pasar de más también es un defecto:
-lo que el hijo puede leer de su ancla en un tool-call no se le copia.
+Pasar de más también es un defecto: lo que el hijo puede leer de su ancla en un
+tool-call no se le copia.
 
 #### El hijo que no debía existir
 
@@ -235,13 +233,6 @@ es la que más tarde se paga porque **ninguna de sus dos formas se ve**:
   reparto que el plan pide es legítimo; un abanico que ha ido creciendo sesión a
   sesión no lo pidió nadie, y la diferencia solo la sabe quien reparte.
 
-Lo mira `delegation-guard.sh` leyendo un registro por sesión padre que escribe
-`delegation-record.sh` en **PostToolUse**: se cuenta lo que se creó, no lo que se
-propuso —un contador de intenciones acusaría de duplicado a un hijo que el owner
-denegó—. El registro es efímero y vive **fuera del repo**: dentro de `.claude/`
-ensuciaría `git status` y acabaría commiteado. Perderlo solo significa que el
-guardián deja de avisar, nunca que bloquee de más.
-
-Ninguno de los tres arneses decide por ti: los tres devuelven `ask`. Lo que
-impiden no es delegar caro, mal informado o de más — es hacerlo **sin haberlo
-decidido**.
+Antes de delegar se comprueban las dos a mano. El script que lo hacía
+(`.claude/flywheel/bin/delegation-guard.sh`) sigue en el repo pero ya no está
+conectado como hook.
