@@ -243,6 +243,12 @@ dialogs.wrapInScrollView
 events.observeKey
 events.onKeyDown
 events.setKeyInterceptionEnabled
+# Añadido a mano, SOLO lo que usa el código: verificado contra
+# declarations/autojs6/aj6-int-ocr.d.ts del mismo commit 58af960
+# (Ocr.detect(img: ImageWrapper | string, options?) -> OcrResult[]) y contra
+# aj6-main-app.d.ts (OcrResult {label, confidence, bounds: android.graphics.Rect}).
+# Si se regenera el fichero entero, hay que volver a dejarlo.
+ocr.detect
 files.append
 files.appendBytes
 files.constructor

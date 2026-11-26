@@ -129,7 +129,7 @@ function banco(over) {
     isCancelled: function () { return o.cancelado ? o.cancelado(orden, reloj) : false; },
     rng: function () { return 0.5; },
   });
-  return { corredor: corredor, orden: orden, reloj: reloj, registro: registro, ajuste: ajuste };
+  return { screen: screen, corredor: corredor, orden: orden, reloj: reloj, registro: registro, ajuste: ajuste };
 }
 
 function correr(b, flow, extra) {
@@ -542,11 +542,11 @@ test('maxSteps para el flujo con su motivo', () => {
 
 // --- salvaguardas de entrada ------------------------------------------------
 
-test('un nodo text o features se rechaza ANTES de pulsar nada: aún no se sabe reconocerlos', () => {
+test('un nodo features se rechaza ANTES de pulsar nada: aún no se sabe reconocerlo', () => {
   conMocks({}, (spies) => {
     const flow = flujoDe({
       camp: nodo({ action: { kind: 'back' }, next: ['t'] }),
-      t: nodo({ recognize: { kind: 'text', text: 'Recoger', region: [0, 0, 10, 10] } }),
+      t: nodo({ recognize: { kind: 'features', target: 'listo' } }),
     });
     const b = banco();
 
@@ -555,6 +555,28 @@ test('un nodo text o features se rechaza ANTES de pulsar nada: aún no se sabe r
     assert.equal(resultado.stop.reason, 'unsupported');
     assert.equal(spies.backs, 0, 'ni el back del primer nodo: el flujo no corre');
     assert.deepEqual(b.orden, []);
+  });
+});
+
+test('un nodo text se reconoce con matchText y tap at:match pulsa el centro del texto', () => {
+  conMocks({}, () => {
+    const flow = flujoDe({
+      camp: nodo({ next: ['t'] }),
+      t: nodo({ recognize: { kind: 'text', text: 'Recoger', region: [100, 200, 600, 100] },
+        action: { kind: 'tap', at: 'match' } }),
+    });
+    const b = banco();
+    const llamadas = [];
+    b.screen.matchText = function (frame, texto, region) {
+      llamadas.push([texto, region]);
+      return { point: { x: 321, y: 234 }, similarity: 1, text: 'RECOGER' };
+    };
+
+    correr(b, flow);
+
+    assert.deepEqual(llamadas[0], ['Recoger', [100, 200, 600, 100]], 'la región va en píxeles del dispositivo, sin escalar');
+    assert.equal(b.registro.taps[0].point.x, 321);
+    assert.equal(b.registro.taps[0].point.y, 234);
   });
 });
 

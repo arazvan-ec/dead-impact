@@ -138,15 +138,15 @@ function createFlowRunner(deps) {
     throw new Error('flow-runner: efecto desconocido: ' + efecto.type);
   }
 
-  // Fail-closed antes de empezar: `flow-validate` acepta `text` y `features`
-  // (PR-5 y PR-6 los cablean) y este corredor todavía no sabe reconocerlos. Un
+  // Fail-closed antes de empezar: `flow-validate` acepta `features` (PR-6 lo
+  // cablea) y este corredor todavía no sabe reconocerlo. Un
   // nodo que nunca se reconoce acabaría en su timeout y pulsando el rescate, que
   // es justo lo que no se quiere de un flujo que ni siquiera puede mirar.
   function comprobar(flow, reconocedores) {
     const problemas = [];
     Object.keys(flow.nodes).forEach((id) => {
       const recognize = flow.nodes[id].recognize;
-      if (recognize.kind === 'text' || recognize.kind === 'features') {
+      if (recognize.kind === 'features') {
         problemas.push('el nodo "' + id + '" usa recognize "' + recognize.kind + '", aún sin cablear');
       }
       if (recognize.kind === 'template' && !reconocedores[recognize.target]) {
@@ -166,6 +166,17 @@ function createFlowRunner(deps) {
       const id = ids[i];
       const recognize = flow.nodes[id].recognize;
       if (recognize.kind === 'always') break;
+      if (recognize.kind === 'text') {
+        // La región de un nodo `text` ya está en píxeles del dispositivo (los
+        // flujos no tienen baseResolution), y el acierto es similarity 1.
+        const encontrado = screen.matchText(frame, recognize.text, recognize.region);
+        if (encontrado) log({ kind: 'flow-match', id: flow.id, node: id, text: encontrado.text, point: encontrado.point });
+        if (isHit(encontrado, 1)) {
+          hits[id] = encontrado;
+          break;
+        }
+        continue;
+      }
       const reconocedor = reconocedores[recognize.target];
       const match = screen.match(frame, { template: reconocedor.template }, reconocedor.region);
       if (match) log({ kind: 'flow-match', id: flow.id, node: id, similarity: match.similarity, point: match.point });
