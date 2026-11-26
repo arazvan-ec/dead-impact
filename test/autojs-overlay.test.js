@@ -2770,3 +2770,112 @@ test('F2 release() suelta la intercepción de la tecla y marca el overlay como l
     assert.deepEqual(spies.events.interceptions.slice(-1), [{ tecla: 'volume_down', activa: false }]);
   });
 });
+
+// --- PR-4a de rutas: el botón 🧭 --------------------------------------------
+
+// Un panel de rutas doble: lo que importa del overlay es CUÁNDO lo abre y qué
+// le avisa, no cómo pinta. El panel de verdad tiene su propio fichero de tests.
+function routePadFalso() {
+  const registro = { opens: [], stops: 0, closes: 0 };
+  return {
+    registro: registro,
+    open: function (densidad) { registro.opens.push(densidad); return true; },
+    stop: function () { registro.stops += 1; },
+    close: function () { registro.closes += 1; },
+    isOpen: function () { return false; },
+  };
+}
+
+function conOverlayDeRutas(overrides, ajustes, cuerpo) {
+  conMocks(overrides, (spies) => {
+    const armado = dependencias({ log: spies.log, settingsOver: ajustes });
+    const pad = routePadFalso();
+    armado.deps.routePad = pad;
+    armado.deps.flows = () => FLUJOS;
+    const overlay = cargarOverlay().createOverlay(armado.deps);
+    overlay.start();
+    cuerpo(spies, overlay, pad, armado.deps.settings);
+  });
+}
+
+test('R1 la burbuja trae 🧭 entre ⛓ y ☰, y los cuatro primeros no se mueven', () => {
+  conOverlayDeRutas({}, {}, (spies) => {
+    const layout = spies.floaty.windows[0].layout;
+    const ids = (layout.match(/<button id="([^"]+)"/g) || []).map((b) => /id="([^"]+)"/.exec(b)[1]);
+    assert.deepEqual(ids, ['record', 'run', 'stop', 'dryRun', 'flujos', 'rutas', 'panel', 'salir']);
+    assert.match(layout, /<button id="rutas" text="🧭"/);
+  });
+});
+
+test('R1 con 🛡 encendido 🧭 lo dice en la burbuja y no abre nada ni mueve nada', () => {
+  conOverlayDeRutas({}, { dryRun: true }, (spies, overlay, pad) => {
+    spies.floaty.windows[0].rutas.emitir('click');
+
+    assert.deepEqual(pad.registro.opens, [], 'el panel no se abre');
+    assert.deepEqual(spies.gestures, [], 'ni un gesto');
+    const estado = spies.floaty.windows[0].estado.textos;
+    assert.match(estado[estado.length - 1], /🧭 necesita 🛡 apagado/);
+    assert.deepEqual(spies.toasts, [], 'sin toast: acabaría dentro de una captura');
+  });
+});
+
+test('R1 con 🛡 apagado 🧭 abre el panel con la densidad ya convertida (dpi → factor)', () => {
+  // El móvil del owner informa `device.density` = 450 (dpi): factor 2,8125.
+  conOverlayDeRutas({ device: { width: 2316, height: 1080, density: 450 } }, { dryRun: false }, (spies, overlay, pad) => {
+    spies.floaty.windows[0].rutas.emitir('click');
+
+    assert.deepEqual(pad.registro.opens, [2.8125]);
+  });
+});
+
+test('R1 con 🛡 apagado pero un flujo en marcha, 🧭 no abre el panel', () => {
+  conOverlayDeRutas({ select: 0 }, { dryRun: false }, (spies, overlay, pad) => {
+    spies.floaty.windows[0].flujos.emitir('click');
+
+    spies.floaty.windows[0].rutas.emitir('click');
+
+    assert.deepEqual(pad.registro.opens, []);
+    const estado = spies.floaty.windows[0].estado.textos;
+    assert.match(estado[estado.length - 1], /🧭 no con un flujo en marcha/);
+  });
+});
+
+test('R1 dryRun se lee al pulsar: apagar 🛡 y volver a pulsar 🧭 abre el panel', () => {
+  conOverlayDeRutas({}, { dryRun: true }, (spies, overlay, pad) => {
+    const burbuja = spies.floaty.windows[0];
+    burbuja.rutas.emitir('click');
+    assert.deepEqual(pad.registro.opens, []);
+
+    burbuja.dryRun.emitir('click');
+    burbuja.rutas.emitir('click');
+
+    assert.equal(pad.registro.opens.length, 1);
+  });
+});
+
+test('R1 ■ avisa al panel de rutas, sin dejar la bandera de cancelar para la próxima prueba', () => {
+  conOverlayDeRutas({}, { dryRun: false }, (spies, overlay, pad) => {
+    spies.floaty.windows[0].stop.emitir('click');
+
+    assert.equal(pad.registro.stops, 1);
+  });
+});
+
+test('R1 soltar la interfaz cierra el panel de rutas: no sobrevive a la burbuja', () => {
+  conOverlayDeRutas({}, { dryRun: false }, (spies, overlay, pad) => {
+    overlay.release();
+
+    assert.equal(pad.registro.closes, 1);
+  });
+});
+
+test('R1 sin panel de rutas cableado, 🧭 no rompe nada', () => {
+  conMocks({}, (spies) => {
+    const armado = dependencias({ log: spies.log, settingsOver: { dryRun: false } });
+    cargarOverlay().createOverlay(armado.deps).start();
+
+    spies.floaty.windows[0].rutas.emitir('click');
+
+    assert.deepEqual(spies.gestures, []);
+  });
+});

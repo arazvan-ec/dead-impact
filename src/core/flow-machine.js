@@ -15,6 +15,9 @@
 // Efectos: NODE {id}, TAP {at: 'match', match} | TAP {at: {x, y}},
 //          SWIPE {from, to, ms}, WALK {dir, ms}, BACK, SLEEP {ms},
 //          STOP {reason}.
+// `walks {steps}` es una ruta ya resuelta: un WALK por paso, en orden. La
+// acción `route {route}` del fichero NO llega aquí: `main.js` la sustituye por
+// `walks` al cargar, y si llegara se rechaza.
 // Motivos de parada: done, abort, killed, maxSteps, maxRuntimeMs.
 //
 // Un nodo se «entra» cuando su recognizer acierta: emite NODE, su acción, y
@@ -47,6 +50,12 @@ function flujoEfectosDeAccion(id, action, match) {
   if (action.kind === 'back') return [{ type: 'BACK' }];
   if (action.kind === 'swipe') return [{ type: 'SWIPE', from: action.from, to: action.to, ms: action.ms }];
   if (action.kind === 'walk') return [{ type: 'WALK', dir: action.dir, ms: action.ms }];
+  if (action.kind === 'walks') return action.steps.map((paso) => ({ type: 'WALK', dir: paso.dir, ms: paso.ms }));
+  if (action.kind === 'route') {
+    // Fail-closed, como el tap sin match: una ruta sin resolver no camina nada
+    // y el flujo seguiría como si hubiera llegado.
+    throw new Error('flow-machine: el nodo "' + id + '" tiene la ruta "' + action.route + '" sin resolver');
+  }
   if (action.kind === 'sequence') {
     // `waitMs` es lo que se espera ANTES de cada paso, como en `tapSteps`.
     const efectos = [];

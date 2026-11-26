@@ -633,3 +633,106 @@ test('el resumen final trae vueltas y ms medios por vuelta: la base del Perf de 
     assert.equal(parada.meanLapMs, 40);
   });
 });
+
+// --- rutas y el panel (PR-4a) ----------------------------------------------
+
+test('walk(dir, ms) sale por el MISMO gesto que un nodo walk, y dice que se ejecutó', () => {
+  conMocks({}, (spies) => {
+    const b = banco();
+
+    assert.equal(b.corredor.walk({ dx: 1, dy: 0 }, 700), true);
+
+    assert.deepEqual(spies.gestures, [{ durationMs: 700, points: [[300, 800], [400, 800]] }]);
+    const accion = b.registro.logs.filter((l) => l.kind === 'flow-action');
+    assert.deepEqual(accion.map((a) => [a.action, a.dryRun]), [['WALK', false]]);
+  });
+});
+
+test('walk con dryRun: no hay gesto, se registra SIMULADO y devuelve false', () => {
+  conMocks({}, (spies) => {
+    const b = banco({ settings: ajustes({ dryRun: true }) });
+
+    assert.equal(b.corredor.walk({ dx: 0, dy: -1 }, 300), false);
+
+    assert.deepEqual(spies.gestures, []);
+    const accion = b.registro.logs.filter((l) => l.kind === 'flow-action');
+    assert.deepEqual(accion.map((a) => [a.action, a.dryRun]), [['WALK', true]]);
+  });
+});
+
+test('walk se niega mientras corre un flujo y es dueño de los gestos solo durante el paso', () => {
+  conMocks({}, (spies) => {
+    let intento;
+    const b = banco({
+      alDormir: (ms, orden) => {
+        // El corredor duerme el asentado inicial DENTRO de run: el flujo ya es el dueño.
+        if (intento === undefined) intento = b.corredor.walk({ dx: 1, dy: 0 }, 300);
+      },
+    });
+    const flow = flujoDe({ camp: nodo({}) });
+
+    correr(b, flow);
+
+    assert.equal(intento, false, 'con un flujo en marcha el panel no mueve al personaje');
+    assert.deepEqual(spies.gestures, []);
+    assert.equal(b.corredor.isActive(), false);
+
+    // Y fuera de un flujo: activo solo mientras dura el gesto.
+    let activoDentro;
+    globalThis.gesture = function () { activoDentro = b.corredor.isActive(); return true; };
+    assert.equal(b.corredor.walk({ dx: 1, dy: 0 }, 300), true);
+    assert.equal(activoDentro, true, 'el watcher se pausa mientras camina el panel');
+    assert.equal(b.corredor.isActive(), false, 'y se suelta después, también si el gesto lanza');
+    globalThis.gesture = function () { throw new Error('boom'); };
+    assert.throws(() => b.corredor.walk({ dx: 1, dy: 0 }, 300), /boom/);
+    assert.equal(b.corredor.isActive(), false);
+  });
+});
+
+test('una acción walks hace un gesto por paso, en orden, y ■ entre pasos para el resto', () => {
+  conMocks({}, (spies) => {
+    const steps = [
+      { dir: { dx: 0, dy: -1 }, ms: 600 },
+      { dir: { dx: 1, dy: 0 }, ms: 300 },
+      { dir: { dx: 0, dy: 1 }, ms: 1000 },
+    ];
+    const flow = flujoDe({ camp: nodo({ action: { kind: 'walks', steps: steps } }) });
+    const b = banco();
+
+    const resultado = correr(b, flow);
+
+    assert.equal(resultado.stop.reason, 'done');
+    assert.deepEqual(spies.gestures, [
+      { durationMs: 600, points: [[300, 800], [300, 700]] },
+      { durationMs: 300, points: [[300, 800], [400, 800]] },
+      { durationMs: 1000, points: [[300, 800], [300, 900]] },
+    ]);
+
+    // ■ tras el primer gesto: el segundo y el tercero no salen.
+    spies.gestures.length = 0;
+    let parar = false;
+    const origen = globalThis.gesture;
+    globalThis.gesture = function () { parar = true; return origen.apply(null, arguments); };
+    const c = banco({ cancelado: () => parar });
+    const cortado = correr(c, flow);
+    assert.equal(cortado.stop.reason, 'killed');
+    assert.equal(spies.gestures.length, 1, 'solo el paso ya empezado');
+  });
+});
+
+test('una acción route sin resolver no arranca: unsupported, sin un solo gesto', () => {
+  conMocks({}, (spies) => {
+    const flow = flujoDe({
+      camp: nodo({ action: { kind: 'tap', at: { x: 1, y: 1 } }, next: ['r'] }),
+      r: nodo({ action: { kind: 'route', route: 'fundicion' } }),
+    });
+    const b = banco();
+
+    const resultado = correr(b, flow);
+
+    assert.equal(resultado.stop.reason, 'unsupported');
+    assert.match(resultado.stop.message, /ruta "fundicion" sin resolver/);
+    assert.equal(b.registro.taps.length, 0, 'ni el tap del nodo anterior');
+    assert.deepEqual(spies.gestures, []);
+  });
+});

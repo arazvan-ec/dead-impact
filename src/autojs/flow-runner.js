@@ -32,7 +32,11 @@
 // `dryRun` suprime tap, swipe, walk y back igual que en el watcher: se loguean
 // como SIMULADO con su motivo y no se ejecutan.
 
-// createFlowRunner(deps) -> {run, isActive}
+// El panel de rutas (`route-pad.js`) camina por la MISMA puerta: `walk(dir, ms)`
+// es el gesto de un nodo `walk` con su `dryRun`, y no hay una segunda
+// implementación del joystick.
+//
+// createFlowRunner(deps) -> {run, isActive, walk}
 // deps: machine, screen, tapper, toTap, isHit, settings, clock, sleep, log,
 //       publish, isCancelled, rng.
 function createFlowRunner(deps) {
@@ -50,6 +54,9 @@ function createFlowRunner(deps) {
   const rng = deps.rng;
 
   let activo = false;
+
+  // El `id` con que el log y `[flujo …]` nombran un paso del panel de rutas.
+  const ID_DE_LOG_DEL_PANEL = 'grabador-de-rutas';
 
   // Pausa troceada: una espera larga (`waitMs`, el asentado) no puede retrasar
   // la parada más de `flowKillPollMs`.
@@ -89,6 +96,16 @@ function createFlowRunner(deps) {
     return real;
   }
 
+  // El caminar, que es de un nodo `walk`, de cada paso de una ruta y del panel
+  // de rutas: el vector del joystick, el `gesture` y el `dryRun`, en un solo
+  // sitio. Devuelve si el gesto se ejecutó.
+  function caminar(flowId, dir, ms) {
+    const trazo = destinoDelJoystick(dir);
+    return ejecutar(flowId, 'WALK', { from: trazo.from, to: trazo.to, ms: ms }, () => {
+      gesture(ms, [trazo.from.x, trazo.from.y], [trazo.to.x, trazo.to.y]);
+    });
+  }
+
   function aplicar(flow, efecto, ctx) {
     if (efecto.type === 'NODE') {
       ctx.nodo = efecto.id;
@@ -125,10 +142,7 @@ function createFlowRunner(deps) {
       return;
     }
     if (efecto.type === 'WALK') {
-      const trazo = destinoDelJoystick(efecto.dir);
-      ejecutar(flow.id, 'WALK', { from: trazo.from, to: trazo.to, ms: efecto.ms }, () => {
-        gesture(efecto.ms, [trazo.from.x, trazo.from.y], [trazo.to.x, trazo.to.y]);
-      });
+      caminar(flow.id, efecto.dir, efecto.ms);
       return;
     }
     if (efecto.type === 'BACK') {
@@ -142,9 +156,15 @@ function createFlowRunner(deps) {
   // cablea) y este corredor todavía no sabe reconocerlo. Un
   // nodo que nunca se reconoce acabaría en su timeout y pulsando el rescate, que
   // es justo lo que no se quiere de un flujo que ni siquiera puede mirar.
+  //
+  // Lo mismo con una acción `route` sin resolver: la máquina lanzaría al entrar
+  // en ese nodo, con los gestos de los anteriores ya hechos.
   function comprobar(flow, reconocedores) {
     const problemas = [];
     Object.keys(flow.nodes).forEach((id) => {
+      if (flow.nodes[id].action.kind === 'route') {
+        problemas.push('el nodo "' + id + '" tiene la ruta "' + flow.nodes[id].action.route + '" sin resolver');
+      }
       const recognize = flow.nodes[id].recognize;
       if (recognize.kind === 'features') {
         problemas.push('el nodo "' + id + '" usa recognize "' + recognize.kind + '", aún sin cablear');
@@ -209,6 +229,7 @@ function createFlowRunner(deps) {
     const inicio = clock.now();
     let vueltas = 0;
     let msDeVueltas = 0;
+    let cortado = false;
 
     function resultado(reason, message) {
       const stop = { reason: reason };
@@ -277,7 +298,12 @@ function createFlowRunner(deps) {
           // Un flujo parado no remata sus efectos: tras ■ no puede caer ni un
           // tap más de la lista que ya estaba calculada. El STOP sí se aplica,
           // que es el que dice por qué se paró.
-          if (efecto.type !== 'STOP' && efecto.type !== 'NODE' && isCancelled()) break;
+          if (efecto.type !== 'STOP' && efecto.type !== 'NODE' && isCancelled()) {
+            // Un nodo terminal con una ruta larga ya está en DONE para la
+            // máquina, pero si ■ cortó sus pasos no «terminó»: se dice killed.
+            cortado = true;
+            break;
+          }
           aplicar(flow, efecto, ctx);
           if (efecto.type !== 'NODE' && efecto.type !== 'STOP') hizoAlgo = true;
         }
@@ -288,6 +314,7 @@ function createFlowRunner(deps) {
         // escaneo — no tiene sentido capturar en bucle cerrado.
         dormir(hizoAlgo ? settings.flowSettleMs : settings.scanIntervalMs);
       }
+      if (cortado) return resultado('killed');
       return resultado(ctx.state.stop ? ctx.state.stop.reason : 'done');
     } catch (error) {
       log('flow-runner: error en "' + flow.id + '": ' + error.message);
@@ -297,7 +324,26 @@ function createFlowRunner(deps) {
     }
   }
 
-  return { run: run, isActive: function () { return activo; } };
+  // walk(dir, ms) -> boolean: un solo paso de joystick pedido desde fuera de un
+  // flujo (el panel de rutas). Devuelve si el gesto se ejecutó: con `dryRun`
+  // encendido se registra como SIMULADO y devuelve false, y con un flujo en
+  // marcha se niega (dos dueños de los gestos a la vez es lo que se prohíbe).
+  // Mientras dura el gesto el corredor es el dueño, así que el watcher se pausa
+  // por la misma vía (`isActive`).
+  function walk(dir, ms) {
+    if (activo) {
+      log('flow-runner: walk rechazado, hay un flujo en marcha');
+      return false;
+    }
+    activo = true;
+    try {
+      return caminar(ID_DE_LOG_DEL_PANEL, dir, ms);
+    } finally {
+      activo = false;
+    }
+  }
+
+  return { run: run, isActive: function () { return activo; }, walk: walk };
 }
 
 module.exports = { createFlowRunner: createFlowRunner };

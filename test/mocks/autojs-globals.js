@@ -11,7 +11,7 @@
 //
 // Globals cubiertos: `images.{requestScreenCapture,captureScreen,read,matchTemplate,clip,save}`,
 // `press`, `gesture`, `swipe`, `back`, `auto.waitFor`, `device.{width,height}`, `toast`,
-// `sleep`, `java`, `files.{read,write,exists,cwd,move,remove,listDir}`,
+// `sleep`, `java`, `files.{read,write,exists,cwd,move,remove,listDir,ensureDir}`,
 // `dialogs.{confirm,rawInput,select}`, `events.{observeKey,onKeyDown,setKeyInterceptionEnabled}`,
 // `ocr.detect`, `ui.run`, `threads.start` y `floaty.{window,rawWindow,hasPermission,requestPermission}`.
 //
@@ -295,7 +295,7 @@ function install(overrides) {
     sleeps: [],
     logs: [],
     buffers: [],
-    files: { reads: [], writes: [], moves: [], removes: [], exists: [] },
+    files: { reads: [], writes: [], moves: [], removes: [], exists: [], ensureDirs: [] },
     dialogs: { confirm: [], rawInput: [], select: [] },
     // `events`: lo que el codigo del movil pide a la API de teclas. Los
     // listeners quedan en `teclas` para que un test pueda PULSAR la tecla.
@@ -558,6 +558,14 @@ function install(overrides) {
       if (String(destino).charAt(0) !== '/') return false;
       sistemaFicheros[normalizarRuta(destino, cwd)] = sistemaFicheros[claveOrigen];
       delete sistemaFicheros[claveOrigen];
+      return true;
+    },
+    // `files.ensureDir(ruta)` crea la CARPETA que contiene al fichero `ruta`
+    // (declaraciones oficiales: `PFiles.ensureDir(path(path))`). El doble no
+    // modela directorios, asi que solo anota que se pidio.
+    ensureDir: function (ruta) {
+      spies.files.ensureDirs.push(ruta);
+      registrar('files.ensureDir', { ruta: ruta });
       return true;
     },
     // `files.listDir(ruta, filtro)` -> nombres de los hijos DIRECTOS (ficheros;

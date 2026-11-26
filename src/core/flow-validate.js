@@ -10,9 +10,21 @@
 //
 // Devuelve el mismo formato que `config-validate`: `{ok: true}` o
 // `{ok: false, errors: [string]}`.
+//
+// Las rutas (`docs/plans/campamento-flows.md` §PR-4a) entran por dos puertas. En
+// el fichero de un flujo una acción es `{kind: 'route', route: id}` y el
+// validador exige que la ruta exista; `main.js` la sustituye al cargar por
+// `{kind: 'walks', steps}`, que es lo único que la máquina ejecuta. `validateRoute`
+// es el mismo trato para el fichero de una ruta.
 
 const FLUJO_KINDS_RECOGNIZE = ['always', 'template', 'text', 'features'];
-const FLUJO_KINDS_ACTION = ['none', 'tap', 'sequence', 'swipe', 'walk', 'back'];
+const FLUJO_KINDS_ACTION = ['none', 'tap', 'sequence', 'swipe', 'walk', 'walks', 'route', 'back'];
+
+// El id de una ruta acaba siendo el nombre de `data/routes/<id>.json`: la forma
+// del id de un target (kebab-case, hasta 32) y nada que pueda salirse del
+// directorio.
+const FLUJO_ID_RUTA = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+const FLUJO_ID_RUTA_MAX = 32;
 
 function flujoEsNumero(valor) {
   return typeof valor === 'number' && isFinite(valor);
@@ -33,6 +45,18 @@ function flujoEsPunto(valor) {
 function flujoTieneTarget(conocidos, id) {
   if (conocidos instanceof Set) return conocidos.has(id);
   return Array.isArray(conocidos) && conocidos.indexOf(id) !== -1;
+}
+
+// Un `dir` y un `ms` válidos: lo que `walk` pide a su acción y `walks` y las
+// rutas a cada paso.
+function flujoEsPasoDeCamino(dir, ms) {
+  return flujoEsObjeto(dir) && flujoEsNumero(dir.dx) && flujoEsNumero(dir.dy)
+    && !(dir.dx === 0 && dir.dy === 0) && flujoEsPositivo(ms);
+}
+
+function flujoPasosValidos(steps) {
+  return Array.isArray(steps) && steps.length > 0
+    && steps.every((paso) => flujoEsObjeto(paso) && flujoEsPasoDeCamino(paso.dir, paso.ms));
 }
 
 function flujoValidarRecognize(prefijo, recognize, conocidos, errors) {
@@ -56,7 +80,7 @@ function flujoValidarRecognize(prefijo, recognize, conocidos, errors) {
   }
 }
 
-function flujoValidarAction(prefijo, node, errors) {
+function flujoValidarAction(prefijo, node, rutas, errors) {
   const action = node.action;
   if (!flujoEsObjeto(action) || FLUJO_KINDS_ACTION.indexOf(action.kind) === -1) {
     errors.push(prefijo + 'action.kind debe ser uno de ' + FLUJO_KINDS_ACTION.join(', '));
@@ -83,22 +107,30 @@ function flujoValidarAction(prefijo, node, errors) {
     }
   }
   if (action.kind === 'walk') {
-    const dir = action.dir;
-    if (!flujoEsObjeto(dir) || !flujoEsNumero(dir.dx) || !flujoEsNumero(dir.dy)
-      || (dir.dx === 0 && dir.dy === 0) || !flujoEsPositivo(action.ms)) {
+    if (!flujoEsPasoDeCamino(action.dir, action.ms)) {
       errors.push(prefijo + 'action walk necesita dir {dx, dy} no nulo y ms > 0');
+    }
+  }
+  if (action.kind === 'walks') {
+    if (!flujoPasosValidos(action.steps)) {
+      errors.push(prefijo + 'action walks necesita steps: lista no vacía de {dir {dx, dy} no nulo, ms > 0}');
+    }
+  }
+  if (action.kind === 'route') {
+    if (typeof action.route !== 'string' || !flujoTieneTarget(rutas, action.route)) {
+      errors.push(prefijo + 'action route "' + action.route + '" no es una ruta que exista');
     }
   }
 }
 
-function flujoValidarNodo(id, node, flow, conocidos, errors) {
+function flujoValidarNodo(id, node, flow, conocidos, rutas, errors) {
   const prefijo = 'flow.nodes.' + id + ': ';
   if (!flujoEsObjeto(node)) {
     errors.push(prefijo + 'debe ser un objeto');
     return;
   }
   flujoValidarRecognize(prefijo, node.recognize, conocidos, errors);
-  flujoValidarAction(prefijo, node, errors);
+  flujoValidarAction(prefijo, node, rutas, errors);
 
   const nodes = flow.nodes;
   const existe = (destino) => typeof destino === 'string' && Object.prototype.hasOwnProperty.call(nodes, destino);
@@ -138,9 +170,11 @@ function flujoAlcanzables(flow) {
   return vistos;
 }
 
-// validate(flow, knownTargetIds) → {ok: true} | {ok: false, errors: [string]}
+// validate(flow, knownTargetIds, knownRouteIds) → {ok: true} | {ok: false, errors: [string]}
 // `knownTargetIds`: Set o array con los ids de `targets` (repo ⊕ grabados).
-function flujoValidate(flow, knownTargetIds) {
+// `knownRouteIds`: ídem con los ids de `data/routes/`. Sin él no hay ninguna
+// ruta conocida, y una acción `route` se rechaza.
+function flujoValidate(flow, knownTargetIds, knownRouteIds) {
   const errors = [];
   if (!flujoEsObjeto(flow)) return { ok: false, errors: ['flow debe ser un objeto'] };
 
@@ -165,7 +199,7 @@ function flujoValidate(flow, knownTargetIds) {
   }
 
   Object.keys(flow.nodes).forEach((id) => {
-    flujoValidarNodo(id, flow.nodes[id], flow, knownTargetIds, errors);
+    flujoValidarNodo(id, flow.nodes[id], flow, knownTargetIds, knownRouteIds, errors);
   });
 
   // Un nodo de rescate se entra por timeout, sin reconocerse: no hay match que
@@ -190,4 +224,20 @@ function flujoValidate(flow, knownTargetIds) {
   return errors.length === 0 ? { ok: true } : { ok: false, errors: errors };
 }
 
-module.exports = { validate: flujoValidate };
+// validateRoute(route) → {ok: true} | {ok: false, errors: [string]}
+// Una ruta vacía no se acepta: no lleva a ningún sitio y un flujo que la usara
+// «caminaría» cero pasos sin avisar.
+function flujoValidateRoute(route) {
+  const errors = [];
+  if (!flujoEsObjeto(route)) return { ok: false, errors: ['route debe ser un objeto'] };
+  if (typeof route.id !== 'string' || route.id.length > FLUJO_ID_RUTA_MAX || !FLUJO_ID_RUTA.test(route.id)) {
+    errors.push('route.id debe ser kebab-case (a-z, 0-9 y guiones), de 1 a ' + FLUJO_ID_RUTA_MAX + ' caracteres');
+  }
+  if (typeof route.title !== 'string' || route.title === '') errors.push('route.title debe ser un texto no vacío');
+  if (!flujoPasosValidos(route.steps)) {
+    errors.push('route.steps debe ser una lista no vacía de {dir {dx, dy} no nulo, ms > 0}');
+  }
+  return errors.length === 0 ? { ok: true } : { ok: false, errors: errors };
+}
+
+module.exports = { validate: flujoValidate, validateRoute: flujoValidateRoute };

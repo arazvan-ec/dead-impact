@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { validate } = require('../src/core/flow-validate');
+const { validate, validateRoute } = require('../src/core/flow-validate');
 
 const TARGETS = new Set(['camp-a', 'camp-b']);
 
@@ -31,8 +31,8 @@ function flujo(cambios) {
   return Object.assign(base, cambios || {});
 }
 
-function errores(f, targets) {
-  const r = validate(f, targets === undefined ? TARGETS : targets);
+function errores(f, targets, rutas) {
+  const r = validate(f, targets === undefined ? TARGETS : targets, rutas);
   assert.equal(r.ok, false, 'debía rechazarse');
   return r.errors.join('\n');
 }
@@ -148,4 +148,74 @@ test('el validador no muta el flujo', () => {
   const copia = JSON.parse(JSON.stringify(f));
   validate(f, TARGETS);
   assert.deepEqual(f, copia);
+});
+
+// --- rutas (PR-4a) ---------------------------------------------------------
+
+const PASOS = [{ dir: { dx: 0, dy: -1 }, ms: 600 }, { dir: { dx: 1, dy: 1 }, ms: 300 }];
+
+test('una acción route pasa si la ruta existe, con Set y con array', () => {
+  const f = flujo();
+  f.nodes.b.action = { kind: 'route', route: 'aparicion-fundicion' };
+  assert.deepEqual(validate(f, TARGETS, ['aparicion-fundicion']), { ok: true });
+  assert.deepEqual(validate(f, TARGETS, new Set(['aparicion-fundicion'])), { ok: true });
+});
+
+test('rechaza una acción route a una ruta que no existe, o sin lista de rutas', () => {
+  const f = flujo();
+  f.nodes.b.action = { kind: 'route', route: 'fantasma' };
+  assert.match(errores(f, TARGETS, ['otra']), /route "fantasma" no es una ruta que exista/);
+  assert.match(errores(f), /route "fantasma"/);
+  f.nodes.b.action = { kind: 'route' };
+  assert.match(errores(f, TARGETS, ['otra']), /route "undefined"/);
+});
+
+test('walks acepta pasos bien formados y rechaza los mal formados', () => {
+  const f = flujo();
+  f.nodes.b.action = { kind: 'walks', steps: PASOS };
+  assert.deepEqual(validate(f, TARGETS), { ok: true });
+  [
+    { kind: 'walks', steps: [] },
+    { kind: 'walks' },
+    { kind: 'walks', steps: [{ dir: { dx: 0, dy: 0 }, ms: 300 }] },
+    { kind: 'walks', steps: [{ dir: { dx: 1, dy: 0 }, ms: 0 }] },
+    { kind: 'walks', steps: [{ dir: { dx: 1 }, ms: 300 }] },
+    { kind: 'walks', steps: [null] },
+  ].forEach((action) => {
+    const g = flujo();
+    g.nodes.b.action = action;
+    assert.match(errores(g), /action walks/, JSON.stringify(action));
+  });
+});
+
+test('validateRoute acepta una ruta bien formada', () => {
+  assert.deepEqual(validateRoute({ id: 'aparicion-fundicion', title: 'Aparición → Fundición', steps: PASOS }), { ok: true });
+});
+
+test('validateRoute rechaza una ruta vacía, sin título o con un paso nulo', () => {
+  const ok = { id: 'ruta-a', title: 'A', steps: PASOS };
+  const malas = [
+    [{ steps: [] }, /route\.steps/],
+    [{ steps: undefined }, /route\.steps/],
+    [{ steps: [{ dir: { dx: 0, dy: 0 }, ms: 300 }] }, /route\.steps/],
+    [{ title: '' }, /route\.title/],
+  ];
+  malas.forEach(([cambio, patron]) => {
+    const r = validateRoute(Object.assign({}, ok, cambio));
+    assert.equal(r.ok, false, JSON.stringify(cambio));
+    assert.match(r.errors.join('\n'), patron);
+  });
+  assert.equal(validateRoute(null).ok, false);
+  assert.equal(validateRoute([]).ok, false);
+});
+
+test('validateRoute: el id es un nombre de fichero seguro', () => {
+  ['', '../x', 'a/b', 'A', 'a b', '-a', 'a-', 'a.json', 'x'.repeat(33), 3, null].forEach((id) => {
+    const r = validateRoute({ id: id, title: 'T', steps: PASOS });
+    assert.equal(r.ok, false, JSON.stringify(id));
+    assert.match(r.errors.join('\n'), /route\.id/);
+  });
+  ['ab', 'a', 'ruta-1', 'x'.repeat(32)].forEach((id) => {
+    assert.deepEqual(validateRoute({ id: id, title: 'T', steps: PASOS }), { ok: true }, id);
+  });
 });

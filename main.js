@@ -29,6 +29,7 @@ const taskMachine = require('./src/core/task-machine');
 const flowMachine = require('./src/core/flow-machine');
 const flowValidate = require('./src/core/flow-validate');
 const recorderMachine = require('./src/core/recorder-machine');
+const routeRecorderModule = require('./src/core/route-recorder');
 const targetStoreModule = require('./src/core/target-store');
 const watcherModule = require('./src/core/watcher');
 const env = require('./src/autojs/env');
@@ -39,6 +40,7 @@ const panelModule = require('./src/autojs/panel');
 const prompts = require('./src/autojs/prompts');
 const storeFsModule = require('./src/autojs/store-fs');
 const flowRunnerModule = require('./src/autojs/flow-runner');
+const routePadModule = require('./src/autojs/route-pad');
 
 // Cada cuánto mira el hilo de flujos si hay uno pedido. Solo es la latencia
 // entre elegirlo en la burbuja y que arranque.
@@ -148,13 +150,73 @@ function resumirFlujo(estado) {
   return `${estado.title} · nodo ${estado.node} (paso ${estado.steps})`;
 }
 
+// Las rutas de `data/routes/` que pasan `validateRoute`, por id. Lo que no pasa
+// se descarta POR RUTA con sus errores en el log, como los flujos; un id repetido
+// entre ficheros se queda con el primero.
+function rutasValidas(storeFs) {
+  const validas = {};
+  storeFs.loadRoutes(ajustes.routesDir).forEach((entrada) => {
+    if (entrada.error) {
+      registrar(`ruta ${entrada.file} descartada: ${entrada.error}`);
+      return;
+    }
+    const veredicto = flowValidate.validateRoute(entrada.route);
+    if (veredicto.ok !== true) {
+      registrar(`ruta ${entrada.file} descartada (${veredicto.errors.length} errores):`);
+      veredicto.errors.forEach((error) => { registrar(`  - ${error}`); });
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(validas, entrada.route.id)) {
+      registrar(`ruta ${entrada.file} descartada: el id '${entrada.route.id}' ya lo tiene otro fichero`);
+      return;
+    }
+    validas[entrada.route.id] = entrada.route;
+  });
+  return validas;
+}
+
+// Los ids que ya ocupan un fichero de `data/routes/`, válido o no: grabar una
+// ruta escribe `<id>.json`, y lo que choca es el nombre del fichero.
+function idsDeRutas(storeFs) {
+  return storeFs.loadRoutes(ajustes.routesDir).map((entrada) => {
+    return entrada.file.replace(/^.*\//, '').replace(/\.json$/, '');
+  });
+}
+
+// Guardar una ruta grabada: pasa `validateRoute` ANTES de tocar el disco. El id
+// acaba siendo el nombre del fichero, y el validador solo deja `[a-z0-9-]`.
+function guardarRuta(storeFs, ruta) {
+  const veredicto = flowValidate.validateRoute(ruta);
+  if (veredicto.ok !== true) {
+    registrar(`ruta '${ruta.id}' no se guarda: ${veredicto.errors.join('; ')}`);
+    return false;
+  }
+  return storeFs.saveRoute(ajustes.routesDir, ruta);
+}
+
+// Una acción `{kind: 'route', route}` pasa a `{kind: 'walks', steps}`: es lo
+// único que la máquina camina. Sin mutar el flujo leído. Solo se llama con un
+// flujo que ya pasó `validate` contra estas mismas rutas, así que la ruta existe.
+function flujoConRutas(flow, rutas) {
+  const nodes = {};
+  Object.keys(flow.nodes).forEach((id) => {
+    const node = flow.nodes[id];
+    nodes[id] = node.action.kind === 'route'
+      ? Object.assign({}, node, { action: { kind: 'walks', steps: rutas[node.action.route].steps } })
+      : node;
+  });
+  return Object.assign({}, flow, { nodes: nodes });
+}
+
 // Los flujos de `data/flows/` que pasan `flow-validate` contra los targets
-// conocidos (repo ⊕ device). Lo que no pasa se descarta POR FLUJO, con sus
-// errores en el log, y los demás siguen: un flujo roto no puede dejar al owner
-// sin el selector. Un id repetido entre ficheros se queda con el primero, para
-// que elegir por id no sea ambiguo.
+// conocidos (repo ⊕ device) y las rutas de `data/routes/`. Lo que no pasa se
+// descarta POR FLUJO, con sus errores en el log, y los demás siguen: un flujo
+// roto no puede dejar al owner sin el selector. Un id repetido entre ficheros se
+// queda con el primero, para que elegir por id no sea ambiguo. Lo que sale ya
+// lleva sus rutas resueltas a `walks`.
 function flujosValidos(storeFs, fundido) {
   const conocidos = Object.keys(fundido);
+  const rutas = rutasValidas(storeFs);
   const validos = [];
   const vistos = {};
   storeFs.loadFlows(ajustes.flowsDir).forEach((entrada) => {
@@ -162,7 +224,7 @@ function flujosValidos(storeFs, fundido) {
       registrar(`flujo ${entrada.file} descartado: ${entrada.error}`);
       return;
     }
-    const veredicto = flowValidate.validate(entrada.flow, conocidos);
+    const veredicto = flowValidate.validate(entrada.flow, conocidos, Object.keys(rutas));
     if (veredicto.ok !== true) {
       registrar(`flujo ${entrada.file} descartado (${veredicto.errors.length} errores):`);
       veredicto.errors.forEach((error) => { registrar(`  - ${error}`); });
@@ -173,7 +235,7 @@ function flujosValidos(storeFs, fundido) {
       return;
     }
     vistos[entrada.flow.id] = entrada.file;
-    validos.push({ id: entrada.flow.id, title: entrada.flow.title, flow: entrada.flow });
+    validos.push({ id: entrada.flow.id, title: entrada.flow.title, flow: flujoConRutas(entrada.flow, rutas) });
   });
   return validos;
 }
@@ -386,6 +448,22 @@ function main() {
     return flujosValidos(storeFs, fundido).map((f) => ({ id: f.id, title: f.title }));
   }
 
+  // El panel de rutas (🧭). Camina por el corredor y escribe su línea de estado
+  // en la burbuja, y los dos se crean DESPUÉS (el corredor necesita el overlay y
+  // el overlay necesita este panel): por eso lo que necesita de ellos son
+  // funciones que los miran al usarse, cuando todo está ya cableado, y no
+  // referencias.
+  const panelDeRutas = routePadModule.createRoutePad({
+    recorder: routeRecorderModule,
+    settings: ajustes,
+    prompts: prompts,
+    log: registrar,
+    walk: function (dir, ms) { return corredor.walk(dir, ms); },
+    routeIds: function () { return idsDeRutas(storeFs); },
+    saveRoute: function (ruta) { return guardarRuta(storeFs, ruta); },
+    setStatus: function (texto) { overlay.setStatus(texto); },
+  });
+
   const overlay = overlayModule.createOverlay({
     recorder: recorderMachine,
     store: targetStoreModule,
@@ -399,6 +477,7 @@ function main() {
     // inyecta el composition root (nota 2 del PR del Stream D).
     repoTargets: targets,
     flows: flujosDelSelector,
+    routePad: panelDeRutas,
   });
 
   if (!overlay.start()) return;
