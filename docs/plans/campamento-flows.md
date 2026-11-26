@@ -1,0 +1,204 @@
+# Plan: flujos seleccionables, empezando por la ronda del Campamento
+
+Proceso: pstack (playbook *Multi-phase plan*), no el ciclo flywheel. El owner
+lo pidió así el 2026-11-26. Las convenciones de código de `CLAUDE.md` siguen en
+vigor: `src/core/` es JS puro, solo `src/autojs/` toca globals, `main.js` es el
+único `require()` entre directorios, ningún nombre de nivel superior se repite
+(`test/rhino-compat.test.js`), y la suite es `bash run-tests.sh`.
+
+## Qué cambia
+
+Hoy cada automatización es **reactiva**: «cuando veas X, pulsa Y». El watcher
+mira N plantillas a la vez y cada una dispara por su cuenta. Eso no basta para
+una ronda: estar en el Campamento, entrar en cada edificio, hacer lo que haya
+disponible, salir e ir al siguiente. Eso es **navegación con estado**: el
+siguiente gesto depende de dónde estás.
+
+Se añade un **flujo**: un grafo de nodos con nombre que el owner activa desde la
+burbuja. Cada nodo reconoce algo, actúa y elige el siguiente nodo entre una
+lista ordenada de candidatos. El modelo se copia de MaaFramework (pipeline de
+nodos), no la librería.
+
+## Forma de los datos
+
+Se fija antes de escribir lógica. El resto del plan cuelga de ella.
+
+```
+Flow       = { id, title, start: NodeId, nodes: { [NodeId]: Node },
+               limits: { maxRuntimeMs, maxSteps } }
+Node       = { recognize: Recognizer,      // cómo sé que estoy aquí
+               action: Action,             // qué hago al llegar
+               next: NodeId[],             // candidatos, en orden: gana el primero que se reconoce
+               timeoutMs,                  // cuánto espero a que aparezca algún candidato
+               onTimeout: NodeId | 'abort' }
+Recognizer = { kind: 'always' }
+           | { kind: 'template', target: TargetId }     // plantilla de targets
+           | { kind: 'text', text, region }             // PR-5
+           | { kind: 'features', target: TargetId }     // PR-6
+Action     = { kind: 'none' }
+           | { kind: 'tap', at: 'match' | {x, y} }
+           | { kind: 'sequence', steps: [{x, y, waitMs}] }
+           | { kind: 'swipe', from: {x, y}, to: {x, y}, ms }
+           | { kind: 'back' }
+```
+
+Por qué `next` es una **lista ordenada** y no un solo destino: así se expresa
+«si este edificio tiene algo disponible, hazlo; si no, pasa al siguiente» sin
+ramas en el código. El primer candidato es el indicador de «disponible», el
+último es «nada que hacer, volver». Un nodo sin `next` termina el flujo.
+
+La máquina es un reducer puro `step(state, event, now)`, igual que
+`task-machine.js`. Eventos: `FRAME(matches)`, `TICK`, `KILL`. Efectos: `TAP`,
+`SWIPE`, `BACK`, `SLEEP`, `STOP(reason)`, `NODE(id)`.
+
+## PRs en orden de aterrizaje
+
+```
+PR-0 (móvil) ───────────────────────────────┐
+PR-1 flow-machine (Node) ──► PR-2 runtime ──┼─► PR-3 Campamento v1 ──► PR-4 grabador de flujos
+                                            │
+PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: van en serie)
+```
+
+- PR-0 y PR-1 son independientes y salen de `main`.
+- PR-2 espera a PR-1. PR-3 espera a PR-0 y PR-2. PR-4 espera a PR-3.
+- PR-5 espera a PR-1. PR-6 espera a PR-5.
+- **Necesitan review del owner antes del merge** (cambian una interacción):
+  PR-2, PR-3 y PR-4.
+
+### PR-0 · Cerrar la calibración en el dispositivo (Tarea 0)
+
+- [ ] Depende de: nada.
+- [ ] Ficheros: `src/config/targets.js` (solo `threshold`) y `docs/DEVICE-SETUP.md`.
+- [ ] Cambio: el `threshold` de `craft-and-close-smoker` sale de un
+      `similarity` medido, no del valor por defecto.
+- [ ] Resultado visible: en el log hay dos pasadas de 30 s, una con el ahumadero
+      abierto y otra cerrado, con sus `similarity`, y después un tap real con
+      `dryRun` apagado que crea y cierra.
+- [ ] Unit: `bash run-tests.sh` en verde.
+- [ ] Live (owner): paso 10 de `DEVICE-SETUP.md`. Pasa si el valor mínimo con el
+      panel abierto supera al máximo con el panel cerrado y el umbral queda
+      entre los dos.
+- [ ] Perf: n/a.
+
+### PR-1 · `flow-machine` y su validador (Tarea 1, núcleo)
+
+- [ ] Depende de: nada.
+- [ ] Ficheros: `src/core/flow-machine.js`, `src/core/flow-validate.js`,
+      `test/flow-machine.test.js`, `test/flow-validate.test.js`.
+- [ ] Cambio: el reducer con la forma de datos de arriba. El validador rechaza
+      un `start` inexistente, un `next` que apunta a un nodo que no existe, un
+      `onTimeout` colgante, un nodo inalcanzable y un `target` sin entrada en
+      targets.
+- [ ] Resultado visible: un flujo de prueba de tres edificios recorre los nodos
+      en el orden esperado con frames simulados.
+- [ ] Unit: casos para «gana el primer candidato», el timeout que lleva a
+      `onTimeout`, `KILL` que para en cualquier nodo, `maxSteps` y
+      `maxRuntimeMs`, un nodo terminal y `abort`.
+- [ ] Live: n/a (núcleo puro). Se prueba en vivo dentro de PR-2.
+- [ ] Perf: n/a.
+
+### PR-2 · Ejecutar flujos en el móvil: selector y kill-switch (Tarea 1, runtime)
+
+- [ ] Depende de: PR-1.
+- [ ] Ficheros: `src/autojs/flow-runner.js` (bucle: captura, reconocer
+      candidatos y aplicar efectos), `src/autojs/overlay.js` (botón «Flujos» en
+      la burbuja con la lista de `data/flows/*.json`), `src/autojs/store-fs.js`
+      (leer flujos), `main.js` (cableado), y los tests de cada uno.
+- [ ] Cambio: el owner elige un flujo en la burbuja y se ejecuta. El watcher
+      reactivo se pausa mientras corre un flujo, para que dos dueños no pulsen a
+      la vez. Kill-switch con la tecla de bajar volumen
+      (`events.observeKey` + `setKeyInterceptionEnabled`) y con el botón ■ de la
+      burbuja.
+- [ ] Resultado visible: la burbuja muestra el nodo actual y el motivo de
+      parada.
+- [ ] Unit: el flow-runner con el doble de `screen`/`tapper`, y que el watcher
+      no emite taps mientras un flujo está activo.
+- [ ] Live (owner): un flujo de dos nodos, «abrir ahumadero → crear y cerrar»,
+      en `dryRun` y luego real. Pasa si el log muestra la secuencia de nodos y
+      bajar volumen lo para en menos de 1 s.
+- [ ] Perf: latencia por vuelta (captura + N matches). Primero se mide la base
+      del watcher actual con una plantilla. Falla si un nodo con 4 candidatos
+      supera 2× esa base.
+
+### PR-3 · Flujo «Campamento v1» escrito a mano (caso real)
+
+- [ ] Depende de: PR-0 y PR-2, y de las capturas del owner (ver Preguntas
+      abiertas).
+- [ ] Ficheros: `data/flows/campamento.json`,
+      `assets/templates/camp-*@2316x1080.png` y `src/config/targets.js`
+      (targets de los edificios).
+- [ ] Cambio: la ronda por los edificios. Para cada uno: tocar el edificio, y
+      según lo que haya, «disponible» → acción, o si no, cerrar. Después el
+      siguiente edificio.
+- [ ] Resultado visible: desde el Campamento, una pulsación recorre todos los
+      edificios y vuelve.
+- [ ] Unit: el validador acepta el JSON, y un test de humo con frames grabados
+      de cada pantalla recorre el grafo entero.
+- [ ] Live (owner): tres rondas seguidas. Pasa si las tres terminan en el nodo
+      final sin `abort` y no hay ningún tap fuera de un edificio.
+- [ ] Perf: duración de la ronda, solo informativa.
+
+### PR-4 · Grabador de flujos desde el juego (Tarea 2)
+
+- [ ] Depende de: PR-3. El formato tiene que haber aguantado un caso real antes
+      de grabarlo.
+- [ ] Ficheros: `src/core/recorder-machine.js` (modo «flujo»: cada nodo
+      reutiliza recuadro → toque), `src/autojs/overlay.js` (botones «+ nodo»,
+      «terminar», «alternativa de este nodo») y `src/core/flow-validate.js`
+      (se reutiliza al guardar).
+- [ ] Cambio: el owner graba un flujo nodo a nodo jugando. Cada toque recorta
+      la plantilla y crea el nodo encadenado. Se guarda en `data/flows/<id>.json`
+      con self-test de cada plantilla.
+- [ ] Resultado visible: grabar «ronda corta» de dos edificios y ejecutarla sin
+      editar el JSON a mano.
+- [ ] Unit: transiciones del grabador en modo flujo, y que el JSON guardado pasa
+      `flow-validate`.
+- [ ] Live (owner): grabar y ejecutar en `dryRun`, y después real. Pasa si el
+      flujo grabado se completa dos veces seguidas.
+- [ ] Perf: n/a.
+
+### PR-5 · Reconocer por texto (OCR) (Tarea 3a)
+
+- [ ] Depende de: PR-1.
+- [ ] Ficheros: `src/autojs/screen.js` (`matchText` sobre `ocr.detect` en una
+      región), `src/core/flow-machine.js` (el kind `text` ya existe en la unión:
+      solo se cablea) y sus tests.
+- [ ] Cambio: un nodo puede reconocerse por un texto, como el nombre del edificio
+      o «Recoger».
+- [ ] Unit: el doble de `ocr` devuelve cajas y `matchText` encuentra el texto
+      normalizado (mayúsculas y acentos).
+- [ ] Live (owner): sonda en el Campamento. Pasa si lee el título de 3 edificios.
+- [ ] Perf: ms por `ocr.detect` en la región, con la base medida primero. Falla
+      si supera los 1500 ms.
+
+### PR-6 · `matchFeatures` para no depender de la resolución (Tarea 3b)
+
+- [ ] Depende de: PR-5 (mismo fichero, `screen.js`).
+- [ ] Ficheros: `src/autojs/screen.js` y sus tests.
+- [ ] Cambio: el kind `features` usa `images.matchFeatures`. Una plantilla
+      grabada en una resolución vale en otra.
+- [ ] Live (owner): la misma plantilla a dos escalas de captura. Pasa si las dos
+      la encuentran.
+- [ ] Perf: ms por match frente a la plantilla normal (base primero). Falla si
+      supera 3×.
+
+## Preguntas abiertas (solo el owner puede responderlas)
+
+1. ¿El Campamento es **una pantalla fija** o hay que desplazarse para ver
+   todos los edificios? Si hay desplazamiento, la acción `swipe` deja de ser
+   opcional.
+2. Lista de edificios y, en cada uno, **qué significa «disponible»**: ¿un icono
+   o un «!» encima del edificio en el mapa, o hay que entrar para saberlo?
+3. En cada edificio, **qué botón** es «usar materiales» o «recoger», y cómo se
+   cierra.
+4. Capturas **sin anotar** (sin círculos ni trazos) de: el Campamento, y de cada
+   edificio con algo disponible y sin nada disponible. Una captura anotada ya
+   desplazó un tap 132 px (ver el comentario de `craft-and-close-smoker`).
+
+## Lo que queda sin probar
+
+- Todo el comportamiento en vivo depende del móvil del owner. Las cajas Live son
+  suyas.
+- No se sabe aún si `ocr.detect` existe en el AutoJS6 6.7.0 instalado. La sonda
+  de PR-5 lo dice primero.
