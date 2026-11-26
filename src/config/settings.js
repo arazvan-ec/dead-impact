@@ -85,4 +85,17 @@ module.exports = {
   // centro caiga en la mitad izquierda. Medido sobre vídeo comprimido, no sobre
   // captura nativa: puede bailar unos píxeles. `docs/research/campamento-video.md`.
   flowJoystick: { center: { x: 367, y: 781 }, radius: 130 },
+
+  // --- rutas (docs/plans/campamento-flows.md, PR-4a) ---
+
+  // Dónde están las rutas grabadas, un `<id>.json` por ruta. Relativa al
+  // directorio del script, como `flowsDir`.
+  routesDir: 'data/routes',
+
+  // Duraciones que ofrece el panel de flechas (ms por paso) y la que arranca
+  // elegida. Un paso es un `gesture` de esa duración sobre el joystick, y el
+  // corredor no puede interrumpirlo a medias: las tres cortas son para poder
+  // parar entre pasos; la de 1000 ms deja ~1 s de latencia al parar.
+  routeStepMs: [300, 600, 1000],
+  routeDefaultStepMs: 600,
 };
