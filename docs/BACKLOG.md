@@ -1,6 +1,6 @@
 # Backlog de automatizaciones
 
-Cada idea se desarrolla con el ciclo flywheel salvo las altas de tap, que van
+Cada idea con plan vive en `docs/plans/` (proceso pstack). Las altas de tap van
 por `/flywheel-run` (§Ideas futuras). El `**Status:**` del spec de cada idea (en
 `.claude/flywheel/specs/<slug>.md`) dice el siguiente comando exacto.
 

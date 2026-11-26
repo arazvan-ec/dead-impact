@@ -8,44 +8,25 @@ núcleo. Las automatizaciones también podrán grabarse desde el móvil con un
 modo de configuración en overlay (spec `overlay-config-mode`), persistidas en
 `data/targets.json` y fusionadas en runtime con `src/config/targets.js`.
 
-## Disciplina de desarrollo: flywheel (obligatoria)
+## Proceso de desarrollo: pstack
 
-Este repo usa el plugin **flywheel**, vendored desde `arazvan-ec/xmarks` en
-`.claude/skills/flywheel-*` — la copia vendored es la ÚNICA instalación (no
-habilitar además el marketplace: duplicaría hooks y comandos con skew de
-versiones; se actualiza con `/flywheel-update`). Todo cambio de comportamiento
-sigue el ciclo:
+El proceso por defecto es **pstack** (`/poteto-mode` y sus playbooks). Los
+planes viven en `docs/plans/<slug>.md` y el estado vivo de cada uno está en sus
+casillas. Las ideas nuevas se apuntan en `docs/BACKLOG.md`.
 
-`/flywheel-spec` → `/flywheel-plan` → `/flywheel-work` → `/flywheel-verify` → `/flywheel-compound`
-
-- Specs y planes viven en `.claude/flywheel/specs/`.
-- La estrategia de datos está en `.claude/flywheel/DATA.md` (store git-nativo).
-- Lecciones acumuladas en `.claude/flywheel/LEARNINGS.md`.
-- Las nuevas ideas de automatización se registran en `docs/BACKLOG.md`. Las que
-  solo añaden otro elemento que pulsar **no recorren el ciclo**: se ejecutan con
-  `/flywheel-run add-tap-task "<idea>"` contra el contrato
-  `.claude/flywheel/processes/add-tap-task.md` (pilar 2, agent-native), que da
-  de alta los cuatro artefactos y deja el PNG pendiente del dispositivo. Las que
-  cambian cómo se detecta o se pulsa sí empiezan por `/flywheel-spec`. Dónde
-  cae exactamente la frontera lo fija §Guardrails de ese contrato, que es quien
-  aborta el run: aquí solo se orienta, no se redefine.
+**flywheel es opcional.** Sigue vendored en `.claude/skills/flywheel-*` y
+`.claude/flywheel/` y puede usarse si se pide, pero nada obliga a recorrer su
+ciclo. Lo que dejó sigue valiendo como referencia: los specs y planes cerrados en
+`.claude/flywheel/specs/`, el schema de datos en `.claude/flywheel/DATA.md`, las
+lecciones en `.claude/flywheel/LEARNINGS.md` y el contrato
+`.claude/flywheel/processes/add-tap-task.md` para dar de alta un tap simple.
 
 ## Trabajo pendiente / cómo continuar
 
-Al empezar una sesión para desarrollar una idea con flywheel:
-
-1. Mira `docs/BACKLOG.md` — estado de cada idea.
-2. Mira `.claude/flywheel/specs/*.md` — la línea `**Status:**` de cada spec dice
-   el siguiente comando `/flywheel-*` exacto a ejecutar.
-3. Ejecuta ese comando y avanza el ciclo; al cerrar, actualiza el `Status:`
-   del spec — es la **única fuente del estado vivo**; este fichero y el backlog
-   solo apuntan ahí, no repiten el paso concreto.
-4. Gate local (`.claude/flywheel/gate.sh`): la primera vez en cada máquina, el
-   Stop hook imprime un comando de *trust* (registra el hash del gate en
-   `~/.local/state/flywheel/trusted-gates`) — ejecútalo una vez; cada edición
-   del gate revoca el trust y hay que repetirlo. En sesiones web (contenedor
-   efímero) ese registro no persiste y el gate es no-op: allí el gate efectivo
-   es `/flywheel-verify`.
+1. Mira `docs/plans/*.md`: la primera casilla sin marcar es el siguiente paso.
+2. Mira `docs/BACKLOG.md` para las ideas sin plan.
+3. Los specs flywheel antiguos (`.claude/flywheel/specs/*.md`) dicen en su línea
+   `**Status:**` qué les falta. Solo importan si se retoma esa línea de trabajo.
 
 ## Convenciones del proyecto (cuando exista código)
 
@@ -59,7 +40,7 @@ Al empezar una sesión para desarrollar una idea con flywheel:
   arranque; una **función** repetida se sobrescribe en silencio y gana la última
   cargada. Lo vigila `test/rhino-compat.test.js`.
 - Tests con `node --test` vía `bash run-tests.sh` (cero dependencias); es el
-  success metric de los specs y el gate (`.claude/flywheel/gate.sh`).
+  la verificación unitaria de cada PR.
 - Añadir automatización = 1 entrada en `src/config/targets.js` + 1 PNG en
   `assets/templates/<id>@<WxH>.png` (o coords fallback) + 1 fichero en
   `src/tasks/` + registro en `main.js`. Nunca modificar `src/core/` para ello.
@@ -68,7 +49,7 @@ Al empezar una sesión para desarrollar una idea con flywheel:
 
 ## Prompts de job: contexto resuelto, no redescubierto (norma de todo plan)
 
-Todo plan que reparta el trabajo en jobs (`/flywheel-plan`) crea un issue por job,
+Todo plan que reparta el trabajo en jobs crea un issue por job,
 y ese issue lleva el prompt con el que se abre la sesión nueva. Ese prompt es el
 contrato de arranque: la sesión gasta su contexto **implementando**, no
 averiguando cómo está el repo. Cada prompt lleva, en este orden:
@@ -86,7 +67,7 @@ averiguando cómo está el repo. Cada prompt lleva, en este orden:
 4. **Qué leer y qué NO** — las secciones exactas del plan y del spec que ese job
    necesita, con la orden explícita de no explorar el resto del repo ni los
    ficheros de otros streams.
-5. **Trabajo** — el comando flywheel, un puntero a **su** sección de §Tareas del
+5. **Trabajo** — el playbook o comando a usar, un puntero a **su** sección de §Tareas del
    plan, y los ficheros propios como lista cerrada. **Ni las tareas ni su número
    se copian aquí**: el plan es la única fuente y un recuento se queda atrás en
    cuanto una fila entra o sale de esa tabla. Lo único que el prompt añade sobre
@@ -105,7 +86,7 @@ averiguando cómo está el repo. Cada prompt lleva, en este orden:
    que §Sesiones en paralelo existe para detectar: la que calla y sigue
    intentándolo se lee como lenta, no como bloqueada.
 7. **Cierre** — commit atómico por tarea con su check en verde y push tras cada
-   uno, `bash run-tests.sh` verde antes de cada push, `/flywheel-verify`, PR que
+   uno, `bash run-tests.sh` verde antes de cada push, verificación en la superficie real, PR que
    cierre su issue y resumen final. La palabra de cierre va en el cuerpo del PR
    **en texto plano**: GitHub no la interpreta dentro de código inline, así que
    escribirla entre backticks —como la escribía esta misma línea— deja el issue
