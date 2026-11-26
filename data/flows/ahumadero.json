@@ -1,0 +1,26 @@
+{
+  "id": "ahumadero",
+  "title": "Ahumadero: crear y cerrar",
+  "start": "ahumadero-abierto",
+  "limits": { "maxRuntimeMs": 60000, "maxSteps": 10 },
+  "nodes": {
+    "ahumadero-abierto": {
+      "recognize": { "kind": "template", "target": "craft-and-close-smoker" },
+      "action": { "kind": "none" },
+      "next": ["crear-y-cerrar"],
+      "timeoutMs": 5000,
+      "onTimeout": "abort"
+    },
+    "crear-y-cerrar": {
+      "recognize": { "kind": "always" },
+      "action": {
+        "kind": "sequence",
+        "steps": [
+          { "x": 1673, "y": 983, "waitMs": 0 },
+          { "x": 2255, "y": 59, "waitMs": 600 }
+        ]
+      },
+      "next": []
+    }
+  }
+}
