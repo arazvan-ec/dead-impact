@@ -466,3 +466,70 @@ test('loadFlows: recorre el resultado por índice, como un array de Java sin map
     assert.deepEqual(store.loadFlows(DIR_FLUJOS).map((f) => f.file), ['data/flows/a.json']);
   });
 });
+
+// --- rutas: data/routes/ (PR-4a) ------------------------------------------
+
+const DIR_RUTAS = 'data/routes';
+const RUTA_MINIMA = { id: 'uno', title: 'Uno', steps: [{ dir: { dx: 0, dy: -1 }, ms: 600 }] };
+
+test('loadRoutes: devuelve los .json de data/routes por orden, con su ruta, y no mezcla flujos', () => {
+  conMocks({
+    files: {
+      'data/routes/b.json': JSON.stringify(Object.assign({}, RUTA_MINIMA, { id: 'b' })),
+      'data/routes/a.json': JSON.stringify(Object.assign({}, RUTA_MINIMA, { id: 'a' })),
+      'data/routes/notas.txt': 'no soy una ruta',
+      'data/flows/f.json': JSON.stringify(FLUJO_MINIMO),
+    },
+  }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    const rutas = store.loadRoutes(DIR_RUTAS);
+
+    assert.deepEqual(rutas.map((r) => r.file), ['data/routes/a.json', 'data/routes/b.json']);
+    assert.deepEqual(rutas.map((r) => r.route.id), ['a', 'b']);
+  });
+});
+
+test('loadRoutes: ausente es lista vacía, y un JSON roto sale como error sin tumbar a los demás', () => {
+  conMocks({ files: { 'data/routes/roto.json': '{ no', 'data/routes/bien.json': JSON.stringify(RUTA_MINIMA) } }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+    const rutas = store.loadRoutes(DIR_RUTAS);
+    const porRuta = {};
+    rutas.forEach((r) => { porRuta[r.file] = r; });
+    assert.ok(porRuta['data/routes/bien.json'].route);
+    assert.equal(typeof porRuta['data/routes/roto.json'].error, 'string');
+    assert.ok(spies.logs.some((l) => /ruta data\/routes\/roto\.json ilegible/.test(l)), 'el log habla de rutas, no de flujos');
+    assert.deepEqual(store.loadRoutes('data/nada'), []);
+  });
+});
+
+test('saveRoute: escribe <dir>/<id>.json legible, con destino absoluto, y crea la carpeta', () => {
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    assert.equal(store.saveRoute(DIR_RUTAS, RUTA_MINIMA), true);
+
+    assert.deepEqual(spies.files.ensureDirs, ['data/routes/uno.json.tmp'], 'asegura la carpeta antes de escribir');
+    const guardado = spies.files.contenido('data/routes/uno.json');
+    assert.deepEqual(JSON.parse(guardado), RUTA_MINIMA);
+    assert.match(guardado, /^\{\n {2}"id": "uno"/, 'indentado a dos espacios, para que el diff en git se lea');
+    assert.ok(guardado.endsWith('}\n'));
+    assert.equal(spies.files.contenido('data/routes/uno.json.tmp'), undefined, 'no deja el temporal');
+    assert.equal(spies.files.moves[0].destino.charAt(0), '/', 'files.move no resuelve su destino');
+    // Lo que se escribe se vuelve a leer tal cual.
+    assert.deepEqual(store.loadRoutes(DIR_RUTAS).map((r) => r.route), [RUTA_MINIMA]);
+  });
+});
+
+test('saveRoute: si el move falla devuelve false, limpia el temporal y no toca la ruta anterior', () => {
+  conMocks({ files: { 'data/routes/uno.json': '{"anterior":true}' } }, (spies) => {
+    files.move = function () { return false; };
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    assert.equal(store.saveRoute(DIR_RUTAS, RUTA_MINIMA), false);
+
+    assert.equal(spies.files.contenido('data/routes/uno.json'), '{"anterior":true}');
+    assert.equal(spies.files.contenido('data/routes/uno.json.tmp'), undefined);
+    assert.ok(spies.logs.some((l) => /no se pudo mover/.test(l)));
+  });
+});

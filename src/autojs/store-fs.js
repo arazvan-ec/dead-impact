@@ -15,7 +15,8 @@
 // campos ni resuelve modos. Validar es de `config-validate`, y fundir capas de
 // `target-store`.
 
-// createStoreFs({log}) -> {loadDevice, saveDevice, saveTemplate, loadFlows}
+// createStoreFs({log}) -> {loadDevice, saveDevice, saveTemplate, loadFlows, loadRoutes,
+//   saveRoute}
 function createStoreFs(deps) {
   const registrar = deps.log;
 
@@ -115,25 +116,26 @@ function createStoreFs(deps) {
     registrar(`store-fs: plantilla guardada ${ruta} (${ancho}x${alto})`);
   }
 
-  // loadFlows(dir) -> [{file, flow} | {file, error}]
+  // cargarJsonsDe(dir, cosa, clave) -> [{file, <clave>} | {file, error}]
   //
-  // Lee los `*.json` de `dir` (`data/flows/`), por orden de nombre. NUNCA lanza,
-  // por lo mismo que `loadDevice`: lo que hay aquí lo escribe el owner a mano o
-  // el grabador, y un JSON a medias no puede impedir que la burbuja arranque. Un
-  // fichero que no se lee o no parsea sale como `{file, error}` en vez de
-  // callarse: quien llama (`main.js`) decide si lo enseña. Aquí tampoco se
-  // valida el flujo: es `flow-validate`, y llega por inyección.
+  // Lee los `*.json` de `dir`, por orden de nombre. NUNCA lanza, por lo mismo que
+  // `loadDevice`: lo que hay aquí lo escribe el owner a mano o el grabador, y un
+  // JSON a medias no puede impedir que la burbuja arranque. Un fichero que no se
+  // lee o no parsea sale como `{file, error}` en vez de callarse: quien llama
+  // (`main.js`) decide si lo enseña. Aquí tampoco se valida el contenido: es de
+  // `flow-validate`, y llega por inyección. Sirve a flujos y a rutas, que son el
+  // mismo trato (un directorio de JSONs): `cosa` solo da nombre a los mensajes.
   //
   // `files.listDir(ruta, filtro)` resuelve `ruta` contra el directorio del
   // script y devuelve un array de Java, no de JS: se recorre por índice y no con
   // `map`, que Rhino no ofrece sobre él.
-  function loadFlows(dir) {
+  function cargarJsonsDe(dir, cosa, clave) {
     let nombres = [];
     try {
       const listados = files.listDir(dir, (nombre) => /\.json$/.test(nombre));
       for (let i = 0; i < listados.length; i += 1) nombres.push(String(listados[i]));
     } catch (error) {
-      registrar(`store-fs: no se pudo listar ${dir}, sin flujos (${error})`);
+      registrar(`store-fs: no se pudo listar ${dir}, sin ${cosa}s (${error})`);
       return [];
     }
     nombres = nombres.sort();
@@ -144,19 +146,59 @@ function createStoreFs(deps) {
       try {
         contenido = JSON.parse(files.read(ruta));
       } catch (error) {
-        registrar(`store-fs: flujo ${ruta} ilegible, se ignora (${error})`);
+        registrar(`store-fs: ${cosa} ${ruta} ilegible, se ignora (${error})`);
         return { file: ruta, error: `no se pudo leer o parsear: ${error}` };
       }
       if (!contenido || typeof contenido !== 'object' || Array.isArray(contenido)) {
-        registrar(`store-fs: ${ruta} no contiene un objeto de flujo, se ignora`);
-        return { file: ruta, error: 'no contiene un objeto de flujo' };
+        registrar(`store-fs: ${ruta} no contiene un objeto de ${cosa}, se ignora`);
+        return { file: ruta, error: `no contiene un objeto de ${cosa}` };
       }
-      return { file: ruta, flow: contenido };
+      const entrada = { file: ruta };
+      entrada[clave] = contenido;
+      return entrada;
     });
+  }
+
+  // loadFlows(dir) -> [{file, flow} | {file, error}]    (`data/flows/`)
+  function loadFlows(dir) {
+    return cargarJsonsDe(dir, 'flujo', 'flow');
+  }
+
+  // loadRoutes(dir) -> [{file, route} | {file, error}]  (`data/routes/`)
+  function loadRoutes(dir) {
+    return cargarJsonsDe(dir, 'ruta', 'route');
+  }
+
+  // saveRoute(dir, route) -> boolean
+  //
+  // Escribe `<dir>/<route.id>.json` por el mismo camino que `saveDevice`:
+  // temporal y `files.move` con destino ABSOLUTO (`files.move` no resuelve el
+  // suyo, comprobado en dispositivo el 2026-09-14). La ruta del disco sale del
+  // `id`, y este módulo no valida: quien llama (`main.js`) ya pasó
+  // `validateRoute`, que solo deja ids `[a-z0-9-]` y por tanto un nombre de
+  // fichero que no se sale de `dir`.
+  //
+  // `data/routes/` puede no existir en el móvil (la primera ruta se graba antes
+  // de que nadie la cree): `ensureDir` crea la carpeta que contiene al fichero.
+  function saveRoute(dir, route) {
+    const destino = `${dir}/${route.id}.json`;
+    const temporal = `${destino}.tmp`;
+
+    files.ensureDir(temporal);
+    files.write(temporal, `${JSON.stringify(route, null, 2)}\n`);
+    if (!files.move(temporal, files.path(destino))) {
+      registrar(`store-fs: no se pudo mover ${temporal} a ${destino}, la ruta no se ha guardado`);
+      files.remove(temporal);
+      return false;
+    }
+    registrar(`store-fs: ruta guardada ${destino} (${route.steps.length} pasos)`);
+    return true;
   }
 
   return {
     loadFlows: loadFlows,
+    loadRoutes: loadRoutes,
+    saveRoute: saveRoute,
     loadDevice: loadDevice,
     saveDevice: saveDevice,
     saveTemplate: saveTemplate,
