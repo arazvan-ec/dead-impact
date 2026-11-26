@@ -113,19 +113,19 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 
 ### PR-2 · Ejecutar flujos en el móvil: selector y kill-switch (Tarea 1, runtime)
 
-- [ ] Depende de: PR-1.
-- [ ] Ficheros: `src/autojs/flow-runner.js` (bucle: captura, reconocer
+- [x] Depende de: PR-1.
+- [x] Ficheros: `src/autojs/flow-runner.js` (bucle: captura, reconocer
       candidatos y aplicar efectos, incluido `walk` sobre el joystick), `src/autojs/overlay.js` (botón «Flujos» en
       la burbuja con la lista de `data/flows/*.json`), `src/autojs/store-fs.js`
       (leer flujos), `main.js` (cableado), y los tests de cada uno.
-- [ ] Cambio: el owner elige un flujo en la burbuja y se ejecuta. El watcher
+- [x] Cambio: el owner elige un flujo en la burbuja y se ejecuta. El watcher
       reactivo se pausa mientras corre un flujo, para que dos dueños no pulsen a
       la vez. Kill-switch con la tecla de bajar volumen
       (`events.observeKey` + `setKeyInterceptionEnabled`) y con el botón ■ de la
       burbuja.
-- [ ] Resultado visible: la burbuja muestra el nodo actual y el motivo de
+- [x] Resultado visible: la burbuja muestra el nodo actual y el motivo de
       parada.
-- [ ] Unit: el flow-runner con el doble de `screen`/`tapper`, y que el watcher
+- [x] Unit: el flow-runner con el doble de `screen`/`tapper`, y que el watcher
       no emite taps mientras un flujo está activo.
 - Trampa: tras la acción de un nodo hay que dejar asentarse la pantalla antes
   de la siguiente captura. Si no, el frame viejo puede reconocer un candidato
@@ -136,6 +136,32 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 - [ ] Perf: latencia por vuelta (captura + N matches). Primero se mide la base
       del watcher actual con una plantilla. Falla si un nodo con 4 candidatos
       supera 2× esa base.
+- Código hecho el 2026-11-26 (55 tests, suite 720 → 775). Falta la caja Live
+  y la de Perf en el móvil: los pasos están en «Cómo probar PR-2» abajo.
+- Pendientes que salieron al construirlo:
+  - [ ] Un flujo no declara `baseResolution`: sus puntos son píxeles del móvil
+        del owner (2316x1080) y no se escalan. Vale para su móvil, no es portable.
+  - [ ] `screen.js` permite 3 re-peticiones de proyección por proceso y cada
+        ▶ gasta una. Conviene un presupuesto por hilo antes de PR-3.
+  - [ ] El centro y el radio del joystick (`flowJoystick` en `settings.js`)
+        son un placeholder sin medir.
+  - Decidido: ■ para todo (watcher y flujo). Bajar volumen solo para el flujo.
+  - Decidido: un `walk` no se puede interrumpir a medias; mantenerlos ≤ 800 ms.
+
+#### Cómo probar PR-2 en el móvil
+
+1. Arrancar el script. En el log debe salir `overlay: tecla de parada armada`.
+   Si sale `sin tecla de parada`, activar la observación de teclas en los
+   ajustes de accesibilidad de AutoJS6.
+2. Abrir el panel del ahumadero, dejar 🛡 (dryRun) encendido, pulsar ⛓ y elegir
+   «Ahumadero: crear y cerrar». Esperado: `nodo ahumadero-abierto`,
+   `nodo crear-y-cerrar`, dos `TAP SIMULADO` y `stop: done`.
+3. Apagar 🛡 y repetir: tiene que crear y cerrar de verdad.
+4. Con el panel cerrado, elegir el flujo y pulsar bajar volumen; repetir con ■.
+   Los dos deben dar `stop: killed` en menos de 1 s.
+5. Con ▶ en marcha, elegir un flujo: el log dice `watcher: EN PAUSA` y luego
+   `reanuda`.
+6. Perf: leer `ms/vuelta` en las líneas `flow-stop` y `flow-heartbeat`.
 
 ### PR-3 · Flujo «Campamento v1» escrito a mano (caso real)
 
