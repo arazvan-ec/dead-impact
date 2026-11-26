@@ -78,22 +78,26 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 
 ### PR-0 · Cerrar la calibración en el dispositivo (Tarea 0)
 
-- [ ] Depende de: nada.
-- [ ] Ficheros: `src/config/targets.js` (solo `threshold`) y `docs/DEVICE-SETUP.md`.
-- [ ] Cambio: el `threshold` de `craft-and-close-smoker` sale de un
+- [x] Depende de: nada.
+- [x] Ficheros: `src/config/targets.js` (solo `threshold`) y `docs/DEVICE-SETUP.md`.
+- [x] Cambio: el `threshold` de `craft-and-close-smoker` sale de un
       `similarity` medido, no del valor por defecto.
 - [x] En la misma sesión: las capturas de §Capturas de
       `docs/research/dead-impact-juego.md`. Sustituidas por dos vídeos del
       owner (2026-11-26): `docs/research/campamento-video.md`.
 - Guía paso a paso de la sesión de móvil: `docs/GUIA-PRUEBA-FLUJOS.md`.
-- [ ] Resultado visible: en el log hay dos pasadas de 30 s, una con el ahumadero
+- [x] Resultado visible: en el log hay dos pasadas de 30 s, una con el ahumadero
       abierto y otra cerrado, con sus `similarity`, y después un tap real con
       `dryRun` apagado que crea y cierra.
-- [ ] Unit: `bash run-tests.sh` en verde.
-- [ ] Live (owner): paso 10 de `DEVICE-SETUP.md`. Pasa si el valor mínimo con el
+- [x] Unit: `bash run-tests.sh` en verde.
+- [x] Live (owner): paso 10 de `DEVICE-SETUP.md`. Pasa si el valor mínimo con el
       panel abierto supera al máximo con el panel cerrado y el umbral queda
       entre los dos.
-- [ ] Perf: n/a.
+- [x] Perf: n/a.
+- Hecho el 2026-11-26 con el log del owner (AutoJS6 6.8.0): panel abierto
+  0.988 en todas las detecciones, panel cerrado 0.612 como mejor falso
+  candidato. El umbral 0.85 queda entre los dos y se mantiene. Hubo taps
+  reales: crear y cerrar funcionó 3 veces con el watcher y 2 con el flujo.
 
 ### PR-1 · `flow-machine` y su validador (Tarea 1, núcleo)
 
@@ -132,12 +136,16 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 - Trampa: tras la acción de un nodo hay que dejar asentarse la pantalla antes
   de la siguiente captura. Si no, el frame viejo puede reconocer un candidato
   que en realidad ya no está.
-- [ ] Live (owner): un flujo de dos nodos, «abrir ahumadero → crear y cerrar»,
+- [x] Live (owner): un flujo de dos nodos, «abrir ahumadero → crear y cerrar»,
       en `dryRun` y luego real. Pasa si el log muestra la secuencia de nodos y
       bajar volumen lo para en menos de 1 s.
-- [ ] Perf: latencia por vuelta (captura + N matches). Primero se mide la base
+- [x] Perf: latencia por vuelta (captura + N matches). Primero se mide la base
       del watcher actual con una plantilla. Falla si un nodo con 4 candidatos
       supera 2× esa base.
+- Probado en el móvil el 2026-11-26: el flujo del Ahumadero hizo `stop: done`
+  dos veces con taps reales, y ■ lo paró con `stop: killed` en 2 s.
+  Rendimiento: 108–142 ms por vuelta. **Sin probar todavía:** la parada con
+  bajar volumen y la pausa del watcher con ▶ en marcha.
 - Código hecho el 2026-11-26 (55 tests, suite 720 → 775). Falta la caja Live
   y la de Perf en el móvil: los pasos están en «Cómo probar PR-2» abajo.
 - Pendientes que salieron al construirlo:

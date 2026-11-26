@@ -50,9 +50,10 @@ module.exports = {
     // un pelo desplazado siga cayendo dentro.
     region: [60, 0, 500, 160],
 
-    // Default del contrato: el umbral solo se toca con un `similarity` medido en
-    // el móvil (paso 10 de DEVICE-SETUP). Este target lo va a necesitar: detrás
-    // del título hay mundo del juego atenuado, que cambia entre aperturas.
+    // MEDIDO en el móvil el 2026-11-26 (AutoJS6 6.8.0, log de la sesión PR-0):
+    // con el panel abierto, 0.988 en las 10 detecciones; con el panel cerrado,
+    // el mejor falso candidato da 0.612. 0.85 cae en medio con margen a los dos
+    // lados, así que se queda: ahora es un valor medido, no el de serie.
     threshold: 0.85,
 
     // Los dos pasos, en píxeles del dispositivo (que es la baseResolution de
