@@ -65,6 +65,11 @@ function conMain(opciones, cuerpo) {
     const contenido = o.flujos[nombre];
     ficheros[`data/flows/${nombre}.json`] = typeof contenido === 'string' ? contenido : JSON.stringify(contenido);
   });
+  // `o.rutas`: lo mismo para `data/routes/<nombre>.json`.
+  Object.keys(o.rutas || {}).forEach((nombre) => {
+    const contenido = o.rutas[nombre];
+    ficheros[`data/routes/${nombre}.json`] = typeof contenido === 'string' ? contenido : JSON.stringify(contenido);
+  });
   const spies = mocks.install(Object.assign({ files: ficheros }, o.mocks || {}));
   // `o.alDormir(ms, registro)`: gancho sobre `sleep`, que es lo que mueve el
   // hilo de flujos. Es la forma de conducirlo sin hilos reales: el hilo espera
@@ -549,6 +554,214 @@ test('F4 un flujo con un recognize features se elige pero NO corre: aún sin cab
 
       assert.ok(lineas.some((l) => /stop: unsupported/.test(l)));
       assert.deepEqual(spies.press, []);
+    });
+  });
+});
+
+// --- F5: rutas grabadas desde la burbuja (PR-4a) ----------------------------
+
+const RUTA_EJEMPLO = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'routes', 'ejemplo.json'), 'utf8'));
+
+const PASOS_RUTA = [
+  { dir: { dx: 0, dy: -1 }, ms: 600 },
+  { dir: { dx: 1, dy: 0 }, ms: 300 },
+];
+
+// Un flujo de un solo nodo que camina una ruta del disco.
+function flujoDeRuta(ruta) {
+  return {
+    id: 'ir',
+    title: 'Ir a la fundición',
+    start: 'ir',
+    limits: { maxRuntimeMs: 60000, maxSteps: 5 },
+    nodes: { ir: { recognize: { kind: 'always' }, action: { kind: 'route', route: ruta }, next: [], timeoutMs: 1000 } },
+  };
+}
+
+function conAjuste(nombre, valor, cuerpo) {
+  const original = settings[nombre];
+  settings[nombre] = valor;
+  try {
+    cuerpo();
+  } finally {
+    settings[nombre] = original;
+  }
+}
+
+test('F5 la ruta de ejemplo del repo es válida y NINGÚN flujo del repo la usa', () => {
+  assert.deepEqual(flowValidate.validateRoute(RUTA_EJEMPLO), { ok: true });
+  assert.match(RUTA_EJEMPLO.title, /EJEMPLO/);
+  const dirFlujos = path.join(__dirname, '..', 'data', 'flows');
+  fs.readdirSync(dirFlujos).forEach((nombre) => {
+    const flujo = JSON.parse(fs.readFileSync(path.join(dirFlujos, nombre), 'utf8'));
+    Object.keys(flujo.nodes).forEach((id) => {
+      assert.notEqual(flujo.nodes[id].action.route, RUTA_EJEMPLO.id, `${nombre}/${id} usa la ruta de ejemplo`);
+    });
+  });
+});
+
+test('F5 un flujo con una acción route camina la ruta grabada: un WALK por paso, SIMULADOS con dryRun', () => {
+  capturandoLog((lineas) => {
+    conMain({ flujos: { ir: flujoDeRuta('mi-ruta') }, rutas: { 'mi-ruta': { id: 'mi-ruta', title: 'Mi ruta', steps: PASOS_RUTA } },
+      mocks: { select: 0 }, alDormir: soltarAlEstarOcioso }, (spies, registro) => {
+      registro.burbuja.flujos.emitir('click');
+
+      assert.deepEqual(spies.dialogs.select[0].items, ['Ir a la fundición']);
+      const caminos = lineas.filter((l) => /^\[flujo ir\] WALK SIMULADO/.test(l));
+      assert.equal(caminos.length, 2, 'un WALK por paso de la ruta');
+      assert.deepEqual(spies.gestures, [], 'dryRun: ni un gesto');
+      assert.ok(lineas.some((l) => /\[flujo ir\] stop: done/.test(l)));
+    });
+  });
+});
+
+test('F5 con dryRun apagado la ruta sale por el joystick de settings, con la duración de cada paso', () => {
+  conAjuste('dryRun', false, () => {
+    conMain({ flujos: { ir: flujoDeRuta('mi-ruta') }, rutas: { 'mi-ruta': { id: 'mi-ruta', title: 'Mi ruta', steps: PASOS_RUTA } },
+      mocks: { select: 0 }, alDormir: soltarAlEstarOcioso }, (spies, registro) => {
+      registro.burbuja.flujos.emitir('click');
+
+      const { center, radius } = settings.flowJoystick;
+      assert.deepEqual(spies.gestures, [
+        { durationMs: 600, points: [[center.x, center.y], [center.x, center.y - radius]] },
+        { durationMs: 300, points: [[center.x, center.y], [center.x + radius, center.y]] },
+      ]);
+    });
+  });
+});
+
+test('F5 un flujo que usa una ruta que no existe se descarta con su error y no sale en el selector', () => {
+  capturandoLog((lineas) => {
+    conMain({ flujos: { ir: flujoDeRuta('fantasma') }, mocks: { select: 0 } }, (spies, registro) => {
+      registro.burbuja.flujos.emitir('click');
+
+      assert.deepEqual(spies.dialogs.select, [], 'no hay nada que elegir');
+      assert.ok(lineas.some((l) => /route "fantasma" no es una ruta que exista/.test(l)));
+    });
+  });
+});
+
+test('F5 una ruta vacía o rota se descarta con su error, y el flujo que la usaba con ella', () => {
+  capturandoLog((lineas) => {
+    conMain({ flujos: { ir: flujoDeRuta('vacia') },
+      rutas: { vacia: { id: 'vacia', title: 'Vacía', steps: [] }, rota: '{ no es json' }, mocks: { select: 0 } }, (spies, registro) => {
+      registro.burbuja.flujos.emitir('click');
+
+      assert.deepEqual(spies.dialogs.select, []);
+      assert.ok(lineas.some((l) => /ruta data\/routes\/vacia\.json descartada/.test(l)));
+      assert.ok(lineas.some((l) => /ruta data\/routes\/rota\.json descartada/.test(l)));
+      assert.ok(lineas.some((l) => /route "vacia" no es una ruta que exista/.test(l)));
+    });
+  });
+});
+
+test('F5 con 🛡 encendido, 🧭 lo dice en la burbuja: no abre el panel ni mueve nada', () => {
+  conMain({}, (spies, registro) => {
+    registro.burbuja.rutas.emitir('click');
+
+    assert.equal(spies.floaty.windows.length, 1, 'solo la burbuja: el panel no se abrió');
+    assert.deepEqual(spies.gestures, []);
+    const estado = registro.burbuja.estado.textos;
+    assert.match(estado[estado.length - 1], /🧭 necesita 🛡 apagado/);
+    assert.deepEqual(spies.toasts.filter((t) => /🧭/.test(t)), []);
+  });
+});
+
+test('F5 grabar de punta a punta: 🧭, una flecha con gesto REAL, guardar, y un flujo la usa', () => {
+  conAjuste('dryRun', false, () => {
+    // Un flujo que usa una ruta que todavía no existe: no aparece en el selector.
+    conMain({ flujos: { ir: flujoDeRuta('aparicion-fundicion') },
+      mocks: { select: 0, rawInput: 'Aparición → Fundición' }, alDormir: soltarAlEstarOcioso }, (spies, registro) => {
+      registro.burbuja.flujos.emitir('click');
+      assert.deepEqual(spies.dialogs.select, [], 'sin la ruta, el flujo no sale');
+
+      registro.burbuja.rutas.emitir('click');
+      const panel = spies.floaty.windows[1];
+      assert.ok(panel, '🧭 con 🛡 apagado abre el panel');
+
+      panel['ms-1000'].emitir('click');
+      panel['flecha-n'].emitir('click');
+      panel['ms-300'].emitir('click');
+      panel['flecha-se'].emitir('click');
+
+      const { center, radius } = settings.flowJoystick;
+      const diagonal = Math.round(radius * Math.SQRT1_2);
+      assert.deepEqual(spies.gestures, [
+        { durationMs: 1000, points: [[center.x, center.y], [center.x, center.y - radius]] },
+        { durationMs: 300, points: [[center.x, center.y], [center.x + diagonal, center.y + diagonal]] },
+      ], 'cada flecha camina por el joystick, que es el mismo gesto de un nodo walk');
+      assert.deepEqual(spies.press, [], 'y ningún tap: caminar no pulsa');
+
+      panel.guardar.emitir('click');
+
+      const guardada = JSON.parse(spies.files.contenido('data/routes/aparicion-fundicion.json'));
+      assert.deepEqual(guardada, {
+        id: 'aparicion-fundicion',
+        title: 'Aparición → Fundición',
+        steps: [{ dir: { dx: 0, dy: -1 }, ms: 1000 }, { dir: { dx: 1, dy: 1 }, ms: 300 }],
+      });
+      assert.deepEqual(flowValidate.validateRoute(guardada), { ok: true });
+      assert.equal(panel.cerrada, true, 'guardar cierra el panel');
+      assert.equal(spies.files.contenido('data/routes/aparicion-fundicion.json.tmp'), undefined);
+
+      // Y el flujo que la esperaba ya es válido y la camina, sin reiniciar el script.
+      spies.gestures.length = 0;
+      registro.burbuja.flujos.emitir('click');
+      assert.deepEqual(spies.dialogs.select[0].items, ['Ir a la fundición']);
+      assert.equal(spies.gestures.length, 2, 'el flujo camina los dos pasos grabados');
+    });
+  });
+});
+
+test('F5 «Probar» reproduce lo grabado por el mismo camino, y Cancelar no escribe nada', () => {
+  conAjuste('dryRun', false, () => {
+    conMain({}, (spies, registro) => {
+      registro.burbuja.rutas.emitir('click');
+      const panel = spies.floaty.windows[1];
+      panel['flecha-e'].emitir('click');
+      panel['flecha-n'].emitir('click');
+      spies.gestures.length = 0;
+
+      panel.probar.emitir('click');
+
+      assert.equal(spies.gestures.length, 2);
+      assert.deepEqual(spies.gestures.map((g) => g.points[1]),
+        [[settings.flowJoystick.center.x + settings.flowJoystick.radius, settings.flowJoystick.center.y],
+          [settings.flowJoystick.center.x, settings.flowJoystick.center.y - settings.flowJoystick.radius]]);
+
+      panel.cancelar.emitir('click');
+      assert.equal(panel.cerrada, true);
+      assert.deepEqual(spies.files.rutas().filter((r) => /data\/routes/.test(r)), []);
+    });
+  });
+});
+
+test('F5 apagar 🛡 a mitad: el panel abierto no mueve nada y no apunta pasos', () => {
+  conAjuste('dryRun', false, () => {
+    conMain({}, (spies, registro) => {
+      registro.burbuja.rutas.emitir('click');
+      const panel = spies.floaty.windows[1];
+
+      registro.burbuja.dryRun.emitir('click');
+      panel['flecha-n'].emitir('click');
+
+      assert.deepEqual(spies.gestures, [], 'dryRun sigue suprimiendo todos los gestos');
+      panel.guardar.emitir('click');
+      const estado = panel.estado.textos;
+      assert.equal(estado[estado.length - 1], 'Ruta vacía: pulsa una flecha');
+    });
+  });
+});
+
+test('F5 soltar la interfaz (✕) cierra el panel de rutas', () => {
+  conAjuste('dryRun', false, () => {
+    conMain({}, (spies, registro) => {
+      registro.burbuja.rutas.emitir('click');
+      const panel = spies.floaty.windows[1];
+
+      registro.burbuja.salir.emitir('click');
+
+      assert.equal(panel.cerrada, true);
     });
   });
 });
