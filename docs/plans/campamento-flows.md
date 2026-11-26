@@ -65,16 +65,20 @@ capturar. `timeoutMs` y `onTimeout` solo son obligatorios en nodos con `next`
 
 ```
 PR-0 (móvil) ───────────────────────────────┐
-PR-1 flow-machine (Node) ──► PR-2 runtime ──┼─► PR-3 Campamento v1 ──► PR-4 grabador de flujos
+PR-1 flow-machine (Node) ──► PR-2 runtime ──┼─► PR-4a grabador de rutas ──► PR-3 Campamento v1 ──► PR-4 grabador de flujos
                                             │
 PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: van en serie)
 ```
 
 - PR-0 y PR-1 son independientes y salen de `main`.
-- PR-2 espera a PR-1. PR-3 espera a PR-0 y PR-2. PR-4 espera a PR-3.
+- PR-2 espera a PR-1. PR-4a espera a PR-2. PR-3 espera a PR-0, PR-2 y PR-4a.
+  PR-4 espera a PR-3.
+- **Cambio de orden decidido por el owner el 2026-11-26:** el grabador de rutas
+  (PR-4a) va antes del Campamento. Caminar por tiempo deducido de un vídeo es
+  impreciso; una ruta grabada en el móvil es lo mismo que luego se reproduce.
 - PR-5 espera a PR-1. PR-6 espera a PR-5.
 - **Necesitan review del owner antes del merge** (cambian una interacción):
-  PR-2, PR-3 y PR-4.
+  PR-2, PR-4a, PR-3 y PR-4.
 
 ### PR-0 · Cerrar la calibración en el dispositivo (Tarea 0)
 
@@ -177,6 +181,35 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 5. Con ▶ en marcha, elegir un flujo: el log dice `watcher: EN PAUSA` y luego
    `reanuda`.
 6. Perf: leer `ms/vuelta` en las líneas `flow-stop` y `flow-heartbeat`.
+
+### PR-4a · Grabador de rutas desde la burbuja
+
+- [ ] Depende de: PR-2.
+- [ ] Forma de los datos (se fija antes de la lógica):
+      `Route = { id, title, steps: [{ dir: {dx, dy}, ms }] }`, un fichero por
+      ruta en `data/routes/<id>.json`. Un flujo la usa con una acción nueva
+      `{ kind: 'route', route: '<id>' }`. Al cargar, `main.js` la sustituye por
+      `{ kind: 'walks', steps }` y la máquina emite un `WALK` por paso. El
+      validador rechaza una ruta que no existe.
+- [ ] Ficheros: `src/core/route-recorder.js` (reducer puro del grabador),
+      `src/core/flow-machine.js` y `src/core/flow-validate.js` (acción
+      `walks`), `src/autojs/route-pad.js` (el panel de flechas),
+      `src/autojs/store-fs.js` (leer y guardar rutas), `src/autojs/overlay.js`
+      (un botón 🧭 en la burbuja), `main.js` y sus tests.
+- [ ] Cambio: 🧭 abre un panel con 8 flechas y 3 duraciones (300, 600 y
+      1000 ms). Cada flecha mueve al personaje con el joystick y apunta el paso.
+      «Guardar» pide un nombre y escribe la ruta. «Probar» la reproduce desde el
+      principio. «Cancelar» la descarta.
+- [ ] Salvaguarda: grabar exige 🛡 apagado, porque grabar es mover de verdad.
+      Con 🛡 encendido, 🧭 lo dice y no mueve nada. Así `dryRun` sigue
+      suprimiendo todos los gestos sin excepción.
+- [ ] Resultado visible: grabar «aparición → Fundición» desde la burbuja y que
+      «Probar» lleve al personaje hasta que aparezca el botón de mano.
+- [ ] Unit: el reducer (añadir paso, guardar, cancelar, ruta vacía), la acción
+      `walks` en la máquina y el validador, y que 🧭 no mueve con 🛡 encendido.
+- [ ] Live (owner): grabar las rutas entre estaciones y reproducir cada una
+      dos veces. Pasa si las dos acaban con el botón de mano a la vista.
+- [ ] Perf: n/a.
 
 ### PR-3 · Flujo «Campamento v1» escrito a mano (caso real)
 
