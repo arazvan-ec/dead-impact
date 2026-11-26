@@ -20,7 +20,7 @@
 // deja `overlay.start()`, y `exitOnClose()` es lo contrario, la vía para que
 // cerrar la burbuja mate el script.
 
-const settings = require('./src/config/settings');
+const ajustes = require('./src/config/settings');
 const targets = require('./src/config/targets');
 const configValidate = require('./src/core/config-validate');
 const scalingModule = require('./src/core/scaling');
@@ -157,7 +157,7 @@ function flujosValidos(storeFs, fundido) {
   const conocidos = Object.keys(fundido);
   const validos = [];
   const vistos = {};
-  storeFs.loadFlows(settings.flowsDir).forEach((entrada) => {
+  storeFs.loadFlows(ajustes.flowsDir).forEach((entrada) => {
     if (entrada.error) {
       registrar(`flujo ${entrada.file} descartado: ${entrada.error}`);
       return;
@@ -189,11 +189,11 @@ function reconocedoresDe(flow, fundido, deviceRes) {
     const recognize = flow.nodes[nodo].recognize;
     if (recognize.kind !== 'template' || salida[recognize.target]) return;
     const id = recognize.target;
-    const cfg = configValidate.effective(settings, Object.assign({ id: id }, fundido[id]),
+    const cfg = configValidate.effective(ajustes, Object.assign({ id: id }, fundido[id]),
       { targetId: id, verify: 'none' });
     salida[id] = {
       template: cfg.template,
-      threshold: cfg.threshold !== undefined ? cfg.threshold : settings.defaultThreshold,
+      threshold: cfg.threshold !== undefined ? cfg.threshold : ajustes.defaultThreshold,
       region: Array.isArray(cfg.region)
         ? scalingModule.scaleRect(cfg.region, cfg.baseResolution, deviceRes)
         : null,
@@ -220,7 +220,7 @@ function tareaDe(id, target) {
 function componer(fundido, device, deviceRes) {
   const automatizaciones = [];
 
-  const validacion = configValidate.validate(settings, fundido, targets);
+  const validacion = configValidate.validate(ajustes, fundido, targets);
   // `validate` devuelve `{ok: true}` a secas en verde: en verde no hay nada que
   // poner en cuarentena (nota 1 del PR del Stream A).
   const errores = validacion.byId || {};
@@ -252,7 +252,7 @@ function componer(fundido, device, deviceRes) {
 
     let cfg;
     try {
-      cfg = configValidate.effective(settings, Object.assign({ id: id }, target), task);
+      cfg = configValidate.effective(ajustes, Object.assign({ id: id }, target), task);
     } catch (error) {
       cuarentena(fundido, id, error.message);
       return;
@@ -302,7 +302,7 @@ function correr(overlay, screen, storeFs, deviceRes, enCurso, corredor) {
   // La capa device se relee en cada arranque: entre un run y el siguiente puede
   // haber una grabación nueva o un modo conmutado desde el panel, y los dos
   // están ya en disco (`store-fs` persiste en el mismo paso).
-  const device = storeFs.loadDevice(settings.deviceStorePath);
+  const device = storeFs.loadDevice(ajustes.deviceStorePath);
   const fundido = targetStoreModule.merge(targets, device);
   const automatizaciones = componer(fundido, device, deviceRes);
 
@@ -331,7 +331,7 @@ function correr(overlay, screen, storeFs, deviceRes, enCurso, corredor) {
     toTap: targetResolver.toTap,
     automations: automatizaciones,
     deviceRes: deviceRes,
-    settings: settings,
+    settings: ajustes,
     screen: screen,
     tapper: tapper,
     clock: { now: function () { return Date.now(); } },
@@ -369,7 +369,7 @@ function correr(overlay, screen, storeFs, deviceRes, enCurso, corredor) {
 function main() {
   // Accesibilidad + permiso de captura. null = el usuario denegó la captura:
   // salida limpia, sin reintento.
-  env.guardarLogEn(settings.logFile);
+  env.guardarLogEn(ajustes.logFile);
   const listo = env.ensureReady({ toast: toast, log: registrar });
   if (!listo) return;
 
@@ -382,7 +382,7 @@ function main() {
   // La capa device se relee en cada llamada: un flujo recién copiado a
   // `data/flows/` aparece al abrir el selector, sin reiniciar el script.
   function flujosDelSelector() {
-    const fundido = targetStoreModule.merge(targets, storeFs.loadDevice(settings.deviceStorePath));
+    const fundido = targetStoreModule.merge(targets, storeFs.loadDevice(ajustes.deviceStorePath));
     return flujosValidos(storeFs, fundido).map((f) => ({ id: f.id, title: f.title }));
   }
 
@@ -393,7 +393,7 @@ function main() {
     prompts: prompts,
     screen: screen,
     panel: panelModule.createPanel,
-    settings: settings,
+    settings: ajustes,
     log: registrar,
     // La capa repo. `src/autojs/` no puede requerir `src/config/`, así que la
     // inyecta el composition root (nota 2 del PR del Stream D).
@@ -403,7 +403,7 @@ function main() {
 
   if (!overlay.start()) return;
 
-  if (settings.dryRun) avisar('dryRun: se registrarán los taps, no se tocará la pantalla');
+  if (ajustes.dryRun) avisar('dryRun: se registrarán los taps, no se tocará la pantalla');
 
   // El panel puede encender una automatización en mitad del run, y el watcher
   // relee `cfg.mode` en cada vuelta precisamente por eso: este es el canal que
@@ -424,7 +424,7 @@ function main() {
     tapper: tapper,
     toTap: targetResolver.toTap,
     isHit: taskMachine.esHit,
-    settings: settings,
+    settings: ajustes,
     clock: { now: function () { return Date.now(); } },
     sleep: sleep,
     log: registrar,
@@ -445,7 +445,7 @@ function main() {
     try {
       // Se mide AQUI por lo mismo que en ▶: la pantalla pudo girar desde el arranque.
       const resAhora = env.deviceRes();
-      const fundido = targetStoreModule.merge(targets, storeFs.loadDevice(settings.deviceStorePath));
+      const fundido = targetStoreModule.merge(targets, storeFs.loadDevice(ajustes.deviceStorePath));
       const elegido = flujosValidos(storeFs, fundido).filter((f) => f.id === id)[0];
       if (!elegido) {
         avisar(`el flujo '${id}' ya no es válido: mira el log`);

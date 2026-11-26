@@ -231,6 +231,28 @@ test('ningún nombre de nivel superior se declara en dos ficheros del móvil', (
   assert.deepEqual(colisiones, [], `nombres declarados en más de un fichero (en el móvil comparten ámbito):\n${colisiones.join('\n')}`);
 });
 
+// Lo mismo contra los globals de AutoJS6: el ámbito compartido también es el
+// suyo. El 2026-11-26 el `const settings` de main.js chocó con el módulo global
+// `settings` de una versión nueva de AutoJS6 y el script murió al arrancar.
+const RUTA_GLOBALES = path.join(__dirname, 'autojs-globales.txt');
+
+test('ningún nombre de nivel superior del móvil pisa un global de AutoJS6', () => {
+  const reservados = new Set(fs.readFileSync(RUTA_GLOBALES, 'utf8').split('\n')
+    .map((linea) => linea.trim()).filter((linea) => linea && linea.charAt(0) !== '#'));
+  assert.ok(reservados.has('settings'), 'la lista de globals de AutoJS6 está vacía o rota');
+  const ficheros = ficherosJs(RAIZ_SRC);
+  ficheros.push(ENTRYPOINT);
+  const pisados = [];
+  ficheros.forEach((fichero) => {
+    nombresDeNivelSuperior(fs.readFileSync(fichero, 'utf8')).forEach((declarado) => {
+      if (reservados.has(declarado.nombre)) {
+        pisados.push(`${declarado.nombre} — ${path.relative(RAIZ, fichero)}:${declarado.linea}`);
+      }
+    });
+  });
+  assert.deepEqual(pisados, [], `nombres que ya son globals de AutoJS6 (renómbralos):\n${pisados.join('\n')}`);
+});
+
 // --- La API de AutoJS6 que el codigo invoca tiene que EXISTIR ---------------
 //
 // Un mock no puede validar que un metodo exista: solo confirma la suposicion

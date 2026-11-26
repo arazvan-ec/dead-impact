@@ -152,7 +152,7 @@ function verificar(state, event, hit) {
   return { ok: false, reason: 'below-noise' };
 }
 
-function init(cfg, now) {
+function initTarea(cfg, now) {
   return {
     cfg: cfg,
     phase: 'SCAN',
@@ -298,4 +298,4 @@ function step(state, event, now) {
   };
 }
 
-module.exports = { init: init, step: step, esHit: esHit };
+module.exports = { init: initTarea, step: step, esHit: esHit };
