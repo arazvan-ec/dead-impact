@@ -146,8 +146,12 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
   - [x] `screen.js` permite 3 re-peticiones de proyección por proceso y cada
         ▶ gasta una. Arreglado: el contador se pone a 0 cuando la captura se
         recupera, así que solo lo agotan las denegaciones (2 tests nuevos).
-  - [ ] El centro y el radio del joystick (`flowJoystick` en `settings.js`)
-        son un placeholder sin medir.
+  - [x] El centro y el radio del joystick (`flowJoystick` en `settings.js`):
+        medidos sobre el vídeo del owner (9a27d48), (367, 781) y radio 130.
+        Es una medida sobre vídeo comprimido, no sobre captura nativa.
+  - Desviación: el plan pide la review del owner **antes** del merge. PR-2 se
+    integró en la rama de trabajo (8cf5a63), no en `main`. La review sigue
+    pendiente y bloquea el paso a `main`.
   - Decidido: ■ para todo (watcher y flujo). Bajar volumen solo para el flujo.
   - Decidido: un `walk` no se puede interrumpir a medias; mantenerlos ≤ 800 ms.
 
