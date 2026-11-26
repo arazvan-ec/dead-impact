@@ -27,8 +27,8 @@ function correrSonda(opciones) {
     captureScreen: () => { capturas += 1; if (o.capturaRota) throw new Error('SecurityException'); return img(); },
     copy: () => img(),
     clip: () => img(),
-    findImage: () => (o.sinSuelo ? null : { x: 700 + 30, y: 260 + 40 }),
-    save: (imagen, ruta) => { reg.guardadas.push(ruta); return true; },
+    findImage: () => { if (o.matcherRompe) throw new Error('findImage'); return o.sinSuelo ? null : { x: 700 + 30, y: 260 + 40 }; },
+    save: (imagen, ruta, formato) => { if (o.saveRompe) throw new Error('ImageQuantPluginLoadException'); reg.guardadas.push(ruta); reg.formatos = (reg.formatos || []).concat(formato); return true; },
   };
   globalThis.files = {
     join: (...partes) => partes.join('/'),
@@ -64,7 +64,7 @@ test('pide la captura en el modo que aguanta varias, y corre las seis variantes'
   const reg = correrSonda();
   assert.equal(reg.error, undefined);
   assert.deepEqual(reg.opciones, { oneShot: false });
-  assert.deepEqual(reg.gestos.map((g) => g.tipo), ['gesture', 'gesture', 'gesture', 'swipe', 'gesture', 'press']);
+  assert.deepEqual(reg.gestos.map((g) => g.tipo), ['gesture', 'gesture', 'gesture', 'gesture', 'gesture', 'press']);
 });
 
 test('todos los toques caen dentro del joystick y ninguno fuera de su zona', () => {
@@ -120,7 +120,28 @@ test('guarda antes y después de cada variante, y un resumen con el desplazamien
   assert.equal(reg.guardadas.length, 12);
   assert.ok(reg.guardadas.every((r) => r.startsWith('/sdcard/Pictures/dead-impact-sonda/')));
   assert.match(reg.escrito.ruta, /resumen\.txt$/);
-  assert.match(reg.escrito.texto, /A-actual · devolvió true .* cámara movida \(30, 40\) px, 50 px/);
+  assert.match(reg.escrito.texto, /A-actual · devolvió true .* cámara movida \(30, 40\) px \(parche 1\), 50 px/);
+});
+
+test('guarda en JPG: el PNG pide un plugin que el móvil no tiene', () => {
+  const reg = correrSonda();
+  assert.ok(reg.formatos.every((f) => f === 'jpg'));
+  assert.ok(reg.guardadas.every((r) => r.endsWith('.jpg')));
+});
+
+test('si guardar falla, la sonda sigue y termina las seis variantes', () => {
+  const reg = correrSonda({ saveRompe: true });
+  assert.equal(reg.error, undefined);
+  assert.equal(reg.gestos.length, 6);
+  assert.match(reg.escrito.texto, /no se pudo guardar/);
+  assert.match(reg.escrito.texto, /F-control-quieto/);
+});
+
+test('si el buscador de suelo lanza, la sonda sigue con las demás variantes', () => {
+  const reg = correrSonda({ matcherRompe: true });
+  assert.equal(reg.error, undefined);
+  assert.equal(reg.gestos.length, 6);
+  assert.match(reg.escrito.texto, /no se pudo medir/);
 });
 
 test('si no encuentra el suelo lo dice en vez de inventar un número', () => {

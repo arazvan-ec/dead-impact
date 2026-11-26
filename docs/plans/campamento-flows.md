@@ -223,6 +223,18 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
   tercer argumento, los ids de ruta conocidos.
 - Sin probar en el móvil: que las flechas ↖↗↙↘ y 🧭 se vean, y que reproducir
   pasos seguidos lleve al mismo sitio que grabarlos con pausas.
+- Revisión independiente del 2026-11-26 (dos revisores). Pendiente de arreglar
+  **después** de que `sonda-caminar` diga qué gesto mueve al personaje:
+  - [ ] `walk` ignora lo que devuelve `gesture`: un gesto fallido se graba como
+        paso entero (flow-runner.js ~92–107). El doble de `gesture` siempre
+        devuelve `true`, por eso ningún test lo veía.
+  - [ ] Elegir duración mientras camina se ignora sin avisar.
+  - [ ] `walk` y `run` comparten la bandera de «dueño de los gestos»; ⛓ no
+        comprueba si el panel de rutas está abierto.
+  - [ ] Un ■ justo después de «Probar» se puede perder.
+  - [ ] El panel no tiene salida en WALKING/NAMING salvo ✕; el texto de fallo
+        culpa siempre a 🛡.
+  - [ ] La burbuja se puede arrastrar encima del joystick y comerse el gesto.
 
 ### PR-3 · Flujo «Campamento v1» escrito a mano (caso real)
 

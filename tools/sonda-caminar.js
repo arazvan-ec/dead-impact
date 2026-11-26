@@ -24,7 +24,13 @@ var CARPETA = files.join(files.getSdcardPath(), 'Pictures/dead-impact-sonda');
 
 // Trozo de suelo que se busca entre capturas: lejos del personaje (que está en
 // el centro y se mueve con la cámara) y lejos del HUD.
-var PARCHE = { x: 700, y: 260, w: 260, h: 220 };
+// Dos parches, por si uno cae sobre algo que se mueve solo o sobre suelo
+// repetitivo: se usa el primero que se encuentre. Los dos a la izquierda del
+// personaje (centro de pantalla) y lejos de los botones de combate de la derecha.
+var PARCHES = [
+  { x: 700, y: 260, w: 260, h: 220 },
+  { x: 700, y: 700, w: 260, h: 220 },
+];
 
 function punto(dx, dy, radio) {
   return [CENTRO.x + dx * radio, CENTRO.y + dy * radio];
@@ -91,11 +97,14 @@ var VARIANTES = [
     },
   },
   {
-    id: 'D-swipe',
-    que: 'swipe 600 ms del centro al borde, abajo',
+    // `swipe` sería igual que A: en AutoJS6 press, swipe y gesture son el mismo
+    // camino (GlobalActionAutomator). En su lugar se prueba OTRO punto de
+    // apoyo, por si el centro medido sobre el vídeo cae fuera de la zona.
+    id: 'D-otro-punto',
+    que: 'como B pero apoyando en (480, 860): al borde en 100 ms y mantener 500 ms, abajo',
     hacer: function () {
-      var fin = punto(0, 1, RADIO);
-      return swipe(CENTRO.x, CENTRO.y, fin[0], fin[1], 600);
+      var r = recorrido([480, 860], [{ hasta: [480, 860 + RADIO], ms: 100 }, { hasta: [480, 860 + RADIO], ms: 500 }]);
+      return gesture.apply(null, [r.ms].concat(r.puntos));
     },
   },
   {
@@ -129,11 +138,35 @@ function capturar() {
 }
 
 function desplazamiento(antes, despues) {
-  var parche = images.clip(antes, PARCHE.x, PARCHE.y, PARCHE.w, PARCHE.h);
-  var donde = images.findImage(despues, parche, { threshold: 0.8 });
-  parche.recycle();
-  if (!donde) return null;
-  return { dx: donde.x - PARCHE.x, dy: donde.y - PARCHE.y };
+  try {
+    return buscarSuelo(antes, despues);
+  } catch (e) {
+    anotar('no se pudo medir: ' + e);
+    return null;
+  }
+}
+
+function buscarSuelo(antes, despues) {
+  for (var k = 0; k < PARCHES.length; k += 1) {
+    var p = PARCHES[k];
+    var parche = images.clip(antes, p.x, p.y, p.w, p.h);
+    var donde = images.findImage(despues, parche, { threshold: 0.7 });
+    parche.recycle();
+    if (donde) return { dx: donde.x - p.x, dy: donde.y - p.y, parche: k + 1 };
+  }
+  return null;
+}
+
+// JPG y no PNG: en AutoJS6 6.8.0, `images.save` en PNG con calidad < 100 pide
+// el plugin «Image Quantization», que el móvil no tiene, y la sonda moría en la
+// primera captura (2026-11-26). Y guardar nunca corta la sonda: si falla, se
+// anota y se sigue, porque la medida ya está hecha en memoria.
+function guardar(imagen, nombre) {
+  try {
+    images.save(imagen, files.join(CARPETA, nombre), 'jpg', 90);
+  } catch (e) {
+    anotar('no se pudo guardar ' + nombre + ': ' + e);
+  }
 }
 
 files.ensureDir(files.join(CARPETA, 'x'));
@@ -180,18 +213,18 @@ for (var i = 0; i < VARIANTES.length; i += 1) {
 
   var mov = antes && despues ? desplazamiento(antes, despues) : null;
   var texto = mov
-    ? 'cámara movida (' + mov.dx + ', ' + mov.dy + ') px, ' + Math.round(Math.sqrt(mov.dx * mov.dx + mov.dy * mov.dy)) + ' px'
+    ? 'cámara movida (' + mov.dx + ', ' + mov.dy + ') px (parche ' + mov.parche + '), ' + Math.round(Math.sqrt(mov.dx * mov.dx + mov.dy * mov.dy)) + ' px'
     : 'no se encontró el suelo en la captura «después» (se movió mucho, o no hay captura)';
   anotar(v.id + ' · devolvió ' + devuelto + ' · duró ' + ms + ' ms · ' + texto);
   anotar('   ' + v.que);
 
   if (antes) {
-    images.save(antes, files.join(CARPETA, (i + 1) + '-' + v.id + '-antes.png'), 'png', 90);
-    antes.recycle();
+    guardar(antes, (i + 1) + '-' + v.id + '-antes.jpg');
+    try { antes.recycle(); } catch (e) { /* images.save puede haberla liberado ya */ }
   }
   if (despues) {
-    images.save(despues, files.join(CARPETA, (i + 1) + '-' + v.id + '-despues.png'), 'png', 90);
-    despues.recycle();
+    guardar(despues, (i + 1) + '-' + v.id + '-despues.jpg');
+    try { despues.recycle(); } catch (e) { /* images.save puede haberla liberado ya */ }
   }
 }
 
