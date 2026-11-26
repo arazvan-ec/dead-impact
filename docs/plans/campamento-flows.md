@@ -187,6 +187,9 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 
 ### PR-4a · Grabador de rutas desde la burbuja
 
+- [ ] Sonda: `tools/sonda-caminar.js` (2026-11-26), tras ver en el móvil que
+      los 43 gestos del grabador no movieron al personaje. Mide qué forma de
+      gesto mueve de verdad. El grabador se corrige con ese dato.
 - [x] Depende de: PR-2.
 - [x] Forma de los datos (se fija antes de la lógica):
       `Route = { id, title, steps: [{ dir: {dx, dy}, ms }] }`, un fichero por
@@ -223,6 +226,10 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 
 ### PR-3 · Flujo «Campamento v1» escrito a mano (caso real)
 
+- [ ] Sonda: `tools/sonda-panel-estacion.js`, con el panel de una estación
+      abierto. Mide si el OCR lee el título y las filas «Se puede crear: N», y si
+      tocar una fila y leer el botón distingue «Crear» de «Acelerar». Va después
+      de que `tools/sonda-caminar.js` diga qué gesto mueve al personaje.
 - [ ] Depende de: PR-0 y PR-2, y de las capturas del owner (ver Preguntas
       abiertas).
 - [ ] Ficheros: `data/flows/campamento.json`,
@@ -244,6 +251,8 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 
 ### PR-4 · Grabador de flujos desde el juego (Tarea 2)
 
+- [ ] Sonda: la que necesite el grabador de nodos (recorte + toque en el
+      juego). Se define cuando PR-3 haya medido cómo se reconoce cada pantalla.
 - [ ] Depende de: PR-3. El formato tiene que haber aguantado un caso real antes
       de grabarlo.
 - [ ] Ficheros: `src/core/recorder-machine.js` (modo «flujo»: cada nodo
@@ -285,6 +294,8 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 
 ### PR-6 · `matchFeatures` para no depender de la resolución (Tarea 3b)
 
+- [ ] Sonda: una línea en el móvil, `typeof images.matchFeatures`. Si no es
+      una función en la 6.8.0, PR-6 sigue aplazado.
 - [ ] Depende de: PR-5 (mismo fichero, `screen.js`).
 - [ ] Ficheros: `src/autojs/screen.js` y sus tests.
 - [ ] Cambio: el kind `features` usa `images.matchFeatures`. Una plantilla

@@ -23,6 +23,29 @@ tiene que cambiar, el cambio va en un plan nuevo de `docs/plans/`. Las normas
 de coordinación de sesiones en paralelo de la etapa flywheel están en
 `docs/flywheel-legacy/coordinacion.md`.
 
+## Ciclo de desarrollo: la premisa se prueba en el móvil antes de construir
+
+Regla del owner desde el 2026-11-26. Ese día se construyeron ~2000 líneas (un
+grabador de rutas con su panel) encima de una suposición que nadie había medido
+en el móvil —que `gesture(600, centro, borde)` mueve al personaje— y el
+personaje no se movió. Desde entonces:
+
+1. **Primero la premisa.** Antes de una funcionalidad, una sonda corta en
+   `tools/sonda-<tema>.js` que prueba solo lo esencial en el móvil (para
+   caminar: «un paso con el gesto A y otro con el gesto B»).
+2. **La sonda da ojos.** Guarda capturas antes y después de cada acción, más un
+   `resumen.txt`, en `Pictures/dead-impact-sonda/` del móvil (sale en la
+   galería, fácil de pasar). Claude mide en las capturas; no depende de que el
+   owner describa lo que vio.
+3. **Un cambio pequeño por ZIP**, con su sonda. Nada de varias funcionalidades
+   grandes a la vez.
+4. **Solo se construye encima de lo medido.** Si la sonda falla, se arregla la
+   base, no lo de arriba.
+
+Cada PR de un plan (`docs/plans/*.md`) que aún no ha empezado lleva una casilla
+`Sonda:` con la premisa que hay que medir antes de escribir su código. Lo exige
+`test/plan-sondas.test.js`.
+
 ## Verificación: nada llega al móvil sin estas tres puertas
 
 Regla del owner desde el 2026-11-26, tras mandar al móvil un grabador de rutas
