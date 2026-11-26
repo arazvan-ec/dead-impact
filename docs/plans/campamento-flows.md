@@ -54,8 +54,12 @@ ramas en el código. El primer candidato es el indicador de «disponible», el
 último es «nada que hacer, volver». Un nodo sin `next` termina el flujo.
 
 La máquina es un reducer puro `step(state, event, now)`, igual que
-`task-machine.js`. Eventos: `FRAME(matches)`, `TICK`, `KILL`. Efectos: `TAP`,
-`SWIPE`, `BACK`, `SLEEP`, `STOP(reason)`, `NODE(id)`.
+`task-machine.js`. Eventos: `FRAME(hits)`, `TICK`, `KILL`. Efectos: `TAP`,
+`SWIPE`, `WALK`, `BACK`, `SLEEP`, `STOP(reason)`, `NODE(id)`. Qué reconocer lo
+dice el helper puro `candidates(state)`, que el runner consulta antes de
+capturar. `timeoutMs` y `onTimeout` solo son obligatorios en nodos con `next`
+(y `timeoutMs` también en `start`). Un nodo de rescate (entrado por
+`onTimeout`) no puede hacer `tap at:'match'`, porque no hay match.
 
 ## PRs en orden de aterrizaje
 
@@ -91,20 +95,21 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 
 ### PR-1 · `flow-machine` y su validador (Tarea 1, núcleo)
 
-- [ ] Depende de: nada.
-- [ ] Ficheros: `src/core/flow-machine.js`, `src/core/flow-validate.js`,
+- [x] Depende de: nada.
+- [x] Ficheros: `src/core/flow-machine.js`, `src/core/flow-validate.js`,
       `test/flow-machine.test.js`, `test/flow-validate.test.js`.
-- [ ] Cambio: el reducer con la forma de datos de arriba. El validador rechaza
+- [x] Cambio: el reducer con la forma de datos de arriba. El validador rechaza
       un `start` inexistente, un `next` que apunta a un nodo que no existe, un
       `onTimeout` colgante, un nodo inalcanzable y un `target` sin entrada en
       targets.
-- [ ] Resultado visible: un flujo de prueba de tres edificios recorre los nodos
+- [x] Resultado visible: un flujo de prueba de tres edificios recorre los nodos
       en el orden esperado con frames simulados.
-- [ ] Unit: casos para «gana el primer candidato», el timeout que lleva a
+- [x] Unit: casos para «gana el primer candidato», el timeout que lleva a
       `onTimeout`, `KILL` que para en cualquier nodo, `maxSteps` y
       `maxRuntimeMs`, un nodo terminal y `abort`.
-- [ ] Live: n/a (núcleo puro). Se prueba en vivo dentro de PR-2.
-- [ ] Perf: n/a.
+- [x] Live: n/a (núcleo puro). Se prueba en vivo dentro de PR-2.
+- Hecho el 2026-11-26: 36 tests nuevos (suite 684 → 720).
+- [x] Perf: n/a.
 
 ### PR-2 · Ejecutar flujos en el móvil: selector y kill-switch (Tarea 1, runtime)
 
@@ -122,6 +127,9 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
       parada.
 - [ ] Unit: el flow-runner con el doble de `screen`/`tapper`, y que el watcher
       no emite taps mientras un flujo está activo.
+- Trampa: tras la acción de un nodo hay que dejar asentarse la pantalla antes
+  de la siguiente captura. Si no, el frame viejo puede reconocer un candidato
+  que en realidad ya no está.
 - [ ] Live (owner): un flujo de dos nodos, «abrir ahumadero → crear y cerrar»,
       en `dryRun` y luego real. Pasa si el log muestra la secuencia de nodos y
       bajar volumen lo para en menos de 1 s.
