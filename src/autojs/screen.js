@@ -18,10 +18,15 @@
 // cuesta tiempo de CPU en el bucle de escaneo.
 const UMBRAL_SUELO = 0.5;
 
-// Cuantas veces se re-pide la proyeccion de captura antes de rendirse. La
-// proyeccion es POR HILO (ver `capture`), y hoy capturan dos: el bucle y el
-// worker de efectos del grabador. El tope existe para que una captura rota de
-// verdad no dispare el dialogo del sistema una vez por frame.
+// Cuantas re-peticiones de la proyeccion de captura SEGUIDAS sin recuperar la
+// captura se aguantan antes de rendirse. La proyeccion es POR HILO (ver
+// `capture`) y cada hilo nuevo que captura —cada ▶, cada flujo— empieza
+// fallando una vez a proposito: esa primera re-peticion es el camino sano, y
+// al recuperar la captura el contador vuelve a 0. El tope existe solo para el
+// bucle de verdad: un permiso denegado, o una proyeccion que sigue muerta tras
+// re-pedirla, no puede sacar el dialogo del sistema una vez por frame. Antes el
+// contador era por proceso y no se reiniciaba: tres arranques y la captura
+// moria hasta reiniciar AutoJS6.
 const MAX_REPETICIONES_PERMISO = 3;
 
 // createScreen({log}) -> {capture, match, matchText, regionDiff, stats, release}
@@ -33,7 +38,8 @@ function createScreen(deps) {
   // asegurada. Estas SÍ se reciclan, en `release()`.
   const plantillas = {};
 
-  // Veces que se ha re-pedido la proyeccion (ver `trasFallarLaCaptura`).
+  // Re-peticiones de la proyeccion SIN recuperar la captura, seguidas (ver
+  // `trasFallarLaCaptura`). Se pone a 0 al recuperarla.
   let repeticiones = 0;
   // Frames perdidos SIN excepción, seguidos. Se cuentan porque ese camino no
   // decía nada y es el que más caro sale (ver `capture`).
@@ -196,6 +202,9 @@ function createScreen(deps) {
       if (frame) {
         registrar('screen: captura recuperada tras pedir la proyección en este hilo');
         rendidosSeguidos = 0;
+        // Recuperar es lo que distingue un hilo nuevo de una proyeccion rota:
+        // el presupuesto es para los fallos seguidos, no para los arranques.
+        repeticiones = 0;
       }
       return frame ? frame : null;
     } catch (segundo) {

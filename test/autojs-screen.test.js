@@ -492,6 +492,59 @@ test('capture: deja de re-pedir tras unos cuantos intentos', () => {
   });
 });
 
+// El presupuesto es para los fallos SEGUIDOS, no para los arranques. Cada hilo
+// nuevo que captura (cada ▶, cada flujo) falla su primera captura a propósito y
+// la recupera re-pidiendo la proyección: eso no puede gastar nada. Con el
+// contador por proceso, el cuarto arranque dejaba la captura muerta hasta
+// reiniciar AutoJS6.
+test('capture: muchos hilos nuevos seguidos siguen capturando, cada uno con su re-petición', () => {
+  const frame = mocks.crearImagen({ width: 2, height: 2 });
+  let hiloNuevo = false;
+  conMocks({
+    // Un hilo nuevo falla en su primera captura y luego va bien.
+    captureScreen: function () {
+      if (hiloNuevo) {
+        hiloNuevo = false;
+        throw new Error('Don\'t re-use the resultData to retrieve the same projection instance');
+      }
+      return frame;
+    },
+  }, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+
+    for (let arranque = 0; arranque < 10; arranque += 1) {
+      hiloNuevo = true;
+      assert.ok(screen.capture() === frame, `el arranque ${arranque + 1} se quedó sin captura`);
+      assert.ok(screen.capture() === frame);
+    }
+    assert.equal(spies.images.requestScreenCapture, 10, 'una re-petición por hilo nuevo');
+  });
+});
+
+// Y el tope sigue valiendo para lo que lo justifica: una proyección denegada o
+// muerta no recupera nunca, así que ahí los fallos sí se acumulan. Que los hilos
+// sanos de antes no lo vacíen es el mismo contrato visto del otro lado.
+test('capture: denegaciones seguidas siguen parando en el tope aunque antes hubiera hilos sanos', () => {
+  const frame = mocks.crearImagen({ width: 2, height: 2 });
+  let rota = false;
+  conMocks({
+    captureScreen: function () {
+      if (rota) throw new Error('Cannot create VirtualDisplay with non-current MediaProjection');
+      return frame;
+    },
+    requestScreenCapture: () => !rota,
+  }, (spies) => {
+    const screen = cargarScreen().createScreen({ log: spies.log });
+    for (let i = 0; i < 5; i += 1) screen.capture();
+
+    rota = true;
+    for (let i = 0; i < 20; i += 1) assert.equal(screen.capture(), null);
+
+    assert.equal(spies.images.requestScreenCapture, 3,
+      'un permiso denegado no puede sacar el diálogo del sistema una vez por frame');
+  });
+});
+
 // Y tampoco puede escribir una línea por frame. Con la proyección muerta el
 // bucle pasa por aquí unas 11 veces por segundo, y el log del owner del
 // 2026-09-17 llegó con 375 frames y nada entre latidos: cuando el único
