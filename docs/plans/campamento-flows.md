@@ -39,8 +39,14 @@ Action     = { kind: 'none' }
            | { kind: 'tap', at: 'match' | {x, y} }
            | { kind: 'sequence', steps: [{x, y, waitMs}] }
            | { kind: 'swipe', from: {x, y}, to: {x, y}, ms }
+           | { kind: 'walk', dir: {dx, dy}, ms }      // joystick: mantener y arrastrar
            | { kind: 'back' }
 ```
+
+`walk` existe porque el Campamento es un mundo 3D que se recorre con joystick,
+no un menú (`docs/research/dead-impact-juego.md` §3). El runner lo traduce a un
+`gesture(ms, centro, centro + dir·radio)` sobre el joystick. El centro y el
+radio son ajustes de `settings.js`.
 
 Por qué `next` es una **lista ordenada** y no un solo destino: así se expresa
 «si este edificio tiene algo disponible, hazlo; si no, pasa al siguiente» sin
@@ -72,6 +78,8 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 - [ ] Ficheros: `src/config/targets.js` (solo `threshold`) y `docs/DEVICE-SETUP.md`.
 - [ ] Cambio: el `threshold` de `craft-and-close-smoker` sale de un
       `similarity` medido, no del valor por defecto.
+- [ ] En la misma sesión: las capturas de §Capturas de
+      `docs/research/dead-impact-juego.md`.
 - [ ] Resultado visible: en el log hay dos pasadas de 30 s, una con el ahumadero
       abierto y otra cerrado, con sus `similarity`, y después un tap real con
       `dryRun` apagado que crea y cierra.
@@ -102,7 +110,7 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 
 - [ ] Depende de: PR-1.
 - [ ] Ficheros: `src/autojs/flow-runner.js` (bucle: captura, reconocer
-      candidatos y aplicar efectos), `src/autojs/overlay.js` (botón «Flujos» en
+      candidatos y aplicar efectos, incluido `walk` sobre el joystick), `src/autojs/overlay.js` (botón «Flujos» en
       la burbuja con la lista de `data/flows/*.json`), `src/autojs/store-fs.js`
       (leer flujos), `main.js` (cableado), y los tests de cada uno.
 - [ ] Cambio: el owner elige un flujo en la burbuja y se ejecuta. El watcher
@@ -128,9 +136,12 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 - [ ] Ficheros: `data/flows/campamento.json`,
       `assets/templates/camp-*@2316x1080.png` y `src/config/targets.js`
       (targets de los edificios).
-- [ ] Cambio: la ronda por los edificios. Para cada uno: tocar el edificio, y
-      según lo que haya, «disponible» → acción, o si no, cerrar. Después el
-      siguiente edificio.
+- [ ] Cambio: la ronda por los edificios. Para cada uno: caminar hasta la
+      estación (`walk`) hasta que aparezca el título de su panel, y según lo que
+      haya, «disponible» → acción, o si no, cerrar. Después la siguiente. La
+      v1 cubre solo las estaciones más cercanas al spawn. Antes de caminar se
+      comprueba si el botón «Craft» del HUD abre las recetas sin moverse: si es
+      así, la ronda pasa a ser de menús y `walk` sobra.
 - [ ] Resultado visible: desde el Campamento, una pulsación recorre todos los
       edificios y vuelve.
 - [ ] Unit: el validador acepta el JSON, y un test de humo con frames grabados
@@ -183,18 +194,26 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
 - [ ] Perf: ms por match frente a la plantilla normal (base primero). Falla si
       supera 3×.
 
-## Preguntas abiertas (solo el owner puede responderlas)
+## Lo que ya se sabe del juego
 
-1. ¿El Campamento es **una pantalla fija** o hay que desplazarse para ver
-   todos los edificios? Si hay desplazamiento, la acción `swipe` deja de ser
-   opcional.
-2. Lista de edificios y, en cada uno, **qué significa «disponible»**: ¿un icono
-   o un «!» encima del edificio en el mapa, o hay que entrar para saberlo?
-3. En cada edificio, **qué botón** es «usar materiales» o «recoger», y cómo se
-   cierra.
-4. Capturas **sin anotar** (sin círculos ni trazos) de: el Campamento, y de cada
-   edificio con algo disponible y sin nada disponible. Una captura anotada ya
-   desplazó un tap 132 px (ver el comentario de `craft-and-close-smoker`).
+Investigado el 2026-11-26 en `docs/research/dead-impact-juego.md`, con fuente o
+etiqueta de inferido en cada dato. Lo que cambia el plan:
+
+- El Campamento se **recorre a pie con joystick** (inferido, fiabilidad alta).
+  De ahí la acción `walk`.
+- Cada estación abre un panel con título «NOMBRE • NIVEL», receta y un botón de
+  acción ancho. El nombre del título es el reconocedor de «estoy en X».
+- La lista completa de edificios y cómo se ve «listo» **no está publicada en
+  ningún sitio**. Solo sale de capturas del móvil.
+- **Riesgo de cuenta.** La EULA (§6.2.4, comprobada en deadimpact.com/di_license)
+  prohíbe «automation software, bots», con castigo hasta el bloqueo permanente.
+  No consta ningún baneo público por auto-clicker. Mitigación: jitter en tiempo
+  y posición (ya está en `humanize.js`), límites `maxRuntimeMs`/`maxSteps`, sin
+  bucles nocturnos y sin PvP. La decisión de asumirlo es del owner.
+
+Las capturas que faltan van juntas en la sesión de móvil de PR-0, en la lista
+de §Capturas del informe. Después ya no hace falta explicar nada: el grabador
+(PR-4) captura el resto jugando.
 
 ## Lo que queda sin probar
 
