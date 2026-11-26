@@ -5,7 +5,7 @@
 // lista de EFECTOS; ejecutarlos es cosa de los adaptadores, nunca de aqui.
 //
 // Las reglas 1-6 y su orden de evaluacion estan en
-// `docs/specs/overlay-config-mode.plan.md` §Contratos entre streams
+// `docs/flywheel-legacy/specs/overlay-config-mode.plan.md` §Contratos entre streams
 // → `src/core/recorder-machine.js`.
 //
 // La maquina NO conoce el store: el id de la automatizacion llega dentro del
@@ -53,7 +53,7 @@ function textoDeSiguientePunto(numero) {
   return '2/3 · Punto ' + numero + ': toca donde hay que pulsar despues';
 }
 
-// El techo de pasos de una secuencia. La fuente es `docs/DATA.md`
+// El techo de pasos de una secuencia. La fuente es `docs/flywheel-legacy/DATA.md`
 // §Schema (2..8 pasos) y quien lo VALIDA es `config-validate`, asi que este 8
 // es una segunda copia del mismo numero. No se importa de alli porque ese
 // fichero se esta escribiendo en paralelo (Stream A) y hoy no exporta el

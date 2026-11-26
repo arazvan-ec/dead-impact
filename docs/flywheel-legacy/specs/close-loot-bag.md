@@ -1,3 +1,7 @@
+<!-- origen: flywheel-legacy -->
+> **Origen: flywheel (legado).** Escrito con el proceso anterior y congelado el
+> 2026-11-26. Sirve de referencia; el trabajo nuevo va en `docs/plans/` (pstack).
+
 # Spec: close-loot-bag — cerrar la bolsa de loot automáticamente
 
 **Slug:** close-loot-bag · **Created:** 2026-09-07 · **Status:** código completo y pilar 2 cerrado — Jobs 0–6 cerrados (0–5 el 2026-09-08 en #23; Job 6 el 2026-09-09: contrato `add-tap-task` ensayado con `/flywheel-run` — el ensayo es el que produjo su revisión siguiente, y la versión viva la dice el frontmatter del contrato). **No queda nada automatizable en desktop**: el siguiente paso es el Job 7 en el dispositivo (#11, owner) — plantilla PNG real, calibrar `region` y `fallback`, fijar `threshold` — y solo después `/flywheel-compound` con el log real · **Backlog:** docs/BACKLOG.md
@@ -28,7 +32,7 @@ tecla física (`events.observeKey`), empaquetado APK.
 
 | Entidad | Campos clave | Relación |
 | --- | --- | --- |
-| target | ver Schema en `docs/DATA.md` (canónico del schema persistido) | registrado en `src/config/targets.js`; su PNG en `assets/templates/` |
+| target | ver Schema en `docs/flywheel-legacy/DATA.md` (canónico del schema persistido) | registrado en `src/config/targets.js`; su PNG en `assets/templates/` |
 | task | targetId, regla verify ("el target desaparece tras el tap"), overrides de stops | `src/tasks/<id>.js`; consume un target |
 | match | point {x,y} nativo, similarity | producido por el adaptador screen; consumido por target-resolver |
 | tap resuelto | point, source: 'template'\|'fallback', durationMs | salida de target-resolver; ejecutado por tapper |
@@ -135,7 +139,7 @@ inyectados; solo `src/autojs/` toca globals AutoJS6.
   infinito.
 - Memoria: reciclar plantillas al cerrar; jamás el Image de `captureScreen()`.
 - Sin secretos ni red: el proyecto no hace peticiones.
-- Idempotencia de datos según `docs/DATA.md` (clave target-id).
+- Idempotencia de datos según `docs/flywheel-legacy/DATA.md` (clave target-id).
 
 ## Success metric
 

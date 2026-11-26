@@ -1,7 +1,7 @@
 'use strict';
 
 // Registro de targets de automatización, indexado por target-id. Schema
-// canónico en `docs/DATA.md`.
+// canónico en `docs/flywheel-legacy/DATA.md`.
 //
 // Coordenadas (`region`, `fallback`) en la baseResolution de `settings.js`
 // (1080x2400). `cooldownMs` y `fallbackAfterMisses` solo se declaran aquí si

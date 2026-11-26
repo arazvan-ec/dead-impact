@@ -1,3 +1,7 @@
+<!-- origen: flywheel-legacy -->
+> **Origen: flywheel (legado).** Escrito con el proceso anterior y congelado el
+> 2026-11-26. Sirve de referencia; el trabajo nuevo va en `docs/plans/` (pstack).
+
 # DATA.md — estrategia de persistencia de dead-impact
 
 ## Store

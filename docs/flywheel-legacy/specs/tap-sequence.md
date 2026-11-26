@@ -1,3 +1,7 @@
+<!-- origen: flywheel-legacy -->
+> **Origen: flywheel (legado).** Escrito con el proceso anterior y congelado el
+> 2026-11-26. Sirve de referencia; el trabajo nuevo va en `docs/plans/` (pstack).
+
 # Spec: tap-sequence — una automatización que pulsa varios puntos en orden
 
 **Slug:** tap-sequence · **Created:** 2026-09-16 · **Status:** **IMPLEMENTADO y VERIFICADO** (2026-09-16) — las nueve tareas cerradas: T1 (schema) y T9 (guía) delegadas, Stream A (#57) y Stream B (#58) en paralelo, y la costura entre ambos cosida por la coordinadora en `test/tap-sequence-costura.test.js`. `/flywheel-verify` en PASS: 664 tests verdes y los OCHO puntos de la métrica con su caso nominal. Falta lo que ningún test en Node puede dar: probarlo en el móvil. Siguiente: `/flywheel-compound` · **Backlog:** docs/BACKLOG.md
@@ -52,7 +56,7 @@ Out of scope (primer corte, y cada uno con su motivo):
 ## E — Entities
 
 El cambio de datos es UN campo en la entrada del store. Fuente canónica del
-schema: `docs/DATA.md` §Schema — este spec lo modifica, no lo copia.
+schema: `docs/flywheel-legacy/DATA.md` §Schema — este spec lo modifica, no lo copia.
 
 | Campo | Hoy | Con este spec |
 | --- | --- | --- |
@@ -123,7 +127,7 @@ en medio y los stops cuentan de verdad.
 
 | Fichero | Cambio |
 | --- | --- |
-| `docs/DATA.md` | `tapSequence` en §Schema, con sus invariantes |
+| `docs/flywheel-legacy/DATA.md` | `tapSequence` en §Schema, con sus invariantes |
 | `src/core/config-validate.js` | valida `tapSequence` y la exclusión con `tapAt`; normaliza los dos a una lista interna, para que la máquina tenga un solo camino |
 | `src/core/task-machine.js` | fase de secuencia, índice de paso, un TAP por step |
 | `src/core/recorder-machine.js` | captura N puntos de acción en vez de uno |

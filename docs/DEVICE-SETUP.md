@@ -244,7 +244,7 @@ puede leer antes de quedarse.
    una grabación que no arrancaría en el móvil se ve aquí antes de commitear.
 3. Commitea las dos cosas juntas: una entrada sin su PNG no detecta nada.
 4. Opcional: promover la automatización a la capa del repositorio
-   (`src/config/targets.js` + `src/tasks/`) siguiendo `docs/add-tap-task.md`.
+   (`src/config/targets.js` + `src/tasks/`) siguiendo `docs/flywheel-legacy/add-tap-task.md`.
    Solo merece la pena para las que quieras versionar y calibrar en serio; una
    grabación se queda perfectamente en la capa device.
 

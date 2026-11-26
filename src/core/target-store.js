@@ -9,7 +9,7 @@
 // que un registro device con un id del repo sea, por construcción, una capa de
 // ajustes (`{mode}` hoy, `threshold` mañana): no hay distinción
 // completo/parcial ni whitelist de campos. El schema persistido lo fija
-// `docs/DATA.md`; las reglas de política sobre él (qué campo puede
+// `docs/flywheel-legacy/DATA.md`; las reglas de política sobre él (qué campo puede
 // venir de qué capa) las fija `overlay-config-mode.plan.md` §Contratos.
 //
 // Aquí no hay `parse` ni `serialize`: el texto JSON lo toca solo `store-fs.js`,
@@ -86,7 +86,7 @@ function sourceOf(id, repoTargets) {
 //
 // Las dos capas comparten espacio de ids y forma de id, porque promocionar una
 // entrada grabada a `src/config/targets.js` es copiarla tal cual. La forma la
-// fija `docs/add-tap-task.md` §Rules regla 1: kebab-case,
+// fija `docs/flywheel-legacy/add-tap-task.md` §Rules regla 1: kebab-case,
 // 3–32 caracteres y `^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`.
 
 const MAX_ID = 32;

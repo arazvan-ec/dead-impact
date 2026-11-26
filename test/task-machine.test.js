@@ -2,7 +2,7 @@
 
 // Tabla de casos de `src/core/task-machine.js` — la máquina es la DUEÑA de la
 // política: decide hit, fallback y verify a partir de `cfg`. Las reglas 1–5
-// están en `docs/specs/close-loot-bag.plan.md` §Reglas de la
+// están en `docs/flywheel-legacy/specs/close-loot-bag.plan.md` §Reglas de la
 // máquina; aquí hay un caso por regla y un caso por `reason` del verify, no
 // ejemplos sueltos.
 
@@ -582,7 +582,7 @@ test('regla 5 fallback: no-diff (sin medida) y below-noise (medida corta) son di
 // asi que los dos ejes viajan separados: `anchor.space` dice en que espacio
 // esta el punto y `pendingVerify` con que criterio se juzga el tap.
 //
-// El contrato esta en `docs/specs/overlay-config-mode.plan.md`
+// El contrato esta en `docs/flywheel-legacy/specs/overlay-config-mode.plan.md`
 // §Tap grabado. `source` sobrevive solo para el log (`main.js:41`).
 
 const TAP_AT = { x: 864, y: 1560 };

@@ -1,3 +1,7 @@
+<!-- origen: flywheel-legacy -->
+> **Origen: flywheel (legado).** Escrito con el proceso anterior y congelado el
+> 2026-11-26. Sirve de referencia; el trabajo nuevo va en `docs/plans/` (pstack).
+
 # flywheel learnings
 
 ## gotcha: los layouts de AutoJS6 se escriben en dp y las ventanas se mueven en píxeles
@@ -42,7 +46,7 @@ en vez de en una divergencia silenciosa.
 
 ## gotcha: un contrato que reparte trabajo se comprueba en el commit, no en el árbol
 
-<!-- fw: type=gotcha; date=2026-09-16; files=docs/specs/tap-sequence.plan.md; spec=tap-sequence; branch=claude/repo-validation-demo-epjap2; evidence=`git log -S "## Streams" -- …plan.md` no devuelve nada aunque el mensaje de d929387 describe el reparto; lo detecto el propio hijo al arrancar y lo anoto en el issue #57 -->
+<!-- fw: type=gotcha; date=2026-09-16; files=docs/flywheel-legacy/specs/tap-sequence.plan.md; spec=tap-sequence; branch=claude/repo-validation-demo-epjap2; evidence=`git log -S "## Streams" -- …plan.md` no devuelve nada aunque el mensaje de d929387 describe el reparto; lo detecto el propio hijo al arrancar y lo anoto en el issue #57 -->
 
 La sección que declaraba el reparto existió en el árbol, se comprobó con `awk` y
 nunca llegó a ningún commit: el mensaje del commit la describía y su diff no la
@@ -150,7 +154,7 @@ arreglo no es mover el bucle sino pedir la proyeccion donde se usa.
 
 ## gotcha: cinco streams pueden cumplir el contrato cada uno y no conectar ninguno
 
-<!-- fw: type=gotcha; date=2026-09-13; files=main.js,src/autojs/overlay.js,test/autojs-overlay.test.js,docs/specs/overlay-config-mode.plan.md; spec=overlay-config-mode; branch=claude/plugin-update-job-6-mlnnl1; evidence=el e2e con modulos reales (F1) fallo en el primer intento con `Cannot read properties of undefined (reading 'minRectPx')`; las 33 notas de contrato de los cinco PRs no mencionaban ninguno de los cuatro fallos -->
+<!-- fw: type=gotcha; date=2026-09-13; files=main.js,src/autojs/overlay.js,test/autojs-overlay.test.js,docs/flywheel-legacy/specs/overlay-config-mode.plan.md; spec=overlay-config-mode; branch=claude/plugin-update-job-6-mlnnl1; evidence=el e2e con modulos reales (F1) fallo en el primer intento con `Cannot read properties of undefined (reading 'minRectPx')`; las 33 notas de contrato de los cinco PRs no mencionaban ninguno de los cuatro fallos -->
 
 Los cinco streams de `overlay-config-mode` cerraron en verde, con 493 tests y 33
 notas de «este contrato roza». Al juntar los módulos reales aparecieron **cuatro
@@ -190,7 +194,7 @@ exista.
 
 ## decision: un plan ya repartido se enriquece por columna, no renumerando sus tareas
 
-<!-- fw: type=decision; date=2026-09-09; files=docs/specs/close-loot-bag.plan.md,docs/specs/overlay-config-mode.plan.md; spec=overlay-config-mode; branch=claude/update-flywheel-plugin-i93ina; evidence=flywheel 0.39.0 fija el bloque `### T<n>` con `- route:`; los dos planes del repo son tablas con ids A1/C7/D3 citados por 16 issues, sus prompts de job y §Salvaguardas; `plan-route.sh` solo parsea el bloque -->
+<!-- fw: type=decision; date=2026-09-09; files=docs/flywheel-legacy/specs/close-loot-bag.plan.md,docs/flywheel-legacy/specs/overlay-config-mode.plan.md; spec=overlay-config-mode; branch=claude/update-flywheel-plugin-i93ina; evidence=flywheel 0.39.0 fija el bloque `### T<n>` con `- route:`; los dos planes del repo son tablas con ids A1/C7/D3 citados por 16 issues, sus prompts de job y §Salvaguardas; `plan-route.sh` solo parsea el bloque -->
 
 Al llegar el routing P27 (flywheel 0.39.0) los dos planes ya estaban aprobados y
 uno repartido en ocho sesiones. Adoptar el formato del skill al pie de la letra
@@ -219,7 +223,7 @@ pisa siempre.
 
 ## decision: un modo «solo observa» que no corre la máquina no puede enseñar lo que hay que verificar
 
-<!-- fw: type=decision; date=2026-09-09; files=docs/specs/overlay-config-mode.md,docs/specs/overlay-config-mode.plan.md; spec=overlay-config-mode; pr=26; branch=claude/simplify-pr-review-workflow-he9vpq; evidence=§R prometía «un dryRun por automatización», §A lo implementaba sin `step` y O.7.3 pedía el tap resuelto antes de armar la acción: sin `step` no se emite TAP, no se llama a `toTap` y no existe tap resuelto — criterio de aceptación irrealizable en el orden escrito -->
+<!-- fw: type=decision; date=2026-09-09; files=docs/flywheel-legacy/specs/overlay-config-mode.md,docs/flywheel-legacy/specs/overlay-config-mode.plan.md; spec=overlay-config-mode; pr=26; branch=claude/simplify-pr-review-workflow-he9vpq; evidence=§R prometía «un dryRun por automatización», §A lo implementaba sin `step` y O.7.3 pedía el tap resuelto antes de armar la acción: sin `step` no se emite TAP, no se llama a `toTap` y no existe tap resuelto — criterio de aceptación irrealizable en el orden escrito -->
 
 `detect` nació como observación pura (match, contador, sin `step`) por una
 optimización: ahorrar el `step` por frame. Pero el frame ya paga `screen.match`,
@@ -268,7 +272,7 @@ criterio de aceptación es lo que revela cuál de los dos es el que manda.
 
 ## pattern: un contrato copiado en un plan son N+1 copias, así que deduplicar es un gate de aprobación
 
-<!-- fw: type=pattern; date=2026-09-09; files=docs/specs/overlay-config-mode.plan.md,CLAUDE.md; spec=overlay-config-mode; pr=26; branch=claude/simplify-pr-review-workflow-he9vpq; evidence=/simplify (4 agentes) sobre el diff de #26: 6 contratos copiados de fuentes que ya los poseen, 3 escrituras de estado vivo y 1 cifra derivada falsa, en un plan que se reparte en 8 prompts de job -->
+<!-- fw: type=pattern; date=2026-09-09; files=docs/flywheel-legacy/specs/overlay-config-mode.plan.md,CLAUDE.md; spec=overlay-config-mode; pr=26; branch=claude/simplify-pr-review-workflow-he9vpq; evidence=/simplify (4 agentes) sobre el diff de #26: 6 contratos copiados de fuentes que ya los poseen, 3 escrituras de estado vivo y 1 cifra derivada falsa, en un plan que se reparte en 8 prompts de job -->
 
 `CLAUDE.md` fijaba «no duplicar contratos» mirando el salto issue→plan. El salto
 caro es el otro: **plan→sus fuentes**. Un contrato copiado en el plan lo heredan
@@ -290,7 +294,7 @@ suficiente; lo que sigue es la copia.
 
 ## gotcha: dos copias de una regla no se detectan releyendo el plan, sino comparándolas entre sí
 
-<!-- fw: type=gotcha; date=2026-09-09; files=docs/specs/overlay-config-mode.plan.md; spec=overlay-config-mode; pr=26; branch=claude/simplify-pr-review-workflow-he9vpq; evidence=§Store daba cfg.fallback.enabled = (target.fallback.enabled === true) y §config-validate (target.fallback && target.fallback.enabled) === true para la misma regla; y «los 451 tests de runner.test.js» son 20 tests en 451 líneas (node --test → # tests 20; wc -l → 451), contra los 166 de la suite que el propio plan cita -->
+<!-- fw: type=gotcha; date=2026-09-09; files=docs/flywheel-legacy/specs/overlay-config-mode.plan.md; spec=overlay-config-mode; pr=26; branch=claude/simplify-pr-review-workflow-he9vpq; evidence=§Store daba cfg.fallback.enabled = (target.fallback.enabled === true) y §config-validate (target.fallback && target.fallback.enabled) === true para la misma regla; y «los 451 tests de runner.test.js» son 20 tests en 451 líneas (node --test → # tests 20; wc -l → 451), contra los 166 de la suite que el propio plan cita -->
 
 El plan de overlay-config-mode enunciaba la regla «`fallback` ausente =
 deshabilitado» en dos secciones, y las dos copias ya habían divergido: una
@@ -336,7 +340,7 @@ que pasa por vacuidad.
 
 ## pattern: en un reparto por streams, lo que se rompe no son los contratos sino sus huecos
 
-<!-- fw: type=pattern; date=2026-09-08; files=docs/specs/close-loot-bag.plan.md; spec=close-loot-bag; pr=23; branch=claude/job-5-close-loot-bag-m69xs4; evidence=Job 5: el caso compuesto con los módulos reales de los 4 streams pasó a la primera; de las 7 notas de contrato abiertas, 4 se ratificaron sin tocar código y 3 exigieron cambio -->
+<!-- fw: type=pattern; date=2026-09-08; files=docs/flywheel-legacy/specs/close-loot-bag.plan.md; spec=close-loot-bag; pr=23; branch=claude/job-5-close-loot-bag-m69xs4; evidence=Job 5: el caso compuesto con los módulos reales de los 4 streams pasó a la primera; de las 7 notas de contrato abiertas, 4 se ratificaron sin tocar código y 3 exigieron cambio -->
 
 Cuatro sesiones en paralelo contra los contratos del plan compusieron a la
 primera: firmas, formas de datos y reglas de la máquina encajaron sin ajustes.
@@ -358,7 +362,7 @@ sí y entre local y web. La copia vendored cubre ambos entornos y se actualiza
 con `/flywheel-update`; el marketplace no debe re-habilitarse en este repo.
 
 ## decision: en DATA.md un write aterriza cuando está commiteado, no staged
-<!-- fw: type=decision; date=2026-09-07; files=docs/DATA.md; pr=1; branch=claude/autojs6-android-click-automation-erp4us; evidence=review de PR #1 (un write staged se pierde con git reset/stash) -->
+<!-- fw: type=decision; date=2026-09-07; files=docs/flywheel-legacy/DATA.md; pr=1; branch=claude/autojs6-android-click-automation-erp4us; evidence=review de PR #1 (un write staged se pierde con git reset/stash) -->
 
 El criterio «staged» del ejemplo upstream es insuficiente aquí: la convención
 del owner es commit atómico por cambio lógico, así que los `/flywheel-run`

@@ -8,7 +8,7 @@
 // bucle.
 //
 // Las reglas 1–9 y su orden están en
-// `docs/specs/overlay-config-mode.plan.md` §`src/core/watcher.js`.
+// `docs/flywheel-legacy/specs/overlay-config-mode.plan.md` §`src/core/watcher.js`.
 // Aquí hay un caso por regla, no ejemplos sueltos.
 //
 // Corre en Node 22: la norma de sintaxis de `test/rhino-compat` aplica a `src/`

@@ -1,3 +1,7 @@
+<!-- origen: flywheel-legacy -->
+> **Origen: flywheel (legado).** Escrito con el proceso anterior y congelado el
+> 2026-11-26. Sirve de referencia; el trabajo nuevo va en `docs/plans/` (pstack).
+
 # Plan: close-loot-bag — implementación en streams paralelos
 
 Spec: `close-loot-bag.md` (signed 2026-09-07). **Aprobar el plan = mergear el
@@ -230,7 +234,7 @@ el plugin añada. El routing es para el trabajo que se va a ejecutar: lo lleva
 
 | # | Tarea | Ficheros | Check local | TF |
 | --- | --- | --- | --- | --- |
-| 0.1 | Spec `Status:` → `in work — plan aprobado <fecha>; siguiente: Jobs 1–4 (#6 #7 #8 #9)` | `close-loot-bag.md` | `grep -q 'plan aprobado' docs/specs/close-loot-bag.md` | — |
+| 0.1 | Spec `Status:` → `in work — plan aprobado <fecha>; siguiente: Jobs 1–4 (#6 #7 #8 #9)` | `close-loot-bag.md` | `grep -q 'plan aprobado' docs/flywheel-legacy/specs/close-loot-bag.md` | — |
 | 0.2 | `run-tests.sh` = `cd` al repo + `exec node --test test/*.test.js` (en Node 22 `node --test test/` falla y trataría `test/mocks/*` como tests — comprobado 2026-09-08) + `test/rhino-compat.test.js` (grep de la sintaxis prohibida sobre `src/**/*.js`; pasa con `src/` vacío) | `run-tests.sh`, `test/rhino-compat.test.js` | `bash run-tests.sh` exit 0 y su TAP solo lista `*.test.js` | TF |
 | 0.3 | PR a `main` con `Closes #4`; al mergear, comentar en el epic que Jobs 1–4 quedan desbloqueados | — | PR mergeado | — |
 
@@ -261,7 +265,7 @@ el plugin añada. El routing es para el trabajo que se va a ejecutar: lo lleva
 | --- | --- | --- | --- | --- |
 | C1 | `validate`: config válida → ok; un test por invariante estática con su mensaje | `src/core/config-validate.js`, `test/config-validate.test.js` | `node --test test/config-validate.test.js` | TF |
 | C2 | `effective`: merge por capas (`task.stops` y `target.cooldownMs` pisan defaults); `task.stops.maxConsecutiveMisses` por debajo del fallback → error; verify desconocido → error; `targetId` ≠ id → error | ídem | ídem | TF |
-| C3 | `settings.js` (defaults del contrato) + `targets.js` (`close-loot-bag`, coords placeholder marcadas, `fallback.enabled: false`) + DATA.md: registro task `{targetId, verify, stops?}` en `src/tasks/<id>.js` | `src/config/settings.js`, `src/config/targets.js`, `docs/DATA.md` | `node -e 'require("./src/config/settings");require("./src/config/targets")'` exit 0 | — |
+| C3 | `settings.js` (defaults del contrato) + `targets.js` (`close-loot-bag`, coords placeholder marcadas, `fallback.enabled: false`) + DATA.md: registro task `{targetId, verify, stops?}` en `src/tasks/<id>.js` | `src/config/settings.js`, `src/config/targets.js`, `docs/flywheel-legacy/DATA.md` | `node -e 'require("./src/config/settings");require("./src/config/targets")'` exit 0 | — |
 | C4 | Test de salvaguardas sobre la config real: `validate(settings, targets).ok`, `dryRun === true`, cada `fallback.enabled === false`, 3 stops > 0; suite verde; PR con `Closes #8` | `test/config.test.js` | `bash run-tests.sh` exit 0 | TF |
 
 ### Job 4 — Stream D: adaptadores AutoJS6 + ficheros de dispositivo (`src/autojs/*`, `test/mocks/`, `docs/DEVICE-SETUP.md`, `project.json`, `assets/templates/README.md`)

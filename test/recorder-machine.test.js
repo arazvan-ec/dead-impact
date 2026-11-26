@@ -2,7 +2,7 @@
 
 // Tabla de casos de `src/core/recorder-machine.js` — la maquina PURA de la
 // grabacion, gemela de `task-machine.js`. Las reglas 1-6 y su orden de
-// evaluacion estan en `docs/specs/overlay-config-mode.plan.md`
+// evaluacion estan en `docs/flywheel-legacy/specs/overlay-config-mode.plan.md`
 // §Contratos entre streams → `src/core/recorder-machine.js`; aqui hay un caso
 // por regla, no ejemplos sueltos.
 //
@@ -598,7 +598,7 @@ test('B5: step no muta el state ni con el state congelado recursivamente', () =>
 //
 // Spec §O.4: la maquina captura N puntos, con el evento de «ya esta» que cierra
 // la lista y el rechazo de la secuencia de un solo punto —eso es un `tapAt`, no
-// una secuencia—. El schema del campo vive en `docs/DATA.md`.
+// una secuencia—. El schema del campo vive en `docs/flywheel-legacy/DATA.md`.
 
 // Dos puntos FUERA del recuadro [672, 1344, 384, 432]: el overlay traduce a
 // `null` todo toque dentro, asi que un punto de secuencia es siempre uno de

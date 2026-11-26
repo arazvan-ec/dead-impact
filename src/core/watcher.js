@@ -12,7 +12,7 @@
 // frame y quién está vencida en cada vuelta.
 //
 // El contrato —reglas 1 a 9, en ese orden— está en
-// `docs/specs/overlay-config-mode.plan.md` §`src/core/watcher.js`.
+// `docs/flywheel-legacy/specs/overlay-config-mode.plan.md` §`src/core/watcher.js`.
 // `main.js` resuelve `effective` + `scaleRect` UNA vez por id y los inyecta ya
 // listos en `automations: [{id, cfg, regionDev}]`; `deviceRes` es único para
 // todo el run y por eso va en la raíz.

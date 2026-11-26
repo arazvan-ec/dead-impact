@@ -5,7 +5,7 @@
 // runner solo ejecuta las acciones que ella devuelve y no sabe nada de umbrales.
 //
 // Las reglas 1-5 y su orden de evaluación están en
-// `docs/specs/close-loot-bag.plan.md` §Reglas de la máquina.
+// `docs/flywheel-legacy/specs/close-loot-bag.plan.md` §Reglas de la máquina.
 //
 // `cfg` viaja dentro del state: el contrato fija `step(state, event, now)` sin
 // cuarto argumento, y sin ver la configuracion la maquina no puede ser dueña de
@@ -62,7 +62,7 @@ function anclaDePaso(pasos, indice, match) {
 //
 // El hueco hasta el paso siguiente es el `waitMs` DEL SIGUIENTE, no el del que
 // acaba de darse: `waitMs` es lo que se espera ANTES de dar un paso
-// (`docs/DATA.md` §Schema, que es la fuente). De ahi que el
+// (`docs/flywheel-legacy/DATA.md` §Schema, que es la fuente). De ahi que el
 // `waitMs` del PRIMER paso no lo use nadie: no hay nada que esperar antes del
 // tap que dispara el hit. Tras el ultimo tampoco hay hueco que abrir, sino el
 // `cooldownMs` de siempre, que es lo que separa un tap de su verify.

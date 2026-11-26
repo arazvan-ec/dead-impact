@@ -1,3 +1,7 @@
+<!-- origen: flywheel-legacy -->
+> **Origen: flywheel (legado).** Escrito con el proceso anterior y congelado el
+> 2026-11-26. Sirve de referencia; el trabajo nuevo va en `docs/plans/` (pstack).
+
 # Plan: overlay-config-mode — implementación en streams paralelos
 
 Spec: `overlay-config-mode.md` (firmado 2026-09-08 con D1–D4 y A1, enmendado
@@ -493,7 +497,7 @@ avisa de que te dejaste uno.
 
 | # | Route | Tarea | Ficheros | Check local | TF |
 | --- | --- | --- | --- | --- | --- |
-| 0.2 | `haiku/low+delegate` | DATA.md: **mover** ahí el bloque de campos de §Store (DATA.md es el canónico y lo dice en su cabecera; §Store queda como puntero + sus tres reglas nuevas) + regla de sync móvil → repo + promoción opcional con `add-tap-task` | `docs/DATA.md` | `for k in tapAt baseResolution mode sync; do grep -q "$k" docs/DATA.md || exit 1; done` | — |
+| 0.2 | `haiku/low+delegate` | DATA.md: **mover** ahí el bloque de campos de §Store (DATA.md es el canónico y lo dice en su cabecera; §Store queda como puntero + sus tres reglas nuevas) + regla de sync móvil → repo + promoción opcional con `add-tap-task` | `docs/flywheel-legacy/DATA.md` | `for k in tapAt baseResolution mode sync; do grep -q "$k" docs/flywheel-legacy/DATA.md || exit 1; done` | — |
 | 0.3 | `haiku/low+delegate` | `data/targets.json` = `{}` trackeado + settings nuevos: `statusRefreshMs: 1000`, `regionMarginPx: 24`, `idleIntervalMs: 1000`, `minRectPx: 24`, `defaultThreshold: 0.85`, `defaultActionName: 'Pulsar automáticamente'`, `deviceStorePath: 'data/targets.json'` (sin `templatesDir`: la ruta la construye la regla 5 y la convención vive en `assets/templates/README.md` — un ajuste que nadie lee nace ya divergido) | `data/targets.json`, `src/config/settings.js` | `node -e 'JSON.parse(require("fs").readFileSync("data/targets.json","utf8"))'`; `bash run-tests.sh` exit 0 | — |
 | 0.4a | `sonnet/medium` | Mocks I: `files.{read,write,exists,cwd,move,remove}` (FS en memoria), `dialogs.{confirm,rawInput}`, `ui.run` y `threads.start` inline, `images.save` | `test/mocks/autojs-globals.js`, `test/mocks.test.js` | `node --test test/mocks.test.js`: write → exists → read → move → read devuelve lo escrito | TF |
 | 0.4b | `sonnet/medium` | Mocks II: `floaty.{window,rawWindow}` con `setSize/setTouchable/setPosition/exitOnClose/close`, disparo de handlers, y el permiso de overlay (denegable) | ídem | ídem: disparar un handler de `rawWindow` y comprobar que llegó | TF |

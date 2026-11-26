@@ -2,7 +2,7 @@
 
 // AutoJS6 ejecuta `src/` sobre Rhino, que acepta ES5 + let/const, arrow
 // functions y template strings, pero no el resto de ES2015+. La norma está en
-// `docs/specs/close-loot-bag.plan.md` (§Norma de sintaxis) y aquí
+// `docs/flywheel-legacy/specs/close-loot-bag.plan.md` (§Norma de sintaxis) y aquí
 // se comprueba por grep sobre el fuente.
 //
 // La lista no es solo sintaxis: cae aquí todo lo que Rhino NO ejecuta como
