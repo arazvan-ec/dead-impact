@@ -308,10 +308,17 @@ consecuencias:
 Detalle y coordenadas en `docs/research/campamento-video.md`. Lo que cambia PR-3:
 
 - Joystick flotante: `walk` solo necesita un centro en la mitad izquierda.
-- Llegar a una estación = aparece el botón de mano (1728, 815). Se pulsa para
-  abrir el panel.
-- La producción terminada se recoge sola al acercarse: la ronda no tiene que
-  «recoger».
+- El botón de mano (1726, 810) abre el panel, pero **no indica a qué estación
+  se ha llegado**: aparece junto a cualquier cosa interactuable. Lo que dice
+  dónde estás es el título del panel, leído por OCR.
+- Si hay producción terminada, el primer toque de la mano la recoge y el panel
+  se abre con el segundo (visto una vez). El flujo toca la mano y, si en ~0,5 s
+  no ve un título, vuelve a tocar.
+- Rutas medidas en el vídeo (`docs/research/campamento-rutas.md`): Fundición →
+  Banco → Mesa → Almacén → Kyoko, con error de 25–45 px de vídeo. La de la
+  aparición a la Fundición tiene el primer tramo sin medir. Las estaciones
+  están a ~100 px unas de otras, así que un fallo puede abrir la de al lado: el
+  flujo comprueba el título y corrige.
 - «Disponible» = «Se puede crear: N» > 0 en una fila del panel (OCR, PR-5).
 - **Trampa:** con una receta en marcha, el botón «Crear» pasa a ser «Acelerar»
   (gasta gemas) **en el mismo sitio**. El nodo de crear se reconoce por el

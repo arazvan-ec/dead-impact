@@ -18,12 +18,14 @@ midió sobre una captura nativa en (2255, 59). Cuadra con 4 px de diferencia.
   (326, 780) y (456, 715). Para `walk` basta con fijar un centro dentro de esa
   zona. El placeholder actual de `settings.js` (330, 800) cae dentro.
 - **Nuevo:** cerca de una estación aparece un **botón de mano** («interactuar»)
-  en (1728, 815). No aparece lejos de ellas (`t01`). Es el reconocedor de «he
-  llegado a una estación» y el botón que abre su panel.
+  en (1728, 815). No aparece en terreno abierto (`t01`). **Corregido en
+  `campamento-rutas.md`:** aparece junto a cualquier cosa interactuable y no se
+  va entre estaciones cercanas, así que no sirve para saber a cuál has llegado.
 - **Nuevo:** sobre cada estación hay una **insignia de producción** con
   «hecho/total», por ejemplo «18/20» y «0/10» sobre el banco de carpintero
-  (`t09`, `t13`). Al acercarse se **recoge sola**: sale «+10 (10)» flotando
-  (`t09`). Recoger no necesita ningún toque.
+  (`t09`, `t13`). **Corregido en `campamento-rutas.md`:** no se recoge sola.
+  El primer toque de la mano recogió («+10», la insignia pasó de 18/20 a 0/10)
+  y el panel se abrió con el segundo. Visto una sola vez.
 - **Nuevo:** en cada fila del panel pone **«Se puede crear: N»**. Ese número es
   el indicador de «disponible» que faltaba, y se lee con OCR (PR-5).
 
@@ -70,8 +72,8 @@ flujo que pulse «Crear» a ciegas pulsaría «Acelerar». **Por eso el nodo de
 
 Para cada estación:
 
-1. Caminar (`walk`) hasta que aparezca el botón de mano. La producción
-   terminada se recoge sola al llegar.
+1. Caminar (`walk`) por tiempo. Si hay producción terminada, el primer toque
+   de la mano la recoge.
 2. Pulsar la mano y esperar el título del panel (por OCR o plantilla).
 3. Para cada fila con «Se puede crear: N» > 0: tocar la fila, subir la cantidad
    con «+» y pulsar el botón **solo si dice «Crear»**.
