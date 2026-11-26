@@ -78,9 +78,11 @@ module.exports = {
   // la cota de la latencia de ■ y de la tecla de bajar volumen.
   flowKillPollMs: 100,
 
-  // Joystick de caminar (acción `walk`), en píxeles del dispositivo. PLACEHOLDER
-  // — sin medir: es un punto plausible de la esquina inferior izquierda del juego
-  // en horizontal (2316x1080). Hay que ajustarlo sobre una captura del Campamento
-  // antes de fiarse de `walk`.
-  flowJoystick: { center: { x: 330, y: 800 }, radius: 150 },
+  // Joystick de caminar (acción `walk`), en píxeles del dispositivo (2316x1080).
+  // Medido sobre el vídeo del owner del 2026-11-26 (1030x480, factor 2,25): el
+  // joystick en reposo está centrado en (163, 347) y su aro mide ~58 px de
+  // radio. Es flotante (nace donde se apoya el dedo), así que basta con que el
+  // centro caiga en la mitad izquierda. Medido sobre vídeo comprimido, no sobre
+  // captura nativa: puede bailar unos píxeles. `docs/research/campamento-video.md`.
+  flowJoystick: { center: { x: 367, y: 781 }, radius: 130 },
 };

@@ -81,8 +81,12 @@ Al final, opcional: ir al cofre y pulsar «Disponer todo».
 
 ## Lo que el vídeo no enseña
 
-- Desde dónde se aparece al entrar en la base, y si es siempre el mismo sitio.
-  Sin eso, la primera caminata es a ciegas.
+- ~~Desde dónde se aparece al entrar en la base.~~ Resuelto con un segundo
+  vídeo de 5 s: se aparece siempre junto a la bruja y las calabazas, con la
+  camioneta roja a la derecha (el mismo sitio en los dos vídeos). Al entrar, el
+  minimapa enseña durante ~1 s la tarjeta «CAMPAMENTO · Solo»; después queda
+  «Toca para salir» bajo el minimapa, que sirve de reconocedor permanente de
+  «estoy en la base». El joystick en reposo está en (367, 781), radio ~130.
 - Las distancias entre estaciones en tiempo de joystick. Una grabación con
   Shizuku del paseo lo daría directamente.
 - Un botón «Crear» activo (en el vídeo todos están grises o en «Acelerar»).
