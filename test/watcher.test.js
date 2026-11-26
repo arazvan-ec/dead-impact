@@ -229,6 +229,7 @@ function arrancar(opciones) {
     log: function (entrada) { logs.push(entrada); },
     rng: function () { return 0.5; },
     isCancelled: o.isCancelled,
+    isPaused: o.isPaused,
     publish: function (estado) { publicados.push(estado); },
   });
   return {
@@ -1599,4 +1600,83 @@ test('T7: en detect la secuencia tampoco se queda con el slot de las demas', () 
   });
   assert.equal(r.taps.length, 1, 'la de act pulsa su unico paso');
   assert.equal(r.resultado.byId.otra.taps, 1);
+});
+
+// --- PR-2 de flujos: pausa mientras un flujo es dueño de los taps ----------
+
+test('pausa: con un flujo activo no hay captura, ni match, ni step, ni tap — y al acabar se reanuda', () => {
+  let consultas = 0;
+  const r = arrancar({
+    automations: [automatizacion('a')],
+    machine: maquinaFalsa({ guiones: { a: [TAP(500, 1200)] } }),
+    guion: [{ match: HIT }, { match: null }],
+    // Las tres primeras vueltas el flujo es el dueño.
+    isPaused: function () { consultas += 1; return consultas <= 3; },
+    settings: { dryRun: false, stops: { maxRuntimeMs: 6000, maxTaps: 50, maxConsecutiveMisses: 30 } },
+  });
+  assert.deepEqual(r.sleeps.slice(0, 3), [1000, 1000, 1000], 'en pausa se duerme idleIntervalMs por vuelta');
+  assert.equal(r.llamadas.capture > 0, true, 'al acabar el flujo vuelve a capturar');
+  assert.equal(r.llamadas.capture, r.pasos.length, 'cada captura posterior a la pausa es un step: nada se perdió antes');
+  assert.equal(r.taps.length, 1, 'el primer HIT se pulsa DESPUÉS de la pausa, no durante');
+  assert.deepEqual(r.logs.filter((e) => e.kind === 'pause'), [
+    { kind: 'pause', paused: true },
+    { kind: 'pause', paused: false },
+  ]);
+});
+
+test('pausa: mientras dura, el watcher no emite NI UN tap aunque el frame sea un hit', () => {
+  const r = arrancar({
+    automations: [automatizacion('a')],
+    machine: maquinaFalsa({ guiones: { a: [TAP(500, 1200), TAP(500, 1200), TAP(500, 1200)] } }),
+    guion: [{ match: HIT }, { match: HIT }, { match: HIT }, { match: HIT }],
+    isPaused: function () { return true; },
+    settings: { dryRun: false, stops: { maxRuntimeMs: 5000, maxTaps: 50, maxConsecutiveMisses: 30 } },
+  });
+  assert.equal(r.taps.length, 0);
+  assert.equal(r.llamadas.capture, 0);
+  assert.equal(r.pasos.length, 0, 'la máquina no avanza: ningún contador deriva en pausa');
+  assert.deepEqual(r.resultado.stop, { reason: 'maxRuntimeMs' }, 'la cota global sigue valiendo en pausa');
+});
+
+test('pausa: un flujo que arranca MIENTRAS se captura descarta ese frame sin tap', () => {
+  let pausa = false;
+  const guion = [{ match: HIT }, { match: HIT }];
+  const base = pantallaFalsa(guion);
+  const screen = Object.assign({}, base, {
+    capture: function () {
+      const frame = base.capture();
+      // El flujo se hace dueño justo después de que el watcher decidiera mirar.
+      if (frame && frame.__i === 0) pausa = true;
+      return frame;
+    },
+  });
+  const r = arrancar({
+    automations: [automatizacion('a')],
+    machine: maquinaFalsa({ guiones: { a: [TAP(500, 1200)] } }),
+    screen: screen,
+    isPaused: function () { return pausa; },
+    settings: { dryRun: false, stops: { maxRuntimeMs: 3000, maxTaps: 50, maxConsecutiveMisses: 30 } },
+  });
+  assert.equal(r.taps.length, 0, 'el hit del frame ya capturado no se pulsa');
+  assert.equal(r.llamadas.match.length, 0, 'ni siquiera se hace match');
+});
+
+test('pausa: ■ sigue parando el bucle estando en pausa', () => {
+  const r = arrancar({
+    automations: [automatizacion('a')],
+    isPaused: function () { return true; },
+    isCancelled: function () { return true; },
+  });
+  assert.deepEqual(r.resultado.stop, { reason: 'user' });
+});
+
+test('pausa: sin isPaused el bucle se comporta como siempre', () => {
+  const r = arrancar({
+    automations: [automatizacion('a')],
+    machine: maquinaFalsa({ guiones: { a: [TAP(500, 1200)] } }),
+    guion: [{ match: HIT }],
+    settings: { dryRun: false, stops: { maxRuntimeMs: 1500, maxTaps: 50, maxConsecutiveMisses: 30 } },
+  });
+  assert.equal(r.taps.length, 1);
+  assert.equal(r.logs.filter((e) => e.kind === 'pause').length, 0);
 });

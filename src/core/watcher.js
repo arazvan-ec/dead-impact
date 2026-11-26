@@ -30,6 +30,9 @@ function createWatcher(deps) {
   const log = deps.log;
   const rng = deps.rng;
   const isCancelled = deps.isCancelled;
+  // Opcional. `true` mientras un flujo (`src/autojs/flow-runner.js`) es el dueño
+  // de los taps: el watcher no captura ni pulsa hasta que vuelva a ser `false`.
+  const isPaused = deps.isPaused;
   const publish = deps.publish;
 
   // El veredicto del verify se compara por VALOR: la máquina devuelve un objeto
@@ -95,6 +98,8 @@ function createWatcher(deps) {
 
     let frames = 0;
     let ultimaPublicacion = null;
+    // Para loguear la pausa al empezar y al acabar, no en cada vuelta.
+    let enPausa = false;
 
     // Regla 9: las transiciones —TAP, verify, STOP, cambio de fase o de modo—
     // publican SIEMPRE; `statusRefreshMs` solo limita el refresco que no es
@@ -185,6 +190,27 @@ function createWatcher(deps) {
         return pararGlobal('maxRuntimeMs');
       }
 
+      // Regla 2 bis, PAUSA: mientras un flujo corre, el watcher no pulsa. Dos
+      // dueños pulsando a la vez es lo que el plan de flujos prohíbe, y la única
+      // forma de que no ocurra es que uno de los dos no mire: ni captura, ni
+      // match, ni `step` — la máquina no avanza, así que lo que dejó a medias
+      // (una secuencia) se encuentra al volver con el disparador ausente y se
+      // aborta sola, en vez de pulsar a ciegas. Va DESPUÉS de las reglas 1 y 2: ■
+      // y la cota global siguen valiendo en pausa. Se duerme `idleIntervalMs`,
+      // que es también lo que tarda en reanudar tras acabar el flujo.
+      if (isPaused && isPaused()) {
+        if (!enPausa) {
+          enPausa = true;
+          log({ kind: 'pause', paused: true });
+        }
+        sleep(settings.idleIntervalMs);
+        continue;
+      }
+      if (enPausa) {
+        enPausa = false;
+        log({ kind: 'pause', paused: false });
+      }
+
       // Regla 3: dos reglas independientes y TOTALES, para que el caso mixto
       // —unas en `off`, el resto ya DONE— no se quede sin definir.
       const encendidas = automations.filter((a) => a.cfg.mode !== 'off');
@@ -219,6 +245,12 @@ function createWatcher(deps) {
       // máquina (A2-D1).
       frames += 1;
       const frame = screen.capture();
+
+      // Regla 2 bis, otra vez: la captura es lo lento de la vuelta, y un flujo
+      // puede haber arrancado mientras tanto. Sin esta segunda mirada el frame
+      // ya capturado acabaría en un tap con el flujo ya dueño de la pantalla. La
+      // vuelta siguiente cae en la pausa de arriba.
+      if (isPaused && isPaused()) continue;
 
       // Regla 6: un TAP por frame. El slot lo consumen SOLO las de `act`.
       let slotGastado = false;

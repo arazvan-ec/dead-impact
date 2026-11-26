@@ -385,3 +385,84 @@ test('saveTemplate: un rectángulo con decimales se redondea a píxeles enteros'
     assert.deepEqual(spies.images.clip[0], { img: frame, x: 672, y: 1343, w: 384, h: 432 });
   });
 });
+
+// --- loadFlows: los flujos de data/flows/ ----------------------------------
+
+const DIR_FLUJOS = 'data/flows';
+const FLUJO_MINIMO = { id: 'uno', title: 'Uno', start: 'a', nodes: {}, limits: {} };
+
+test('loadFlows: devuelve los .json por orden de nombre, con su ruta, e ignora lo demás', () => {
+  conMocks({
+    files: {
+      'data/flows/b.json': JSON.stringify(Object.assign({}, FLUJO_MINIMO, { id: 'b' })),
+      'data/flows/a.json': JSON.stringify(Object.assign({}, FLUJO_MINIMO, { id: 'a' })),
+      'data/flows/notas.txt': 'no soy un flujo',
+      'data/otro/c.json': JSON.stringify(FLUJO_MINIMO),
+    },
+  }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    const flujos = store.loadFlows(DIR_FLUJOS);
+
+    assert.deepEqual(flujos.map((f) => f.file), ['data/flows/a.json', 'data/flows/b.json']);
+    assert.deepEqual(flujos.map((f) => f.flow.id), ['a', 'b']);
+  });
+});
+
+test('loadFlows: un directorio sin flujos, o ausente, es una lista vacía', () => {
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    assert.deepEqual(store.loadFlows(DIR_FLUJOS), []);
+  });
+});
+
+test('loadFlows: un JSON roto sale como error con su ruta y NO tumba a los demás', () => {
+  conMocks({
+    files: {
+      'data/flows/roto.json': '{ no es json',
+      'data/flows/bueno.json': JSON.stringify(FLUJO_MINIMO),
+      'data/flows/lista.json': '[1, 2]',
+      'data/flows/nulo.json': 'null',
+    },
+  }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    const flujos = store.loadFlows(DIR_FLUJOS);
+
+    const porRuta = {};
+    flujos.forEach((f) => { porRuta[f.file] = f; });
+    assert.ok(porRuta['data/flows/bueno.json'].flow, 'el bueno se carga');
+    ['roto', 'lista', 'nulo'].forEach((nombre) => {
+      assert.equal(typeof porRuta[`data/flows/${nombre}.json`].error, 'string', `${nombre}: sale como error`);
+      assert.equal(porRuta[`data/flows/${nombre}.json`].flow, undefined);
+    });
+    assert.ok(spies.logs.some((l) => /roto\.json/.test(l)), 'y el log dice cuál');
+  });
+});
+
+test('loadFlows: si listar el directorio lanza, no lanza: lista vacía y una línea de log', () => {
+  conMocks({}, (spies) => {
+    files.listDir = function () { throw new Error('sin permiso'); };
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    assert.deepEqual(store.loadFlows(DIR_FLUJOS), []);
+    assert.ok(spies.logs.some((l) => /no se pudo listar/.test(l)));
+  });
+});
+
+test('loadFlows: recorre el resultado por índice, como un array de Java sin map', () => {
+  conMocks({ files: { 'data/flows/a.json': JSON.stringify(FLUJO_MINIMO) } }, (spies) => {
+    const listadoReal = files.listDir;
+    // Un array de Java en Rhino tiene `length` e índices, pero no `map`.
+    files.listDir = function (ruta, filtro) {
+      const reales = listadoReal(ruta, filtro);
+      const falso = { length: reales.length };
+      reales.forEach((nombre, i) => { falso[i] = nombre; });
+      return falso;
+    };
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    assert.deepEqual(store.loadFlows(DIR_FLUJOS).map((f) => f.file), ['data/flows/a.json']);
+  });
+});

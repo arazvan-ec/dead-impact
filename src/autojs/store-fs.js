@@ -15,7 +15,7 @@
 // campos ni resuelve modos. Validar es de `config-validate`, y fundir capas de
 // `target-store`.
 
-// createStoreFs({log}) -> {loadDevice, saveDevice, saveTemplate}
+// createStoreFs({log}) -> {loadDevice, saveDevice, saveTemplate, loadFlows}
 function createStoreFs(deps) {
   const registrar = deps.log;
 
@@ -115,7 +115,48 @@ function createStoreFs(deps) {
     registrar(`store-fs: plantilla guardada ${ruta} (${ancho}x${alto})`);
   }
 
+  // loadFlows(dir) -> [{file, flow} | {file, error}]
+  //
+  // Lee los `*.json` de `dir` (`data/flows/`), por orden de nombre. NUNCA lanza,
+  // por lo mismo que `loadDevice`: lo que hay aquí lo escribe el owner a mano o
+  // el grabador, y un JSON a medias no puede impedir que la burbuja arranque. Un
+  // fichero que no se lee o no parsea sale como `{file, error}` en vez de
+  // callarse: quien llama (`main.js`) decide si lo enseña. Aquí tampoco se
+  // valida el flujo: es `flow-validate`, y llega por inyección.
+  //
+  // `files.listDir(ruta, filtro)` resuelve `ruta` contra el directorio del
+  // script y devuelve un array de Java, no de JS: se recorre por índice y no con
+  // `map`, que Rhino no ofrece sobre él.
+  function loadFlows(dir) {
+    let nombres = [];
+    try {
+      const listados = files.listDir(dir, (nombre) => /\.json$/.test(nombre));
+      for (let i = 0; i < listados.length; i += 1) nombres.push(String(listados[i]));
+    } catch (error) {
+      registrar(`store-fs: no se pudo listar ${dir}, sin flujos (${error})`);
+      return [];
+    }
+    nombres = nombres.sort();
+
+    return nombres.map((nombre) => {
+      const ruta = `${dir}/${nombre}`;
+      let contenido;
+      try {
+        contenido = JSON.parse(files.read(ruta));
+      } catch (error) {
+        registrar(`store-fs: flujo ${ruta} ilegible, se ignora (${error})`);
+        return { file: ruta, error: `no se pudo leer o parsear: ${error}` };
+      }
+      if (!contenido || typeof contenido !== 'object' || Array.isArray(contenido)) {
+        registrar(`store-fs: ${ruta} no contiene un objeto de flujo, se ignora`);
+        return { file: ruta, error: 'no contiene un objeto de flujo' };
+      }
+      return { file: ruta, flow: contenido };
+    });
+  }
+
   return {
+    loadFlows: loadFlows,
     loadDevice: loadDevice,
     saveDevice: saveDevice,
     saveTemplate: saveTemplate,

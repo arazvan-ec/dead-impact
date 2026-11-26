@@ -41,7 +41,8 @@ const LATIDO_MS = 1000;
 // desde fuera se ven igual. Con la linea, la ultima marca de tiempo lo dice.
 const LATIDOS_POR_LINEA = 30;
 
-// createOverlay(deps) -> {start, setStatus, onCommand, isRunning, isCancelled, release}
+// createOverlay(deps) -> {start, setStatus, onCommand, onModeChange, onFlowSelected,
+//   setFlowActive, isRunning, isCancelled, isReleased, release}
 function createOverlay(deps) {
   const registrar = deps.log;
   const settings = deps.settings;
@@ -78,6 +79,15 @@ function createOverlay(deps) {
   let deviceTargets = {};
   let ejecutando = false;
   let cancelado = false;
+  // Flujos (docs/plans/campamento-flows.md, PR-2). `flujoActivo` es la llave
+  // del kill-switch de la tecla: bajar volumen solo cancela cuando hay un flujo
+  // en marcha, y solo entonces se le quita al volumen su función. `eligiendo`
+  // evita dos diálogos de selección a la vez. `teclaArmada` dice si
+  // `events.observeKey()` aceptó: si no, ■ es la única parada.
+  let flujoActivo = false;
+  let eligiendo = false;
+  let teclaArmada = false;
+  let liberado = false;
   let ultimoEstado = null;
   let estadoGrabacion = null;
   let ultimoFrame = null;
@@ -87,6 +97,10 @@ function createOverlay(deps) {
   // no la interfaz: el watcher relee `cfg.mode` en cada vuelta y sin este aviso
   // el cfg que tiene en la mano no se entera de lo que toco el panel.
   const suscriptoresModo = [];
+  // Quien arranca el flujo elegido en la burbuja. Canal aparte del de comandos
+  // por lo mismo que el de modos: lleva un dato (el id) y quien lo necesita es
+  // `main.js`, que es el que sabe cargar, validar y correr.
+  const suscriptoresFlujo = [];
   const cola = [];
   let trabajando = false;
 
@@ -719,6 +733,39 @@ function createOverlay(deps) {
     refrescarColor();
   }
 
+  // El selector de flujos: la lista sale de `deps.flows()` (que ya viene
+  // validada: aquí no se ofrece nada que no pueda correr) y se enseña con
+  // `dialogs.select`, que desde un hilo que no es el de la interfaz BLOQUEA y
+  // devuelve el índice elegido, o -1 si se cancela. Solo un índice de verdad
+  // arranca nada: cualquier otra cosa (-1, undefined) es cancelar.
+  function elegirFlujo() {
+    try {
+      const lista = typeof deps.flows === 'function' ? deps.flows() : [];
+      if (!lista || lista.length === 0) {
+        registrar('overlay: flujos — no hay ninguno válido en data/flows/');
+        toast('No hay flujos válidos en data/flows/');
+        return;
+      }
+      const indice = dialogs.select('Flujos', lista.map((flujo) => flujo.title));
+      if (typeof indice !== 'number' || indice < 0 || indice >= lista.length) {
+        registrar('overlay: flujos — selección cancelada');
+        return;
+      }
+      const elegido = lista[indice];
+      registrar(`overlay: flujo elegido '${elegido.id}'`);
+      // Rearmar es parte de arrancar, como en ▶: un ■ anterior dejó `cancelado`
+      // en true y el flujo nacería ya parado. La llave del kill-switch se alza
+      // aquí y no cuando `main.js` lo lance, para que no haya hueco en el que se
+      // pueda elegir otro.
+      cancelado = false;
+      ejecutando = true;
+      setFlowActive(true);
+      suscriptoresFlujo.forEach((cb) => { cb(elegido.id); });
+    } finally {
+      eligiendo = false;
+    }
+  }
+
   function ejecutarEfecto(efecto) {
     if (efecto.type === 'HIDE_OVERLAY') return ocultar();
     if (efecto.type === 'SHOW_OVERLAY') return mostrar();
@@ -745,6 +792,7 @@ function createOverlay(deps) {
       return undefined;
     }
     if (efecto.type === 'ASK_NAME') return pedirNombre();
+    if (efecto.type === 'PICK_FLOW') return elegirFlujo();
     if (efecto.type === 'SELFTEST') return selfTest(efecto);
     if (efecto.type === 'SAVE') return guardar(efecto);
     // Interno, no viene de la máquina: lo encola el panel al conmutar un modo.
@@ -856,6 +904,10 @@ function createOverlay(deps) {
     suscriptoresModo.push(cb);
   }
 
+  function onFlowSelected(cb) {
+    suscriptoresFlujo.push(cb);
+  }
+
   function emitirComando(nombre) {
     registrar(`overlay: comando ${nombre}`);
     manejarComando(nombre);
@@ -883,6 +935,22 @@ function createOverlay(deps) {
       alternarPanel();
       return;
     }
+    if (nombre === 'flujos') {
+      // Dos flujos a la vez serían dos dueños de los taps; y un segundo diálogo
+      // encima del primero no tiene sentido. Un toast aquí es el único aviso que
+      // se puede dar: el flujo en curso ya ocupa la línea de estado.
+      if (flujoActivo) {
+        registrar('overlay: flujos — ya hay un flujo en marcha, ■ lo para');
+        toast('Ya hay un flujo en marcha: ■ lo para');
+        return;
+      }
+      if (eligiendo) return;
+      eligiendo = true;
+      // `dialogs.select` bloquea hasta que el owner contesta: al worker, como
+      // todo lo bloqueante, y nunca al hilo de la interfaz.
+      encolar([{ type: 'PICK_FLOW' }]);
+      return;
+    }
     if (nombre === 'dryRun') {
       settings.dryRun = !settings.dryRun;
       registrar(`overlay: dryRun ${settings.dryRun ? 'encendido' : 'APAGADO'}`);
@@ -902,6 +970,51 @@ function createOverlay(deps) {
 
   function isRunning() { return ejecutando; }
   function isCancelled() { return cancelado; }
+  function isReleased() { return liberado; }
+
+  // --- kill-switch de la tecla ------------------------------------------------
+  //
+  // ■ es una vista de la burbuja y la burbuja puede quedar tapada, o el dedo no
+  // llegar a tiempo con el juego en pantalla; bajar volumen es la parada que se
+  // alcanza a ciegas. Es API verificada contra `aj6-int-events.d.ts`:
+  // `events.observeKey()`, `events.onKeyDown(tecla, cb)` y
+  // `events.setKeyInterceptionEnabled(tecla, bool)`.
+  //
+  // `observeKey()` LANZA si el servicio de accesibilidad no tiene activada la
+  // observación de teclas (ajuste de AutoJS6), y el script tiene que arrancar
+  // igual: sin tecla, ■ sigue siendo la parada. Se arma aquí, en el hilo
+  // principal (el que llama a `start()`), porque los listeners se despachan en
+  // el bucle de eventos del hilo que los registró y el del flujo bloquea.
+  function armarTeclaDeParada() {
+    try {
+      events.observeKey();
+      events.onKeyDown(TECLA_DE_PARADA, () => {
+        // Fuera de un flujo la tecla no cancela nada: es el volumen del juego.
+        if (!flujoActivo) return;
+        cancelado = true;
+        registrar('overlay: bajar volumen — se cancela el flujo');
+      });
+      teclaArmada = true;
+      registrar('overlay: tecla de parada armada (bajar volumen)');
+    } catch (error) {
+      teclaArmada = false;
+      registrar(`overlay: sin tecla de parada (${error.message}); ■ es la única forma de parar un flujo.`
+        + ' Activa la observación de teclas de AutoJS6 en sus ajustes de accesibilidad');
+    }
+  }
+
+  // `main.js` lo baja cuando el flujo termina; el overlay lo sube al elegirlo.
+  // La intercepción solo vive mientras dura el flujo: dejarla puesta le quitaría
+  // al owner el volumen del móvil todo el tiempo que el script esté vivo.
+  function setFlowActive(activo) {
+    flujoActivo = activo === true;
+    if (!teclaArmada) return;
+    try {
+      events.setKeyInterceptionEnabled(TECLA_DE_PARADA, flujoActivo);
+    } catch (error) {
+      registrar(`overlay: no se pudo ${flujoActivo ? 'interceptar' : 'soltar'} la tecla de parada (${error.message})`);
+    }
+  }
 
   // --- estado de la burbuja ------------------------------------------------
   //
@@ -938,7 +1051,7 @@ function createOverlay(deps) {
       enlazar(burbuja, nombre, () => { emitirComando(nombre); });
     });
 
-    // El asa es la LÍNEA DE ESTADO, no la ventana entera: los seis controles
+    // El asa es la LÍNEA DE ESTADO, no la ventana entera: los siete controles
     // consumen su propio toque, así que un listener en la raíz solo recibiría
     // lo que cae fuera de ellos — pero eso es un detalle de Android que no se
     // puede afirmar desde Node. La línea de estado es una vista con límites
@@ -1129,6 +1242,7 @@ function createOverlay(deps) {
 
     crearBurbuja();
     refrescarColor();
+    armarTeclaDeParada();
 
     // AutoJS6 termina el script en cuanto `main()` retorna: la ventana `floaty`
     // NO lo mantiene vivo por si sola. `exitOnClose()` hace lo contrario —matar
@@ -1145,6 +1259,11 @@ function createOverlay(deps) {
   }
 
   function release() {
+    liberado = true;
+    // Soltar la tecla ANTES de cerrar nada: con la burbuja ya cerrada y la
+    // intercepción puesta, el volumen quedaría sin función hasta que el sistema
+    // limpie el script.
+    if (flujoActivo) setFlowActive(false);
     cerrarPicker();
     // `cerrarPicker` ya lo cierra, pero solo si había picker: soltar la
     // interfaz tiene que soltarlo TODO, venga de donde venga la llamada.
@@ -1179,8 +1298,11 @@ function createOverlay(deps) {
     setStatus: setStatus,
     onCommand: onCommand,
     onModeChange: onModeChange,
+    onFlowSelected: onFlowSelected,
+    setFlowActive: setFlowActive,
     isRunning: isRunning,
     isCancelled: isCancelled,
+    isReleased: isReleased,
     release: release,
   };
 }
@@ -1190,9 +1312,14 @@ function createOverlay(deps) {
 const ID_MIN = 3;
 const ID_MAX = 32;
 
-// Los cinco controles de la burbuja. El id del control ES el comando que
+// Los siete controles de la burbuja. El id del control ES el comando que
 // emite: una sola lista, y el layout no puede desalinearse del dispatch.
-const COMANDOS = ['record', 'run', 'stop', 'dryRun', 'panel', 'salir'];
+const COMANDOS = ['record', 'run', 'stop', 'dryRun', 'flujos', 'panel', 'salir'];
+
+// La tecla que para un flujo. Una de las cinco de `events.keys` (`home`, `menu`,
+// `back`, `volume_up`, `volume_down`): bajar volumen porque se alcanza con el
+// pulgar sin mirar y, a diferencia de `back` o `home`, no cambia de pantalla.
+const TECLA_DE_PARADA = 'volume_down';
 
 // Acciones de MotionEvent que la máquina entiende. Los enteros son los de
 // `android.view.MotionEvent`; los nombres, la forma en que un doble puede
@@ -1294,7 +1421,7 @@ const DPI_POR_ESCALA = 160;
 // se puede agarrar: sin texto y sin alto explícito el `<text>` mide cero.
 const TEXTO_ASA = 'arrastra aquí para mover';
 
-// Los cinco controles llevan ancho EXPLICITO. Sin el, un `<button>` de Android
+// Los siete controles llevan ancho EXPLICITO. Sin el, un `<button>` de Android
 // arrastra su minWidth de 64dp mas los insets de su fondo, y los cinco no caben
 // en el ancho que mide la ventana `floaty`: comprobado en dispositivo el
 // 2026-09-14, se veian `●` `▶` `■` y medio control, con `dryRun` y `panel`
@@ -1319,6 +1446,7 @@ const LAYOUT_BURBUJA = [
   boton('run', '▶'),
   boton('stop', '■'),
   boton('dryRun', '🛡'),
+  boton('flujos', '⛓'),
   boton('panel', '☰'),
   boton('salir', '✕'),
   '</horizontal>',

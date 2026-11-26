@@ -57,4 +57,26 @@ module.exports = {
   // entrada no trae `actionName` propio.
   defaultThreshold: 0.85,
   defaultActionName: 'Pulsar automáticamente',
+
+  // --- flujos (docs/plans/campamento-flows.md, PR-2) ---
+
+  // Dónde están los flujos, un `*.json` por flujo (`data/flows/`). Relativa al
+  // directorio del script, como `deviceStorePath`.
+  flowsDir: 'data/flows',
+
+  // Espera tras la acción de un nodo y antes de la siguiente captura: con un
+  // frame viejo, el candidato que acaba de irse se reconocería otra vez. Es
+  // también la espera inicial del corredor, para que la vuelta del watcher que
+  // estaba en vuelo termine antes de su primer gesto. SIN MEDIR en el móvil.
+  flowSettleMs: 600,
+
+  // Cada cuánto mira el corredor si se ha pedido parar durante una espera: es
+  // la cota de la latencia de ■ y de la tecla de bajar volumen.
+  flowKillPollMs: 100,
+
+  // Joystick de caminar (acción `walk`), en píxeles del dispositivo. PLACEHOLDER
+  // — sin medir: es un punto plausible de la esquina inferior izquierda del juego
+  // en horizontal (2316x1080). Hay que ajustarlo sobre una captura del Campamento
+  // antes de fiarse de `walk`.
+  flowJoystick: { center: { x: 330, y: 800 }, radius: 150 },
 };

@@ -10,8 +10,9 @@
 // que no existían). Cada test instala lo suyo y desinstala al terminar.
 //
 // Globals cubiertos: `images.{requestScreenCapture,captureScreen,read,matchTemplate,clip,save}`,
-// `press`, `auto.waitFor`, `device.{width,height}`, `toast`, `sleep`, `java`,
-// `files.{read,write,exists,cwd,move,remove}`, `dialogs.{confirm,rawInput}`,
+// `press`, `gesture`, `swipe`, `back`, `auto.waitFor`, `device.{width,height}`, `toast`,
+// `sleep`, `java`, `files.{read,write,exists,cwd,move,remove,listDir}`,
+// `dialogs.{confirm,rawInput,select}`, `events.{observeKey,onKeyDown,setKeyInterceptionEnabled}`,
 // `ui.run`, `threads.start` y `floaty.{window,rawWindow,hasPermission,requestPermission}`.
 //
 // `ui.run` y `threads.start` ejecutan **inline**, a proposito. La concurrencia
@@ -31,8 +32,8 @@
 // código, el mismo en Node que en el móvil, en vez de una rama `typeof java`
 // que dejaría el camino real sin cubrir.
 
-const GLOBALES = ['images', 'press', 'auto', 'device', 'toast', 'sleep', 'java',
-  'files', 'dialogs', 'ui', 'threads', 'floaty',
+const GLOBALES = ['images', 'press', 'gesture', 'swipe', 'back', 'auto', 'device', 'toast', 'sleep', 'java',
+  'files', 'dialogs', 'events', 'ui', 'threads', 'floaty',
   // Node ya los tiene: entran aqui para que `uninstall` restaure los suyos y
   // ningun test deje al runner con el doble puesto.
   'setInterval', 'clearInterval'];
@@ -279,12 +280,18 @@ function install(overrides) {
       save: [],
     },
     press: [],
+    gestures: [],
+    swipes: [],
+    backs: 0,
     toasts: [],
     sleeps: [],
     logs: [],
     buffers: [],
     files: { reads: [], writes: [], moves: [], removes: [], exists: [] },
-    dialogs: { confirm: [], rawInput: [] },
+    dialogs: { confirm: [], rawInput: [], select: [] },
+    // `events`: lo que el codigo del movil pide a la API de teclas. Los
+    // listeners quedan en `teclas` para que un test pueda PULSAR la tecla.
+    events: { observeKey: 0, interceptions: [], listeners: [] },
     uiRun: 0,
     threads: [],
     floaty: { windows: [], rawWindows: [], hasPermission: 0, requestPermission: 0 },
@@ -321,6 +328,9 @@ function install(overrides) {
   const confirmar = comoFuncion(opciones.confirm, function () { return false; });
   const preguntar = comoFuncion(opciones.rawInput, function () { return null; });
   const permisoFloaty = comoFuncion(opciones.floatyPermission, function () { return true; });
+  // `dialogs.select` devuelve el INDICE elegido; -1 es cancelar (lo hace el
+  // dispositivo). Sin override se cancela, como `confirm` sin confirmar.
+  const elegir = comoFuncion(opciones.select, function () { return -1; });
 
   // FS en memoria, por ruta normalizada. Se puede sembrar con `opciones.files`.
   const cwd = opciones.cwd || '/sdcard/dead-impact';
@@ -382,6 +392,47 @@ function install(overrides) {
     spies.press.push({ x: x, y: y, durationMs: durationMs });
     registrar('press', { x: x, y: y });
     return true;
+  };
+
+  // Gestos globales de AutoJS6 (`aj6-int-automator.d.ts`). No sustituyen a
+  // `press`: el corredor de flujos los usa para swipe, walk y back.
+  // `observeKey` puede LANZAR en el movil (el servicio de accesibilidad tiene
+  // que tener activada la observacion de teclas): `opciones.observeKeyLanza`.
+  globalThis.gesture = function (durationMs) {
+    const puntos = Array.prototype.slice.call(arguments, 1);
+    spies.gestures.push({ durationMs: durationMs, points: puntos });
+    registrar('gesture', { durationMs: durationMs });
+    return true;
+  };
+  globalThis.swipe = function (x1, y1, x2, y2, durationMs) {
+    spies.swipes.push({ x1: x1, y1: y1, x2: x2, y2: y2, durationMs: durationMs });
+    registrar('swipe');
+    return true;
+  };
+  globalThis.back = function () {
+    spies.backs += 1;
+    registrar('back');
+    return true;
+  };
+
+  globalThis.events = {
+    observeKey: function () {
+      if (opciones.observeKeyLanza) throw new Error('events.observeKey: observacion de teclas desactivada');
+      spies.events.observeKey += 1;
+      registrar('events.observeKey');
+    },
+    onKeyDown: function (tecla, listener) {
+      spies.events.listeners.push({ tecla: tecla, listener: listener });
+      registrar('events.onKeyDown', { tecla: tecla });
+    },
+    setKeyInterceptionEnabled: function (tecla, activa) {
+      spies.events.interceptions.push({ tecla: tecla, activa: activa });
+      registrar('events.setKeyInterceptionEnabled', { tecla: tecla, activa: activa });
+    },
+  };
+  // Pulsar una tecla observada: llama a los listeners registrados para ella.
+  spies.events.pulsar = function (tecla) {
+    spies.events.listeners.forEach((l) => { if (l.tecla === tecla) l.listener({}); });
   };
 
   globalThis.auto = {
@@ -486,6 +537,22 @@ function install(overrides) {
       delete sistemaFicheros[claveOrigen];
       return true;
     },
+    // `files.listDir(ruta, filtro)` -> nombres de los hijos DIRECTOS (ficheros;
+    // el doble no modela subdirectorios). `ruta` se resuelve contra el
+    // directorio del script, como `read`. Un directorio ausente da [].
+    listDir: function (ruta, filtro) {
+      registrar('files.listDir', { ruta: ruta });
+      const base = normalizarRuta(ruta, cwd).replace(/\/+$/, '') + '/';
+      const nombres = [];
+      Object.keys(sistemaFicheros).forEach((clave) => {
+        if (clave.indexOf(base) !== 0) return;
+        const resto = clave.slice(base.length);
+        if (resto === '' || resto.indexOf('/') !== -1) return;
+        if (filtro && !filtro(resto)) return;
+        nombres.push(resto);
+      });
+      return nombres.sort();
+    },
     remove: function (ruta) {
       spies.files.removes.push(ruta);
       registrar('files.remove', { ruta: ruta });
@@ -519,6 +586,12 @@ function install(overrides) {
       spies.dialogs.rawInput.push({ texto: texto, pordefecto: pordefecto });
       registrar('dialogs.rawInput', { texto: texto });
       return preguntar(texto, pordefecto);
+    },
+    // Solo la forma bloqueante desde un hilo no-UI: `select(titulo, items)`.
+    select: function (titulo, items) {
+      spies.dialogs.select.push({ titulo: titulo, items: items });
+      registrar('dialogs.select', { titulo: titulo });
+      return elegir(titulo, items);
     },
   };
 

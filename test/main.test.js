@@ -59,9 +59,23 @@ const IDS_DEL_REPO = Object.keys(require('../src/config/targets.js'));
 function conMain(opciones, cuerpo) {
   const o = opciones || {};
   const store = o.store === undefined ? { 'bolsa-de-loot': GRABADA, rota: ROTA } : o.store;
-  const spies = mocks.install(Object.assign({
-    files: { 'data/targets.json': JSON.stringify(store) },
-  }, o.mocks || {}));
+  // `o.flujos`: `{nombre: objeto|texto}` sembrado en `data/flows/<nombre>.json`.
+  const ficheros = { 'data/targets.json': JSON.stringify(store) };
+  Object.keys(o.flujos || {}).forEach((nombre) => {
+    const contenido = o.flujos[nombre];
+    ficheros[`data/flows/${nombre}.json`] = typeof contenido === 'string' ? contenido : JSON.stringify(contenido);
+  });
+  const spies = mocks.install(Object.assign({ files: ficheros }, o.mocks || {}));
+  // `o.alDormir(ms, registro)`: gancho sobre `sleep`, que es lo que mueve el
+  // hilo de flujos. Es la forma de conducirlo sin hilos reales: el hilo espera
+  // pidiendo `sleep(250)` y el gancho decide cuándo soltar la interfaz.
+  if (o.alDormir) {
+    const dormirReal = globalThis.sleep;
+    globalThis.sleep = function (ms) {
+      dormirReal(ms);
+      o.alDormir(ms, registro);
+    };
+  }
 
   const originales = {
     scaleRect: scaling.scaleRect,
@@ -81,7 +95,7 @@ function conMain(opciones, cuerpo) {
   // Su caso propio está abajo.
   settings.stops.maxRuntimeMs = 0;
 
-  const registro = { escalados: [], watchers: [], liberadas: { screen: 0, overlay: 0 } };
+  const registro = { escalados: [], watchers: [], liberadas: { screen: 0, overlay: 0 }, spies: spies };
 
   scaling.scaleRect = function (rect, baseRes, deviceRes) {
     registro.escalados.push({ rect: rect, baseRes: baseRes });
@@ -346,5 +360,189 @@ test('F3 un run que termina normal NO suelta la burbuja ni las plantillas', () =
 
     assert.deepEqual(registro.liberadas, { screen: 0, overlay: 0 },
       'el run ha terminado, pero la burbuja sigue siendo la interfaz');
+  });
+});
+
+// --- F4: flujos (PR-2) ------------------------------------------------------
+
+const fs = require('node:fs');
+const path = require('node:path');
+const flowValidate = require('../src/core/flow-validate.js');
+
+const FLUJO_EJEMPLO = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'flows', 'ahumadero.json'), 'utf8'));
+
+// La pantalla reconoce lo que se le pida: el título del ahumadero a 0.95.
+const VE_EL_TITULO = {
+  matchTemplate: function () {
+    return mocks.crearResultado([{ point: { x: 200, y: 50 }, similarity: 0.95 }]);
+  },
+};
+
+function capturandoLog(cuerpo) {
+  const lineas = [];
+  const original = console.log;
+  console.log = function (mensaje) { lineas.push(String(mensaje)); };
+  try {
+    cuerpo(lineas);
+  } finally {
+    console.log = original;
+  }
+}
+
+// El hilo de flujos espera con `sleep(250)`: la primera espera ociosa es que ya
+// no hay nada pedido, y ahí se suelta la interfaz para que el hilo termine.
+function soltarAlEstarOcioso(ms, registro) {
+  if (ms === 250) registro.overlay.release();
+}
+
+test('F4 el flujo de ejemplo pasa flow-validate contra los targets REALES del repo', () => {
+  const veredicto = flowValidate.validate(FLUJO_EJEMPLO, IDS_DEL_REPO);
+  assert.deepEqual(veredicto, { ok: true });
+});
+
+test('F4 elegir un flujo en la burbuja lo corre en dryRun: recorre los nodos, no pulsa y dice por qué paró', () => {
+  capturandoLog((lineas) => {
+    conMain({ flujos: { ahumadero: FLUJO_EJEMPLO }, mocks: Object.assign({ select: 0 }, VE_EL_TITULO), alDormir: soltarAlEstarOcioso }, (spies, registro) => {
+      registro.burbuja.flujos.emitir('click');
+
+      assert.deepEqual(spies.dialogs.select[0].items, ['Ahumadero: crear y cerrar']);
+      const nodos = lineas.filter((l) => /^\[flujo ahumadero\] nodo /.test(l));
+      assert.deepEqual(nodos.map((l) => /nodo (\S+)/.exec(l)[1]), ['ahumadero-abierto', 'crear-y-cerrar'],
+        'el log muestra la secuencia de nodos');
+      assert.equal(lineas.filter((l) => /TAP SIMULADO/.test(l)).length, 2, 'los dos taps de la secuencia, simulados');
+      assert.deepEqual(spies.press, [], 'dryRun: ni un toque al dispositivo');
+      assert.ok(lineas.some((l) => /\[flujo ahumadero\] stop: done/.test(l)));
+      const estado = registro.burbuja.estado.textos;
+      assert.match(estado[estado.length - 1], /Ahumadero: crear y cerrar · parada: done en crear-y-cerrar/,
+        'la burbuja enseña el motivo de parada');
+      assert.ok(estado.some((t) => /nodo ahumadero-abierto/.test(t)), 'y enseñó el nodo mientras corría');
+    });
+  });
+});
+
+test('F4 con dryRun apagado el flujo pulsa de verdad las coordenadas de la secuencia', () => {
+  const original = settings.dryRun;
+  settings.dryRun = false;
+  try {
+    conMain({ flujos: { ahumadero: FLUJO_EJEMPLO }, mocks: Object.assign({ select: 0 }, VE_EL_TITULO), alDormir: soltarAlEstarOcioso }, (spies, registro) => {
+      registro.burbuja.flujos.emitir('click');
+
+      assert.equal(spies.press.length, 2);
+      assert.ok(Math.abs(spies.press[0].x - 1673) <= 3 && Math.abs(spies.press[0].y - 983) <= 3, 'Crear');
+      assert.ok(Math.abs(spies.press[1].x - 2255) <= 3 && Math.abs(spies.press[1].y - 59) <= 3, 'cerrar');
+    });
+  } finally {
+    settings.dryRun = original;
+  }
+});
+
+test('F4 el watcher recibe isPaused y está pausado SOLO mientras corre el flujo', () => {
+  const muestras = [];
+  let deps = null;
+  conMain({
+    flujos: { ahumadero: FLUJO_EJEMPLO },
+    mocks: Object.assign({ select: 0 }, VE_EL_TITULO),
+    alDormir: (ms, registro) => {
+      if (ms === 250) { registro.overlay.release(); return; }
+      muestras.push(deps.isPaused());
+    },
+  }, (spies, registro) => {
+    deps = arrancarBucle(registro);
+    assert.equal(deps.isPaused(), false, 'sin flujo, el watcher manda');
+
+    registro.burbuja.flujos.emitir('click');
+
+    assert.ok(muestras.length > 0 && muestras.every((m) => m === true),
+      'durante TODO el flujo el watcher no pulsa');
+    assert.equal(deps.isPaused(), false, 'y al acabar vuelve a mandar');
+  });
+});
+
+test('F4 ■ para un flujo en marcha: killed, ni un toque, y la tecla de volumen se suelta', () => {
+  capturandoLog((lineas) => {
+    conMain({
+      flujos: { ahumadero: FLUJO_EJEMPLO },
+      mocks: Object.assign({ select: 0 }, VE_EL_TITULO),
+      alDormir: (ms, registro) => {
+        if (ms === 250) { registro.overlay.release(); return; }
+        registro.burbuja.stop.emitir('click');
+      },
+    }, (spies, registro) => {
+      const original = settings.dryRun;
+      settings.dryRun = false;
+      try {
+        registro.burbuja.flujos.emitir('click');
+      } finally {
+        settings.dryRun = original;
+      }
+
+      assert.ok(lineas.some((l) => /\[flujo ahumadero\] stop: killed/.test(l)));
+      assert.deepEqual(spies.press, [], 'cancelado antes del primer gesto: no cae ni un tap');
+      const ultima = spies.events.interceptions[spies.events.interceptions.length - 1];
+      assert.deepEqual(ultima, { tecla: 'volume_down', activa: false }, 'al acabar, el volumen vuelve a ser el volumen');
+    });
+  });
+});
+
+test('F4 la tecla de volumen para el flujo en marcha por la misma vía que ■', () => {
+  capturandoLog((lineas) => {
+    conMain({
+      flujos: { ahumadero: FLUJO_EJEMPLO },
+      mocks: Object.assign({ select: 0 }, VE_EL_TITULO),
+      alDormir: (ms, registro) => {
+        if (ms === 250) { registro.overlay.release(); return; }
+        registro.spies.events.pulsar('volume_down');
+      },
+    }, (spies, registro) => {
+      registro.burbuja.flujos.emitir('click');
+
+      assert.ok(lineas.some((l) => /\[flujo ahumadero\] stop: killed/.test(l)));
+    });
+  });
+});
+
+test('F4 un flujo inválido se descarta del selector con sus errores y los demás siguen', () => {
+  const roto = Object.assign({}, FLUJO_EJEMPLO, {
+    id: 'roto',
+    title: 'Roto',
+    nodes: Object.assign({}, FLUJO_EJEMPLO.nodes, {
+      'ahumadero-abierto': Object.assign({}, FLUJO_EJEMPLO.nodes['ahumadero-abierto'], {
+        recognize: { kind: 'template', target: 'no-existe' },
+      }),
+    }),
+  });
+  capturandoLog((lineas) => {
+    conMain({
+      flujos: { ahumadero: FLUJO_EJEMPLO, roto: roto, ilegible: '{ no es json' },
+      mocks: { select: -1 },
+    }, (spies, registro) => {
+      registro.burbuja.flujos.emitir('click');
+
+      assert.deepEqual(spies.dialogs.select[0].items, ['Ahumadero: crear y cerrar'],
+        'solo lo que pasa flow-validate se ofrece');
+      assert.ok(lineas.some((l) => /roto\.json descartado/.test(l)));
+      assert.ok(lineas.some((l) => /no-existe/.test(l)), 'con el error concreto');
+      assert.ok(lineas.some((l) => /ilegible\.json descartado/.test(l)));
+    });
+  });
+});
+
+test('F4 un flujo con un recognize text se elige pero NO corre: aún sin cablear', () => {
+  const conTexto = Object.assign({}, FLUJO_EJEMPLO, {
+    id: 'texto',
+    title: 'Por texto',
+    nodes: Object.assign({}, FLUJO_EJEMPLO.nodes, {
+      'crear-y-cerrar': Object.assign({}, FLUJO_EJEMPLO.nodes['crear-y-cerrar'], {
+        recognize: { kind: 'text', text: 'Crear', region: [0, 0, 100, 100] },
+      }),
+    }),
+  });
+  capturandoLog((lineas) => {
+    conMain({ flujos: { texto: conTexto }, mocks: Object.assign({ select: 0 }, VE_EL_TITULO), alDormir: soltarAlEstarOcioso }, (spies, registro) => {
+      registro.burbuja.flujos.emitir('click');
+
+      assert.ok(lineas.some((l) => /stop: unsupported/.test(l)));
+      assert.deepEqual(spies.press, []);
+    });
   });
 });

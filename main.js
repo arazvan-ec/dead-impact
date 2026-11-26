@@ -26,6 +26,8 @@ const configValidate = require('./src/core/config-validate');
 const scalingModule = require('./src/core/scaling');
 const targetResolver = require('./src/core/target-resolver');
 const taskMachine = require('./src/core/task-machine');
+const flowMachine = require('./src/core/flow-machine');
+const flowValidate = require('./src/core/flow-validate');
 const recorderMachine = require('./src/core/recorder-machine');
 const targetStoreModule = require('./src/core/target-store');
 const watcherModule = require('./src/core/watcher');
@@ -36,6 +38,11 @@ const overlayModule = require('./src/autojs/overlay');
 const panelModule = require('./src/autojs/panel');
 const prompts = require('./src/autojs/prompts');
 const storeFsModule = require('./src/autojs/store-fs');
+const flowRunnerModule = require('./src/autojs/flow-runner');
+
+// Cada cuánto mira el hilo de flujos si hay uno pedido. Solo es la latencia
+// entre elegirlo en la burbuja y que arranque.
+const ESPERA_DE_FLUJOS_MS = 250;
 
 // Registro de tareas de la capa REPO. Una automatización grabada en el móvil no
 // tiene fichero aquí: lleva su task dentro de la entrada (DATA.md §Schema).
@@ -69,6 +76,25 @@ function formatear(entrada) {
     return `${quien}verify: ${entrada.verify.ok ? 'ok' : 'ko'} (${entrada.verify.reason})`;
   }
   if (k === 'stop') return `${quien}stop: ${entrada.reason}`;
+  // Los flujos (`src/autojs/flow-runner.js`) y la pausa del watcher.
+  if (k === 'pause') return `watcher: ${entrada.paused ? 'EN PAUSA, corre un flujo' : 'reanuda'}`;
+  if (k === 'flow-node') return `[flujo ${entrada.id}] nodo ${entrada.node} (paso ${entrada.steps})`;
+  if (k === 'flow-match') {
+    return `[flujo ${entrada.id}] ${entrada.node}: similarity ${entrada.similarity}`
+      + ` en (${entrada.point.x}, ${entrada.point.y})`;
+  }
+  if (k === 'flow-action') {
+    return `[flujo ${entrada.id}] ${entrada.action} ${entrada.dryRun ? 'SIMULADO' : 'REAL'}`
+      + ` ${JSON.stringify(entrada.detail)}`;
+  }
+  if (k === 'flow-heartbeat') {
+    return `[flujo ${entrada.id}] latido: ${entrada.laps} vueltas, ${entrada.meanLapMs} ms/vuelta de media`;
+  }
+  if (k === 'flow-stop') {
+    const por = entrada.message ? `${entrada.reason} (${entrada.message})` : entrada.reason;
+    return `[flujo ${entrada.id}] stop: ${por} tras ${entrada.steps} pasos,`
+      + ` ${Math.round(entrada.elapsedMs / 1000)}s, ${entrada.laps} vueltas a ${entrada.meanLapMs} ms/vuelta`;
+  }
   if (k === 'heartbeat') {
     // La cuenta de la captura va AQUI y no en una linea propia: es el mismo
     // ritmo y la misma pregunta. «225 frames, 0 taps, 0 misses» no distingue
@@ -111,6 +137,69 @@ function resumir(estado) {
   }
   if (estado.kind === 'stop') return `${cabeza} · parada: ${estado.reason}`;
   return `${cabeza} · ${estado.phase}`;
+}
+
+// La línea de la burbuja para un flujo: el nodo actual mientras corre y el
+// motivo cuando para. Es el equivalente de `resumir` para el corredor.
+function resumirFlujo(estado) {
+  if (estado.kind === 'stop') {
+    return `${estado.title} · parada: ${estado.reason}${estado.node ? ` en ${estado.node}` : ''}`;
+  }
+  return `${estado.title} · nodo ${estado.node} (paso ${estado.steps})`;
+}
+
+// Los flujos de `data/flows/` que pasan `flow-validate` contra los targets
+// conocidos (repo ⊕ device). Lo que no pasa se descarta POR FLUJO, con sus
+// errores en el log, y los demás siguen: un flujo roto no puede dejar al owner
+// sin el selector. Un id repetido entre ficheros se queda con el primero, para
+// que elegir por id no sea ambiguo.
+function flujosValidos(storeFs, fundido) {
+  const conocidos = Object.keys(fundido);
+  const validos = [];
+  const vistos = {};
+  storeFs.loadFlows(settings.flowsDir).forEach((entrada) => {
+    if (entrada.error) {
+      registrar(`flujo ${entrada.file} descartado: ${entrada.error}`);
+      return;
+    }
+    const veredicto = flowValidate.validate(entrada.flow, conocidos);
+    if (veredicto.ok !== true) {
+      registrar(`flujo ${entrada.file} descartado (${veredicto.errors.length} errores):`);
+      veredicto.errors.forEach((error) => { registrar(`  - ${error}`); });
+      return;
+    }
+    if (vistos[entrada.flow.id]) {
+      registrar(`flujo ${entrada.file} descartado: el id '${entrada.flow.id}' ya lo tiene ${vistos[entrada.flow.id]}`);
+      return;
+    }
+    vistos[entrada.flow.id] = entrada.file;
+    validos.push({ id: entrada.flow.id, title: entrada.flow.title, flow: entrada.flow });
+  });
+  return validos;
+}
+
+// Lo que el corredor necesita para reconocer cada target que el flujo usa:
+// plantilla, umbral y región YA escalada al dispositivo. Sale de `effective`,
+// la misma resolución que usa el watcher (un target no tiene dos umbrales según
+// quién lo mire), con una task mínima porque aquí no hay tap que verificar.
+// Se resuelve una vez por run y por target, como el escalado del watcher.
+function reconocedoresDe(flow, fundido, deviceRes) {
+  const salida = {};
+  Object.keys(flow.nodes).forEach((nodo) => {
+    const recognize = flow.nodes[nodo].recognize;
+    if (recognize.kind !== 'template' || salida[recognize.target]) return;
+    const id = recognize.target;
+    const cfg = configValidate.effective(settings, Object.assign({ id: id }, fundido[id]),
+      { targetId: id, verify: 'none' });
+    salida[id] = {
+      template: cfg.template,
+      threshold: cfg.threshold !== undefined ? cfg.threshold : settings.defaultThreshold,
+      region: Array.isArray(cfg.region)
+        ? scalingModule.scaleRect(cfg.region, cfg.baseResolution, deviceRes)
+        : null,
+    };
+  });
+  return salida;
 }
 
 // La task de una automatización: fichero propio si es del repo, embebida si la
@@ -209,7 +298,7 @@ function cuarentena(fundido, id, motivo) {
 // `enCurso` es el array VIVO de automatizaciones del run: lo vacía y lo rellena
 // este paso, y quien lo tiene (main) le aplica encima los cambios de modo del
 // panel. Devolverlo no serviría: el que escucha se suscribe una sola vez.
-function correr(overlay, screen, storeFs, deviceRes, enCurso) {
+function correr(overlay, screen, storeFs, deviceRes, enCurso, corredor) {
   // La capa device se relee en cada arranque: entre un run y el siguiente puede
   // haber una grabación nueva o un modo conmutado desde el panel, y los dos
   // están ya en disco (`store-fs` persiste en el mismo paso).
@@ -262,6 +351,9 @@ function correr(overlay, screen, storeFs, deviceRes, enCurso) {
     rng: Math.random,
     // ■ de la burbuja: el único stop que no es de ninguna máquina.
     isCancelled: overlay.isCancelled,
+    // Mientras corre un flujo el watcher no pulsa: dos dueños de los taps a la
+    // vez es lo que el plan de flujos prohíbe.
+    isPaused: corredor.isActive,
     publish: function (estado) { overlay.setStatus(resumir(estado)); },
   });
 
@@ -289,6 +381,13 @@ function main() {
   // Una sola `screen` para todo el proceso: el grabador la usa para capturar y
   // para el self-test, y el bucle para escanear. Sus plantillas se cachean por
   // ruta y se sueltan en `release()`, así que partirla en dos las duplicaría.
+  // La capa device se relee en cada llamada: un flujo recién copiado a
+  // `data/flows/` aparece al abrir el selector, sin reiniciar el script.
+  function flujosDelSelector() {
+    const fundido = targetStoreModule.merge(targets, storeFs.loadDevice(settings.deviceStorePath));
+    return flujosValidos(storeFs, fundido).map((f) => ({ id: f.id, title: f.title }));
+  }
+
   const overlay = overlayModule.createOverlay({
     recorder: recorderMachine,
     store: targetStoreModule,
@@ -301,6 +400,7 @@ function main() {
     // La capa repo. `src/autojs/` no puede requerir `src/config/`, así que la
     // inyecta el composition root (nota 2 del PR del Stream D).
     repoTargets: targets,
+    flows: flujosDelSelector,
   });
 
   if (!overlay.start()) return;
@@ -318,6 +418,69 @@ function main() {
     });
   });
 
+  // El corredor de flujos. Comparte `screen`, `tapper` y el ■ con el watcher; lo
+  // único suyo es que, mientras corre, el watcher se pausa (`isActive`).
+  const corredor = flowRunnerModule.createFlowRunner({
+    machine: flowMachine,
+    screen: screen,
+    tapper: tapper,
+    toTap: targetResolver.toTap,
+    isHit: taskMachine.esHit,
+    settings: settings,
+    clock: { now: function () { return Date.now(); } },
+    sleep: sleep,
+    log: registrar,
+    publish: function (estado) { overlay.setStatus(resumirFlujo(estado)); },
+    isCancelled: overlay.isCancelled,
+    rng: Math.random,
+  });
+
+  // Un solo hilo para TODOS los flujos, que espera a que se pida uno. No es
+  // comodidad: la proyección de captura es POR HILO y `screen.capture()` solo
+  // admite tres re-peticiones en todo el proceso, así que un hilo por flujo se
+  // comería ese cupo en tres ejecuciones y dejaría ciego al watcher y al
+  // grabador. El hilo muere con la interfaz (`isReleased`).
+  const pendientesDeFlujo = [];
+  let hiloDeFlujos = null;
+
+  function ejecutarFlujo(id) {
+    try {
+      // Se mide AQUI por lo mismo que en ▶: la pantalla pudo girar desde el arranque.
+      const resAhora = env.deviceRes();
+      const fundido = targetStoreModule.merge(targets, storeFs.loadDevice(settings.deviceStorePath));
+      const elegido = flujosValidos(storeFs, fundido).filter((f) => f.id === id)[0];
+      if (!elegido) {
+        avisar(`el flujo '${id}' ya no es válido: mira el log`);
+        return;
+      }
+      corredor.run({
+        flow: elegido.flow,
+        recognizers: reconocedoresDe(elegido.flow, fundido, resAhora),
+        deviceRes: resAhora,
+      });
+    } catch (error) {
+      avisar(`el flujo '${id}' no ha podido correr: ${error.message}`);
+    } finally {
+      overlay.setFlowActive(false);
+    }
+  }
+
+  function servirFlujos() {
+    while (!overlay.isReleased()) {
+      const id = pendientesDeFlujo.shift();
+      if (id === undefined) {
+        sleep(ESPERA_DE_FLUJOS_MS);
+      } else {
+        ejecutarFlujo(id);
+      }
+    }
+  }
+
+  overlay.onFlowSelected((id) => {
+    pendientesDeFlujo.push(id);
+    if (hiloDeFlujos === null) hiloDeFlujos = threads.start(servirFlujos);
+  });
+
   let corriendo = false;
   overlay.onCommand((nombre) => {
     if (nombre !== 'run' || corriendo) return;
@@ -333,7 +496,7 @@ function main() {
         if (resAhora.width !== listo.deviceRes.width || resAhora.height !== listo.deviceRes.height) {
           registrar(`main: la pantalla ha cambiado a ${resAhora.width}x${resAhora.height} desde el arranque`);
         }
-        correr(overlay, screen, storeFs, resAhora, enCurso);
+        correr(overlay, screen, storeFs, resAhora, enCurso, corredor);
       } catch (error) {
         // Un error del bucle no se recupera desde la burbuja: lo que queda es
         // cerrar limpio. Las plantillas cacheadas y las ventanas `floaty` son
