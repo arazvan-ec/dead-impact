@@ -245,6 +245,28 @@ test('swipe y walk viajan tal cual: la máquina no calcula coordenadas del joyst
     { type: 'WALK', dir: { dx: -1, dy: 0.5 }, ms: 600 });
 });
 
+test('walks emite un WALK por paso, en orden y tal cual se grabó', () => {
+  const flow = flujoRonda();
+  const steps = [
+    { dir: { dx: 0, dy: -1 }, ms: 600 },
+    { dir: { dx: 1, dy: 0 }, ms: 300 },
+    { dir: { dx: 1, dy: 1 }, ms: 1000 },
+  ];
+  flow.nodes.camp.action = { kind: 'walks', steps: steps };
+  const efectos = machine.step(machine.init(flow, 0), { type: 'TICK' }, 0).effects;
+  assert.deepEqual(efectos.slice(1), [
+    { type: 'WALK', dir: { dx: 0, dy: -1 }, ms: 600 },
+    { type: 'WALK', dir: { dx: 1, dy: 0 }, ms: 300 },
+    { type: 'WALK', dir: { dx: 1, dy: 1 }, ms: 1000 },
+  ]);
+});
+
+test('una acción route sin resolver lanza (fail-closed): la máquina solo camina walks', () => {
+  const flow = flujoRonda();
+  flow.nodes.camp.action = { kind: 'route', route: 'aparicion-fundicion' };
+  assert.throws(() => machine.step(machine.init(flow, 0), { type: 'TICK' }, 0), /ruta "aparicion-fundicion" sin resolver/);
+});
+
 test('tap en match sin match lanza (fail-closed)', () => {
   const flow = flujoRonda();
   flow.nodes.camp.action = { kind: 'tap', at: 'match' };
