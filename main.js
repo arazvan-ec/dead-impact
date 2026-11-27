@@ -238,7 +238,46 @@ function flujosValidos(storeFs, fundido) {
     vistos[entrada.flow.id] = entrada.file;
     validos.push({ id: entrada.flow.id, title: entrada.flow.title, flow: flujoConRutas(entrada.flow, rutas) });
   });
+  // Cada ruta guardada sale también en ⛓ como un flujo de un solo paso que la
+  // recorre: sin esto, una ruta recién grabada no se podía probar ni usar sin
+  // escribir un flujo a mano (owner, 2026-11-26). Pasa por `validate` como
+  // cualquier otro, y si su id choca con un flujo de fichero, gana el fichero.
+  Object.keys(rutas).forEach((idRuta) => {
+    const flow = flujoDeRuta(rutas[idRuta]);
+    if (vistos[flow.id]) {
+      registrar(`ruta ${idRuta}: no sale en ⛓, el id '${flow.id}' ya lo tiene ${vistos[flow.id]}`);
+      return;
+    }
+    const veredicto = flowValidate.validate(flow, conocidos, Object.keys(rutas));
+    if (veredicto.ok !== true) {
+      registrar(`ruta ${idRuta}: no sale en ⛓ (${veredicto.errors.join('; ')})`);
+      return;
+    }
+    vistos[flow.id] = 'data/routes';
+    validos.push({ id: flow.id, title: flow.title, flow: flujoConRutas(flow, rutas) });
+  });
   return validos;
+}
+
+// El flujo que recorre una ruta guardada y para: un nodo `always` con la acción
+// `route`. Su tiempo máximo es lo que suman los pasos más un margen holgado.
+function flujoDeRuta(ruta) {
+  const totalMs = ruta.steps.reduce((suma, paso) => suma + paso.ms, 0);
+  return {
+    id: 'ruta-' + ruta.id,
+    title: '🧭 Ruta: ' + (ruta.title || ruta.id),
+    start: 'recorrer',
+    limits: { maxRuntimeMs: totalMs + 30000, maxSteps: 2 },
+    nodes: {
+      recorrer: {
+        recognize: { kind: 'always' },
+        action: { kind: 'route', route: ruta.id },
+        next: [],
+        timeoutMs: 1000,
+        onTimeout: 'abort',
+      },
+    },
+  };
 }
 
 // Lo que el corredor necesita para reconocer cada target que el flujo usa:

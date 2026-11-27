@@ -606,7 +606,7 @@ test('F5 un flujo con una acción route camina la ruta grabada: un WALK por paso
       mocks: { select: 0 }, alDormir: soltarAlEstarOcioso }, (spies, registro) => {
       registro.burbuja.flujos.emitir('click');
 
-      assert.deepEqual(spies.dialogs.select[0].items, ['Ir a la fundición']);
+      assert.deepEqual(spies.dialogs.select[0].items, ['Ir a la fundición', '🧭 Ruta: Mi ruta']);
       const caminos = lineas.filter((l) => /^\[flujo ir\] WALK SIMULADO/.test(l));
       assert.equal(caminos.length, 2, 'un WALK por paso de la ruta');
       assert.deepEqual(spies.gestures, [], 'dryRun: ni un gesto');
@@ -707,8 +707,22 @@ test('F5 grabar de punta a punta: 🧭, una flecha con gesto REAL, guardar, y un
       // Y el flujo que la esperaba ya es válido y la camina, sin reiniciar el script.
       spies.gestures.length = 0;
       registro.burbuja.flujos.emitir('click');
-      assert.deepEqual(spies.dialogs.select[0].items, ['Ir a la fundición']);
+      assert.deepEqual(spies.dialogs.select[0].items, ['Ir a la fundición', '🧭 Ruta: Aparición → Fundición']);
       assert.equal(spies.gestures.length, 2, 'el flujo camina los dos pasos grabados');
+    });
+  });
+});
+
+test('una ruta guardada sale sola en ⛓ y elegirla la recorre, sin escribir ningún flujo', () => {
+  capturandoLog((lineas) => {
+    conMain({ rutas: { 'mi-ruta': { id: 'mi-ruta', title: 'Mi ruta', steps: PASOS_RUTA } },
+      mocks: { select: 0 }, alDormir: soltarAlEstarOcioso }, (spies, registro) => {
+      registro.burbuja.flujos.emitir('click');
+
+      assert.deepEqual(spies.dialogs.select[0].items, ['🧭 Ruta: Mi ruta']);
+      const caminos = lineas.filter((l) => /^\[flujo ruta-mi-ruta\] WALK/.test(l));
+      assert.equal(caminos.length, PASOS_RUTA.length, 'un WALK por paso de la ruta');
+      assert.ok(lineas.some((l) => /\[flujo ruta-mi-ruta\] stop: done/.test(l)));
     });
   });
 });

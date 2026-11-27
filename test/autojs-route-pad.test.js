@@ -353,6 +353,9 @@ test('Probar reproduce los pasos grabados, en orden, con su duración, desde el 
     ]);
     assert.equal(ultimoEstado(reg), 'Prueba terminada');
     assert.equal(ventana(spies).cerrada, false, 'probar no cierra: se puede seguir grabando o guardar');
+    const lineas = reg.logs.map(String);
+    assert.ok(lineas.includes('route-pad: probando 3 pasos'), 'el log distingue la prueba de la grabación');
+    assert.ok(lineas.includes('route-pad: prueba terminada, 3 de 3 pasos'));
   });
 });
 

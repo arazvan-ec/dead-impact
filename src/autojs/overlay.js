@@ -950,6 +950,13 @@ function createOverlay(deps) {
         toast('Ya hay un flujo en marcha: ■ lo para');
         return;
       }
+      // Con el panel 🧭 abierto, una ruta lanzada desde ⛓ caminaría a la vez
+      // que las flechas del panel: dos dueños del joystick. Se cierra primero.
+      if (deps.routePad && deps.routePad.isOpen()) {
+        registrar('overlay: flujos — el panel 🧭 está abierto, ciérralo primero');
+        setStatus('Cierra el panel 🧭 antes de elegir un flujo');
+        return;
+      }
       if (eligiendo) return;
       eligiendo = true;
       // `dialogs.select` bloquea hasta que el owner contesta: al worker, como

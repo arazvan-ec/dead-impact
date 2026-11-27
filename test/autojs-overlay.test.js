@@ -2776,13 +2776,13 @@ test('F2 release() suelta la intercepción de la tecla y marca el overlay como l
 // Un panel de rutas doble: lo que importa del overlay es CUÁNDO lo abre y qué
 // le avisa, no cómo pinta. El panel de verdad tiene su propio fichero de tests.
 function routePadFalso() {
-  const registro = { opens: [], stops: 0, closes: 0 };
+  const registro = { opens: [], stops: 0, closes: 0, abierto: false };
   return {
     registro: registro,
-    open: function (densidad) { registro.opens.push(densidad); return true; },
+    open: function (densidad) { registro.opens.push(densidad); registro.abierto = true; return true; },
     stop: function () { registro.stops += 1; },
-    close: function () { registro.closes += 1; },
-    isOpen: function () { return false; },
+    close: function () { registro.closes += 1; registro.abierto = false; },
+    isOpen: function () { return registro.abierto; },
   };
 }
 
@@ -2816,6 +2816,17 @@ test('R1 con 🛡 encendido 🧭 lo dice en la burbuja y no abre nada ni mueve n
     const estado = spies.floaty.windows[0].estado.textos;
     assert.match(estado[estado.length - 1], /🧭 necesita 🛡 apagado/);
     assert.deepEqual(spies.toasts, [], 'sin toast: acabaría dentro de una captura');
+  });
+});
+
+test('R1 con el panel 🧭 abierto, ⛓ no abre el selector: serían dos dueños del joystick', () => {
+  conOverlayDeRutas({}, { dryRun: false }, (spies, overlay, pad) => {
+    spies.floaty.windows[0].rutas.emitir('click');
+    spies.floaty.windows[0].flujos.emitir('click');
+
+    assert.deepEqual(spies.dialogs.select, [], 'no se ofrece ningún flujo');
+    const estado = spies.floaty.windows[0].estado.textos;
+    assert.match(estado[estado.length - 1], /Cierra el panel 🧭/);
   });
 });
 

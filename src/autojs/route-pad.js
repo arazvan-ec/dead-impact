@@ -250,6 +250,8 @@ function createRoutePad(deps) {
     if (efecto.type === 'PLAY') {
       detener = false;
       let hechos = 0;
+      // Que en el log se distinga reproducir de grabar: los WALK son iguales.
+      registrar('route-pad: probando ' + efecto.steps.length + ' pasos');
       seguro('probar', () => {
         for (let i = 0; i < efecto.steps.length; i += 1) {
           if (detener) return;
@@ -260,6 +262,7 @@ function createRoutePad(deps) {
           hechos += 1;
         }
       }, undefined);
+      registrar('route-pad: prueba terminada, ' + hechos + ' de ' + efecto.steps.length + ' pasos');
       entrar({ type: 'PLAYED', ok: hechos === efecto.steps.length, played: hechos });
       return;
     }
