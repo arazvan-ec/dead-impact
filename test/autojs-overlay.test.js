@@ -2924,11 +2924,13 @@ function conOverlayDeSitios(overrides, ajustes, over, cuerpo) {
   conMocks(overrides, (spies) => {
     const armado = dependencias({ log: spies.log, settingsOver: ajustes });
     const places = placesFalso(spies, over);
+    const pad = routePadFalso();
     armado.deps.places = places;
+    armado.deps.routePad = pad;
     armado.deps.flows = () => FLUJOS;
     const overlay = cargarOverlay().createOverlay(armado.deps);
     overlay.start();
-    cuerpo(spies, overlay, places);
+    cuerpo(spies, overlay, places, pad);
   });
 }
 
@@ -3030,6 +3032,42 @@ test('S1 un efecto delante de 📍 que lanza no deja 📍 bloqueado', () => {
 
     assert.equal(places.registro.marks, 1, 'y el siguiente 📍 funciona');
     assert.ok(!spies.logs.some((l) => /ya hay un 📍 en curso/.test(l)));
+  });
+});
+
+// Solo la burbuja se oculta al capturar. El panel ☰ y el pad 🧭 pueden estar
+// encima del minimapa y saldrían en la referencia: con alguno abierto no se mira.
+test('S1 con el panel ☰ abierto 📍 lo dice y no captura; al cerrarlo vuelve a funcionar', () => {
+  conOverlayDeSitios({}, { dryRun: false }, {}, (spies, overlay, places) => {
+    spies.floaty.windows[0].panel.emitir('click');
+    spies.floaty.windows[0].sitio.emitir('click');
+
+    assert.equal(places.registro.marks, 0);
+    const estado = spies.floaty.windows[0].estado.textos;
+    assert.match(estado[estado.length - 1], /📍 cierra el panel ☰/);
+    assert.ok(spies.logs.some((l) => /sitio — el panel ☰ está abierto/.test(l)));
+
+    spies.floaty.windows[0].panel.emitir('click');
+    spies.floaty.windows[0].sitio.emitir('click');
+
+    assert.equal(places.registro.marks, 1, 'el rechazo no deja ningún cerrojo puesto');
+  });
+});
+
+test('S1 con el pad 🧭 abierto 📍 lo dice y no captura; al cerrarlo vuelve a funcionar', () => {
+  conOverlayDeSitios({}, { dryRun: false }, {}, (spies, overlay, places, pad) => {
+    pad.open(1);
+    spies.floaty.windows[0].sitio.emitir('click');
+
+    assert.equal(places.registro.marks, 0);
+    const estado = spies.floaty.windows[0].estado.textos;
+    assert.match(estado[estado.length - 1], /📍 cierra el panel 🧭/);
+    assert.ok(spies.logs.some((l) => /sitio — el panel 🧭 está abierto/.test(l)));
+
+    pad.close();
+    spies.floaty.windows[0].sitio.emitir('click');
+
+    assert.equal(places.registro.marks, 1);
   });
 });
 

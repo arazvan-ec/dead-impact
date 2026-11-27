@@ -1035,6 +1035,19 @@ function createOverlay(deps) {
       setStatus(TEXTO_SITIO_FLUJO);
       return;
     }
+    // El panel ☰ y el pad 🧭 son ventanas encima del juego y NO se ocultan al
+    // capturar (solo la burbuja): pueden tapar el minimapa y salir dentro de la
+    // referencia o de la búsqueda. Más simple que ocultarlos: no se mira con ellos.
+    if (panelVisible) {
+      registrar('overlay: sitio — el panel ☰ está abierto, ciérralo primero');
+      setStatus(TEXTO_SITIO_PANEL);
+      return;
+    }
+    if (deps.routePad && deps.routePad.isOpen()) {
+      registrar('overlay: sitio — el panel 🧭 está abierto, ciérralo primero');
+      setStatus(TEXTO_SITIO_RUTAS);
+      return;
+    }
     if (marcandoSitio) {
       registrar('overlay: sitio — ya hay un 📍 en curso');
       return;
@@ -1429,6 +1442,8 @@ const TECLA_DE_PARADA = 'volume_down';
 const TEXTO_RUTAS_DRYRUN = '🧭 necesita 🛡 apagado: grabar mueve de verdad';
 const TEXTO_RUTAS_FLUJO = '🧭 no con un flujo en marcha: ■ lo para';
 const TEXTO_SITIO_FLUJO = '📍 no con un flujo en marcha: ■ lo para';
+const TEXTO_SITIO_PANEL = '📍 cierra el panel ☰ antes: tapa el minimapa';
+const TEXTO_SITIO_RUTAS = '📍 cierra el panel 🧭 antes: tapa el minimapa';
 
 // Acciones de MotionEvent que la máquina entiende. Los enteros son los de
 // `android.view.MotionEvent`; los nombres, la forma en que un doble puede
