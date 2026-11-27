@@ -259,8 +259,14 @@ partida.
       ~23 px de minimapa en vertical y ~28 en horizontal (~30–35 ms/px); el
       cuadrado cierra a ~4 px del origen. Consecuencias de diseño: localizar
       con TRES trozos y aceptar solo si dos coinciden (±3 px); bucle cerrado
-      con pasos cortos, porque a ciegas deriva. Sin medir aún: si un único
-      minimapa de referencia cubre todo el Campamento.
+      con pasos cortos, porque a ciegas deriva.
+- [x] Costura medida el 2026-11-27 con un vídeo del owner
+      (`docs/research/campamento-minimapa.md`): 178 recortes cosidos con error
+      de ~1 px; el Campamento mide ~450×455 px de minimapa y NO cabe en uno
+      (±90 px de alcance). La referencia será el mapa cosido.
+- [ ] Sonda: `tools/sonda-mapa.js` (por escribir) que guarde recortes nativos
+      del minimapa durante una vuelta, para coser aquí el mapa definitivo con
+      `tools/offline/coser-minimapa.py`.
 - [ ] Forma de los datos: `Sitio = { id, title, x, y }` en coordenadas del
       minimapa de referencia (`data/places/<id>.json`) y la referencia en
       `data/places/referencia.png` (PNG a calidad 100: sin plugin). Se guarda
