@@ -6,6 +6,34 @@ vigor: `src/core/` es JS puro, solo `src/autojs/` toca globals, `main.js` es el
 único `require()` entre directorios, ningún nombre de nivel superior se repite
 (`test/rhino-compat.test.js`), y la suite es `bash run-tests.sh`.
 
+## Objetivo actual (fijado por el owner el 2026-11-27)
+
+**La ronda del Campamento, automática de punta a punta.** Desde cualquier
+punto del Campamento, una sola pulsación en ⛓ hace que el personaje vaya a la
+Fundición, al Banco de carpintero y a la Mesa de costura; en cada una abre el
+panel, comprueba por el título que es la estación correcta, crea lo que esté
+disponible sin pulsar nunca «Acelerar», cierra y pasa a la siguiente; al acabar
+se para.
+
+Se da por cumplido solo con evidencias del móvil del owner:
+
+- [ ] 1. Tres rondas seguidas, cada una desde un punto distinto del
+      Campamento, acaban con `fin: ronda completa` (log de las tres).
+- [ ] 2. En cada estación, el título leído por OCR es el esperado (una línea
+      `estación: <TÍTULO>` por estación en el log).
+- [ ] 3. Cero toques sobre «Acelerar»: cada toque de crear va precedido de la
+      lectura de «Crear» en ese botón (líneas del log antes de cada toque).
+- [ ] 4. Una captura del panel antes y después de cada creación
+      (`Pictures/dead-impact-ronda/`).
+- [ ] 5. El owner solo pulsa ⛓: ningún toque suyo entre el inicio y el fin.
+
+Fuera de este objetivo (después): combate, mazmorras, otros mapas, el atlas
+completo (`docs/plans/atlas-del-juego.md`). Lo que no acerque a cumplir las
+cinco casillas espera.
+
+Camino hacia él, en orden: «Ir a» (PR-4b, entrega 4b-2) → sonda del panel de
+estación → flujo de la ronda (PR-3) contra el panel reconocido por OCR.
+
 ## Qué cambia
 
 Hoy cada automatización es **reactiva**: «cuando veas X, pulsa Y». El watcher

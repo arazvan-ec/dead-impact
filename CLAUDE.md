@@ -67,6 +67,8 @@ solo se marcan con el log del móvil delante.
 
 ## Trabajo pendiente / cómo continuar
 
+0. **Objetivo actual:** `docs/plans/campamento-flows.md` §Objetivo actual. Lo
+   que no acerque a cumplir sus cinco casillas espera.
 1. Mira `docs/plans/*.md`: la primera casilla sin marcar es el siguiente paso.
 2. Mira `docs/BACKLOG.md` para las ideas sin plan.
 3. Los specs antiguos (`docs/flywheel-legacy/specs/*.md`) dicen en su línea `**Status:**` qué
