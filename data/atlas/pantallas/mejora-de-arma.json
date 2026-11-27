@@ -1,0 +1,42 @@
+{
+  "id": "mejora-de-arma",
+  "nombre": "Weapon upgrade",
+  "nombre_es": "MEJORA DE ARMA",
+  "origen": "movil",
+  "fuente": [
+    "docs/research/campamento-video.md",
+    "docs/research/campamento-rutas.md",
+    "docs/research/campamento-video/t24.jpg"
+  ],
+  "nota": "Se llega con «Mejorar» de Kyoko. Dos pestañas (arma y armadura), objetos por NIVEL, detalle a la derecha («Elige un objeto para mejorar») y un botón gris abajo a la derecha. Regiones del fotograma t24 pasado a móvil (x2,25): orientativas (A3). Adónde lleva ✕ no se vio.",
+  "reconocer": [
+    { "kind": "text", "text": "MEJORA DE ARMA", "region": [90, 15, 330, 75] }
+  ],
+  "elementos": [
+    {
+      "id": "titulo",
+      "que": "Título «MEJORA DE ARMA» arriba a la izquierda.",
+      "region": [101, 23, 293, 59],
+      "fuente": ["docs/research/campamento-video/t24.jpg"]
+    },
+    {
+      "id": "boton-mejorar",
+      "que": "Botón ancho abajo a la derecha, gris mientras no hay objeto elegido.",
+      "region": [1661, 952, 500, 90],
+      "peligro": "Mejorar gasta materiales o monedas (inferido; el texto del botón no se vio).",
+      "fuente": ["docs/research/campamento-video/t24.jpg"]
+    },
+    {
+      "id": "cerrar",
+      "que": "Botón «CERRAR ✕» arriba a la derecha (la ✕ en (2251, 61); el texto CERRAR va en vertical bajo ella).",
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 2251, "y": 61 }
+      },
+      "fuente": ["docs/research/campamento-video.md", "docs/research/campamento-rutas.md"]
+    }
+  ],
+  "transiciones": [
+    { "elemento": "cerrar", "lleva_a": "desconocida" }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "id": "clanes",
+  "nombre": "Clans",
+  "origen": "web",
+  "fuente": ["docs/research/atlas-web/README.md"],
+  "nota": "Solo por nombre: sin imagen. Crear o unirse a un clan, clasificación, rangos y bonificaciones (1.31); recompensa por unirse a un clan (1.33). Sin elementos conocidos. Sin región medida: las posiciones de la web van en % de una captura en inglés y a otra resolución; la plantilla o el recorte se toman en el móvil (A3).",
+  "reconocer": [],
+  "elementos": [],
+  "transiciones": []
+}

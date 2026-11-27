@@ -1,0 +1,17 @@
+{
+  "id": "diario",
+  "nombre": "Survivor diary and faction tasks",
+  "origen": "web",
+  "fuente": ["docs/research/atlas-web/README.md"],
+  "nota": "Solo por nombre: sin imagen. Tareas por facción (4 facciones con reputación); reclamar recompensas se puede automatizar, cumplir la tarea no. Sin región medida: las posiciones de la web van en % de una captura en inglés y a otra resolución; la plantilla o el recorte se toman en el móvil (A3).",
+  "reconocer": [],
+  "elementos": [
+    { "id": "reclamar-recompensa", "que": "Reclamar la recompensa de una tarea cumplida." },
+    {
+      "id": "saltar-tarea",
+      "que": "Saltar una misión del diario pagando oro (desde la 1.34).",
+      "peligro": "Gasta oro."
+    }
+  ],
+  "transiciones": []
+}

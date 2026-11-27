@@ -1,0 +1,17 @@
+{
+  "id": "pase-de-batalla",
+  "nombre": "Battle pass",
+  "origen": "web",
+  "fuente": ["docs/research/atlas-web/README.md"],
+  "nota": "Solo por nombre: sin imagen. Pases Common y Elite, con recompensas por nivel. Sin región medida: las posiciones de la web van en % de una captura en inglés y a otra resolución; la plantilla o el recorte se toman en el móvil (A3).",
+  "reconocer": [],
+  "elementos": [
+    { "id": "reclamar-nivel", "que": "Reclamar la recompensa de un nivel alcanzado." },
+    {
+      "id": "comprar-elite",
+      "que": "Comprar el pase Elite.",
+      "peligro": "Compra con dinero real o gemas."
+    }
+  ],
+  "transiciones": []
+}

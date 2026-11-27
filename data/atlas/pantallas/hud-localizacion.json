@@ -1,0 +1,84 @@
+{
+  "id": "hud-localizacion",
+  "nombre": "Location HUD (exploration and combat)",
+  "origen": "web",
+  "fuente": [
+    "docs/research/atlas-web/README.md",
+    "docs/research/atlas-web/img/tg-hud-combate-jefe-snezhny-volk.jpg",
+    "docs/research/atlas-web/img/tg-hud-mazmorras-6-capturas.jpg",
+    "docs/research/atlas-web/img/appstore-es-hud-minimapa-botin.jpg"
+  ],
+  "nota": "La pantalla principal en cualquier localización; en el Campamento ya está medida (campamento-hud). Reconocerla: el arma grande con «Lv.N» abajo a la derecha y la barra de vida abajo en el centro, siempre presentes (inferido). HUD actual según capturas rusas de jugadores de dic. 2025; el de Play (2024) es otro y no vale. Sin región medida: las posiciones de la web van en % de una captura en inglés y a otra resolución; la plantilla o el recorte se toman en el móvil (A3).",
+  "reconocer": [],
+  "elementos": [
+    {
+      "id": "minimapa",
+      "que": "Minimapa arriba a la izquierda: enemigos como manchas o calaveras rojas, recursos verdes, cofres amarillos."
+    },
+    {
+      "id": "retrato-grupo",
+      "que": "Retrato del grupo: nivel en un escudo y nombre de cada compañero."
+    },
+    {
+      "id": "objetivo-localizacion",
+      "que": "Objetivo de la localización: texto amarillo con contador «N/M»."
+    },
+    {
+      "id": "barra-objetivo",
+      "que": "Nombre y «Ur. N» sobre una barra roja al fijar un enemigo o jefe («Снежный Волк Ур. 43»)."
+    },
+    {
+      "id": "iconos-superiores",
+      "que": "Arriba a la derecha: evento con temporizador, icono de evento, Telegram, tienda, diario."
+    },
+    {
+      "id": "telegram",
+      "que": "Icono de Telegram entre los de arriba a la derecha.",
+      "peligro": "Abre Telegram fuera del juego."
+    },
+    {
+      "id": "tienda-icono",
+      "que": "Carrito con «%» entre los iconos de arriba a la derecha: abre la tienda.",
+      "peligro": "La tienda vende con gemas, oro o dinero real."
+    },
+    { "id": "diario-icono", "que": "Libro entre los iconos de arriba a la derecha: abre el diario." },
+    {
+      "id": "menu-lateral-boton",
+      "que": "Botón redondo (≡) en el borde derecho: abre el menú lateral."
+    },
+    { "id": "habilidades", "que": "Cuatro botones redondos naranjas en arco alrededor del arma." },
+    {
+      "id": "ataque",
+      "que": "Círculo grande con el arma y su nivel («Lv.60»); a su lado, un botón pequeño de cambiar de arma. Según reseñas el ataque puede ser automático (sin confirmar)."
+    },
+    {
+      "id": "esquivar",
+      "que": "Icono de persona corriendo (esquivar o correr), abajo a la derecha."
+    },
+    { "id": "mano", "que": "Mano de interactuar: aparece cerca de algo con lo que interactuar." },
+    { "id": "ranuras-rapidas", "que": "Cuatro consumibles con contador, abajo a la derecha." },
+    { "id": "mochila", "que": "Botón de bolsa: abre el inventario." },
+    {
+      "id": "vida",
+      "que": "Barra roja de vida con «actual/máx» («1 710/3 204»); con la vida baja el borde de la pantalla se pone rojo."
+    },
+    { "id": "chat", "que": "Burbuja de chat junto a la barra de vida." },
+    { "id": "joystick", "que": "Joystick flotante en la mitad izquierda." },
+    {
+      "id": "pvp",
+      "que": "Icono «PVP» con espadas cruzadas junto al joystick, solo en algunas localizaciones (inferido).",
+      "peligro": "PvP: nunca se automatiza (plan A6, EULA §6.2.4)."
+    },
+    {
+      "id": "partida-rapida",
+      "que": "Botón «Fast party play» con contador de jugadores, bajo el minimapa."
+    }
+  ],
+  "transiciones": [
+    { "elemento": "menu-lateral-boton", "lleva_a": "menu-lateral" },
+    { "elemento": "mochila", "lleva_a": "inventario" },
+    { "elemento": "tienda-icono", "lleva_a": "tienda" },
+    { "elemento": "diario-icono", "lleva_a": "diario" },
+    { "elemento": "mano", "lleva_a": "desconocida" }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "id": "almacen",
+  "nombre": "Storage chest",
+  "nombre_es": "Almacén",
+  "origen": "movil",
+  "fuente": ["docs/research/campamento-video.md", "docs/research/campamento-video/t20.jpg"],
+  "nota": "Inventario del cofre: mochila y bolsillo a la izquierda, contenido del cofre a la derecha (en t20 la pestaña dice «Mineral • III»). Las regiones de los botones salen del fotograma t20 pasado a móvil (x2,25): orientativas, hay que recortarlas en el móvil (A3).",
+  "reconocer": [
+    { "kind": "text", "text": "Disponer todo", "region": [450, 930, 400, 130] },
+    { "kind": "text", "text": "Tomar todo", "region": [100, 930, 380, 130] }
+  ],
+  "elementos": [
+    {
+      "id": "tomar-todo",
+      "que": "Botón «Tomar todo»: pasa el contenido del cofre a la mochila (inferido por oposición a «Disponer todo»).",
+      "region": [113, 950, 349, 92],
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 288, "y": 996 }
+      },
+      "fuente": ["docs/research/campamento-video.md", "docs/research/campamento-video/t20.jpg"]
+    },
+    {
+      "id": "disponer-todo",
+      "que": "Botón «Disponer todo»: deja en el cofre todo lo de la mochila.",
+      "region": [473, 950, 349, 92],
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 648, "y": 996 }
+      },
+      "fuente": ["docs/research/campamento-video.md", "docs/research/campamento-video/t20.jpg"]
+    },
+    {
+      "id": "cerrar",
+      "que": "Botón «CERRAR ✕» arriba a la derecha (la ✕ en (2251, 61); el texto CERRAR va en vertical bajo ella).",
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 2251, "y": 61 }
+      },
+      "fuente": ["docs/research/campamento-video.md", "docs/research/campamento-rutas.md"]
+    }
+  ],
+  "transiciones": [
+    { "elemento": "cerrar", "lleva_a": "campamento-hud" }
+  ]
+}

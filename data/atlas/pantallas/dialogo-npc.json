@@ -1,0 +1,23 @@
+{
+  "id": "dialogo-npc",
+  "nombre": "NPC dialogue",
+  "origen": "web",
+  "fuente": [
+    "docs/research/atlas-web/README.md",
+    "docs/research/atlas-web/img/yt-dialogo-npc-beatrice.jpg"
+  ],
+  "nota": "Fotograma del tráiler oficial (BEATRICE, la primera misión). Es el diálogo de texto; el de Kyoko en el Campamento tiene botones propios y está medido en dialogo-kyoko. Cerrar el diálogo devuelve al mundo (inferido). Sin región medida: las posiciones de la web van en % de una captura en inglés y a otra resolución; la plantilla o el recorte se toman en el móvil (A3).",
+  "reconocer": [],
+  "elementos": [
+    {
+      "id": "nombre-npc",
+      "que": "Nombre del NPC en una pestaña sobre la caja de texto («BEATRICE»)."
+    },
+    { "id": "texto", "que": "Caja de texto abajo con el diálogo." },
+    { "id": "siguiente", "que": "Flecha ▼ en la caja de texto para seguir." },
+    { "id": "saltar", "que": "Botón SKIP arriba a la derecha." }
+  ],
+  "transiciones": [
+    { "elemento": "saltar", "lleva_a": "hud-localizacion" }
+  ]
+}

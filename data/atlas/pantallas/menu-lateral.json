@@ -1,0 +1,39 @@
+{
+  "id": "menu-lateral",
+  "nombre": "Sidebar menu",
+  "origen": "web",
+  "fuente": ["docs/research/atlas-web/README.md"],
+  "nota": "Solo por nombre: sin imagen. Entradas según GamingonPhone: Craft, Map, Classes, Inventory, Diary, Friends, Storage, Store, soporte y buzón. En el Campamento se abre con el botón ≡ del borde derecho (campamento-hud). Sin región medida: las posiciones de la web van en % de una captura en inglés y a otra resolución; la plantilla o el recorte se toman en el móvil (A3).",
+  "reconocer": [],
+  "elementos": [
+    {
+      "id": "craft",
+      "que": "Sección de crafteo del menú lateral, aparte de las estaciones del Campamento (si fabrica a distancia no hace falta caminar: suposición)."
+    },
+    { "id": "mapa", "que": "Entrada «Map»: abre el mapa del mundo." },
+    { "id": "clases", "que": "Entrada «Classes»." },
+    { "id": "inventario", "que": "Entrada «Inventory»." },
+    { "id": "diario", "que": "Entrada «Diary»." },
+    { "id": "amigos", "que": "Entrada «Friends»." },
+    { "id": "almacen", "que": "Entrada «Storage» (almacén)." },
+    {
+      "id": "tienda",
+      "que": "Entrada «Store».",
+      "peligro": "La tienda vende con gemas, oro o dinero real."
+    },
+    { "id": "soporte", "que": "Soporte." },
+    { "id": "buzon", "que": "Buzón de correo." }
+  ],
+  "transiciones": [
+    { "elemento": "mapa", "lleva_a": "mapa-mundo" },
+    { "elemento": "inventario", "lleva_a": "inventario" },
+    { "elemento": "diario", "lleva_a": "diario" },
+    { "elemento": "tienda", "lleva_a": "tienda" },
+    { "elemento": "craft", "lleva_a": "desconocida" },
+    { "elemento": "clases", "lleva_a": "desconocida" },
+    { "elemento": "amigos", "lleva_a": "desconocida" },
+    { "elemento": "almacen", "lleva_a": "desconocida" },
+    { "elemento": "soporte", "lleva_a": "desconocida" },
+    { "elemento": "buzon", "lleva_a": "desconocida" }
+  ]
+}
