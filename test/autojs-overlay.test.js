@@ -3000,6 +3000,39 @@ test('S1 si los sitios lanzan, la burbuja lo dice, vuelve y el siguiente 📍 fu
   });
 });
 
+// El worker drena UNA cola. Un 📍 pulsado mientras otro efecto está dentro (aquí,
+// la captura de una grabación) se encola detrás; si ese efecto lanza, `arrancarWorker`
+// vacía la cola y el 📍 encolado no llega a correr, así que su `finally` tampoco.
+test('S1 un efecto delante de 📍 que lanza no deja 📍 bloqueado', () => {
+  conMocks({}, (spies) => {
+    const screen = screenFalso();
+    screen.capture = function () {
+      spies.floaty.windows[0].sitio.emitir('click');
+      throw new Error('boom');
+    };
+    const armado = dependencias({
+      log: spies.log,
+      settingsOver: { dryRun: false },
+      screen: screen,
+      recorder: recorderGuionizado([{
+        state: { phase: 'CAPTURING' },
+        effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }],
+      }]),
+    });
+    const places = placesFalso(spies, {});
+    armado.deps.places = places;
+    cargarOverlay().createOverlay(armado.deps).start();
+
+    spies.floaty.windows[0].record.emitir('click');
+    assert.equal(places.registro.marks, 0, 'el 📍 encolado detrás del efecto roto se descarta con la cola');
+
+    spies.floaty.windows[0].sitio.emitir('click');
+
+    assert.equal(places.registro.marks, 1, 'y el siguiente 📍 funciona');
+    assert.ok(!spies.logs.some((l) => /ya hay un 📍 en curso/.test(l)));
+  });
+});
+
 test('S1 sin módulo de sitios cableado, 📍 no rompe nada', () => {
   conMocks({}, (spies) => {
     const armado = dependencias({ log: spies.log, settingsOver: { dryRun: false } });

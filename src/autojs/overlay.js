@@ -541,6 +541,10 @@ function createOverlay(deps) {
         registrar(`overlay: la grabación se ha parado por un error (${error.message})`);
         toast('La grabación se ha parado: vuelve la burbuja');
         cola.length = 0;
+        // Un 📍 encolado detrás del efecto que lanzó se acaba de descartar con
+        // la cola, y con él el `finally` de `marcarSitioAhora` que baja el
+        // cerrojo: sin esto 📍 quedaba bloqueado hasta reiniciar.
+        marcandoSitio = false;
         mostrar();
         cerrarPicker();
       } finally {
