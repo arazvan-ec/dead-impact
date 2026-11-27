@@ -12,7 +12,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const RUTA_SONDA = path.join(__dirname, '..', 'tools', 'sonda-pantallas.js');
-const CLAVES = ['images', 'files', 'toast', 'sleep', 'exit', 'java', 'ocr', 'gesture', 'click', 'press', 'swipe', 'tap'];
+const CLAVES = ['images', 'files', 'toast', 'sleep', 'exit', 'java', 'ocr', 'gesture', 'click', 'press', 'swipe', 'tap', 'currentPackage'];
 const GW = 64;
 const GH = 30;
 const INICIO = new Date(2026, 10, 27, 21, 35, 0).getTime();
@@ -94,6 +94,14 @@ function correr(capturas, opciones) {
       recycle: () => { if (tipo === 'original') reg.originalesReciclados += 1; else reg.copiasRecicladas += 1; },
     };
   }
+  let consultas = 0;
+  reg.capturasFuera = 0;
+  globalThis.currentPackage = () => {
+    const p = o.paquete ? o.paquete(consultas) : 'games.synthez.zombie.survival.multiplayer';
+    consultas += 1;
+    reg.ultimoPaquete = p;
+    return p;
+  };
   globalThis.images = {
     requestScreenCapture: () => o.sinPermiso !== true,
     captureScreen: () => {
@@ -187,6 +195,14 @@ test('guarda cada pantalla nueva como JPG numerado, una vez asentada', () => {
 test('la misma pantalla dos veces, y al volver a ella más tarde, es un solo fichero', () => {
   const reg = correr(secuencia(A, A, A, B, B, B, A, A, B, B));
   assert.deepEqual(reg.nombres, ['p001.jpg', 'p002.jpg']);
+});
+
+test('fuera del juego (inicio, notificaciones) no captura ni cataloga, y lo cuenta en el resumen', () => {
+  const JUEGO = 'games.synthez.zombie.survival.multiplayer';
+  const reg = correr(secuencia(A, A, A, B, B, B), { paquete: (k) => (k >= 2 && k < 7 ? 'com.android.launcher' : JUEGO) });
+  assert.deepEqual(reg.nombres, ['p001.jpg', 'p002.jpg'], 'solo las del juego, y las seis capturas siguen llegando');
+  const resumen = Object.keys(reg.escritos).filter((k) => /resumen/.test(k)).map((k) => reg.escritos[k]).join('');
+  assert.match(resumen, /5 vueltas fuera del juego/);
 });
 
 test('un cambio pequeño de HUD (barra de vida, contador) no es pantalla nueva', () => {

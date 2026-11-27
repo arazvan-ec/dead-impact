@@ -124,6 +124,19 @@ function numero(n) {
   return n < 10 ? '00' + n : (n < 100 ? '0' + n : '' + n);
 }
 
+// El paquete del juego. `currentPackage()` es global de AutoJS6 (servicio de
+// accesibilidad); si no responde, se da por bueno para no parar la sonda.
+var PAQUETE_JUEGO = 'games.synthez.zombie.survival.multiplayer';
+var fueraDelJuego = 0;
+function enElJuego() {
+  try {
+    var actual = currentPackage();
+    return !actual || String(actual) === PAQUETE_JUEGO;
+  } catch (e) {
+    return true;
+  }
+}
+
 function capturar() {
   try {
     var frame = images.captureScreen();
@@ -328,6 +341,13 @@ function principal() {
     }
     sleep(INTERVALO_MS);
 
+    // Fuera del juego (inicio, notificaciones, AutoJS6) no se cataloga nada:
+    // esas pantallas se guardarían como «nuevas» y llenarían el tope.
+    if (!enElJuego()) {
+      fueraDelJuego += 1;
+      continue;
+    }
+
     var frame = capturar();
     var firma = frame ? firmaDe(frame) : null;
     if (!firma) {
@@ -380,7 +400,7 @@ function principal() {
   }
 
   anotar('capturas vistas ' + vistas + ': ' + enMovimiento + ' en movimiento (no asentadas), ' + repetidas + ' de pantallas ya guardadas, ' + fallos + ' fallos. La pantalla repetida que más se acercó a ser nueva: distancia ' + redondear(casiNueva) + ' (umbral ' + NUEVA + ').');
-  return motivo + ' · ' + guardadas.length + ' pantallas';
+  return motivo + ' · ' + guardadas.length + ' pantallas · ' + fueraDelJuego + ' vueltas fuera del juego';
 }
 
 var resultado;
