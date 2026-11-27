@@ -168,12 +168,14 @@ function leerRegion(frame, region, nombreRecorte) {
   if (!cajas) return lectura;
 
   var textos = [];
-  var minima = 1;
+  // Sin ningún dato numérico de confianza, la confianza es 0, no 1: un «Crear»
+  // sin confianza no puede pasar el umbral.
+  var minima = null;
   var caja = null;
   for (var i = 0; i < cajas.length; i += 1) {
     var c = cajas[i];
     textos.push(String(c.label));
-    if (typeof c.confidence === 'number' && c.confidence < minima) minima = c.confidence;
+    if (typeof c.confidence === 'number' && (minima === null || c.confidence < minima)) minima = c.confidence;
     if (c.bounds) {
       var b = {
         izq: region[0] + c.bounds.left, arr: region[1] + c.bounds.top,
@@ -186,7 +188,7 @@ function leerRegion(frame, region, nombreRecorte) {
     }
   }
   lectura.texto = textos.join(' ');
-  lectura.confianza = cajas.length > 0 ? minima : 0;
+  lectura.confianza = minima === null ? 0 : minima;
   lectura.cajas = cajas.length;
   lectura.caja = caja;
   return lectura;
@@ -251,9 +253,6 @@ if (typeof ocr === 'undefined' || typeof ocr.detect !== 'function') {
   exit();
 }
 
-if (typeof device !== 'undefined' && (device.width !== ANCHO_ESPERADO || device.height !== ALTO_ESPERADO)) {
-  anotar('AVISO: pantalla ' + device.width + 'x' + device.height + ', las regiones son para ' + ANCHO_ESPERADO + 'x' + ALTO_ESPERADO);
-}
 
 if (!images.requestScreenCapture({ oneShot: false })) {
   anotar('permiso de captura denegado — no se puede seguir');
@@ -282,6 +281,13 @@ for (var k = 1; k <= LECTURAS; k += 1) {
     anotar('lectura ' + k + '/' + LECTURAS + ': sin frame');
   } else {
     var capturaMs = Date.now() - t0;
+    // El tamaño se mira en la CAPTURA (el juego en horizontal), no en `device`,
+    // que sigue a la orientación de AutoJS6 mientras está delante.
+    var ancho = typeof frame.getWidth === 'function' ? frame.getWidth() : frame.width;
+    var alto = typeof frame.getHeight === 'function' ? frame.getHeight() : frame.height;
+    if (ancho !== ANCHO_ESPERADO || alto !== ALTO_ESPERADO) {
+      anotar('AVISO: captura de ' + ancho + 'x' + alto + ', las regiones son para ' + ANCHO_ESPERADO + 'x' + ALTO_ESPERADO);
+    }
     var r = leerPanel(frame, k);
     resultados.push(r);
     anotar('lectura ' + k + '/' + LECTURAS + ' (captura ' + capturaMs + ' ms)');

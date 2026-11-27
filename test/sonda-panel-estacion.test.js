@@ -54,7 +54,8 @@ function correrSonda(escenario, opciones) {
     captureScreen: () => {
       reg.capturas += 1;
       const id = reg.capturas;
-      return { id, frame: true, recycle: () => { reg.framesLiberados += 1; } };
+      const tam = o.captura || { width: 2316, height: 1080 };
+      return { id, frame: true, width: tam.width, height: tam.height, recycle: () => { reg.framesLiberados += 1; } };
     },
     clip: (frame, x, y, w, h) => {
       reg.clips.push({ frameId: frame.id, region: [x, y, w, h] });
@@ -248,6 +249,10 @@ test('«Crear» con poca confianza NO es Crear', () => {
   assert.equal(botonDe('Crear', 0.6), 'Crear');
 });
 
+test('«Crear» sin dato numérico de confianza NO es Crear: cuenta como confianza 0', () => {
+  assert.equal(botonDe('Crear', null), 'desconocido');
+});
+
 test('un botón del que el OCR no devuelve cajas es desconocido', () => {
   assert.match(veredicto(unPanel({ boton: null })), /botón desconocido$/);
 });
@@ -290,11 +295,11 @@ test('si ocr.detect falla en una región lo anota y sigue con las demás', () =>
   assert.match(veredicto(reg), /estación FUNDICION/);
 });
 
-test('avisa si la pantalla no es 2316x1080, porque las regiones serían otras', () => {
-  const reg = correrSonda(panel(), { pantalla: { width: 1080, height: 2316 } });
-  assert.match(reg.escrito.texto, /AVISO: pantalla 1080x2316/);
-  const ok = correrSonda(panel(), { pantalla: { width: 2316, height: 1080 } });
-  assert.doesNotMatch(ok.escrito.texto, /AVISO/);
+test('avisa si la CAPTURA no es 2316x1080 (no `device`, que sigue a AutoJS6 en vertical)', () => {
+  const reg = correrSonda(panel(), { captura: { width: 1080, height: 2316 } });
+  assert.match(reg.escrito.texto, /AVISO: captura de 1080x2316/);
+  const ok = correrSonda(panel(), { pantalla: { width: 1080, height: 2316 } });
+  assert.doesNotMatch(ok.escrito.texto, /AVISO/, 'AutoJS6 en vertical no es motivo de aviso');
 });
 
 // --- No pulsa nada -----------------------------------------------------------
