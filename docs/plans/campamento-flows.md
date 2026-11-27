@@ -274,9 +274,14 @@ partida.
       poniéndose en el sitio y pulsando 📍. El primer 📍 crea la referencia
       con ese sitio en (0, 0).
 - Entrega en dos ZIP pequeños (CLAUDE.md §Ciclo de desarrollo):
-  - [ ] **4b-1:** localizador puro (tres trozos, consenso de dos) + 📍 que
+  - [x] **4b-1:** localizador puro (tres trozos, consenso de dos) + 📍 que
         guarda sitios. Comprobación en el móvil: guardar dos sitios separados
         y que el log dé coordenadas coherentes con lo andado.
+        2026-11-27, log del owner: referencia `(0, 0)` en los tres trozos;
+        sitios guardados en (0, 0), (23,5, −50) y (−1, −11); el consenso
+        descartó un trozo discrepante en `(56, −17) · (45, −3) · (56, −17)`.
+        Fallo de uso: 7 de 10 📍 acabaron «sin nombre» (la pregunta del nombre
+        confunde) y 📍 sin «ir a» no tiene efecto visible. Ambos van en 4b-2.
     Cómo se hace y se lee la comprobación de 4b-1 (el owner, en el móvil):
 
     1. Sin flujo en marcha y con ☰ y 🧭 cerrados (📍 se niega con ellos
