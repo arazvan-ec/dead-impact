@@ -1072,6 +1072,14 @@ function createOverlay(deps) {
   // Corre en el worker. Lo que lance NO puede llegar a la red de `arrancarWorker`,
   // que está pensada para la grabación y la daría por parada.
   function marcarSitioAhora() {
+    // Se vuelve a mirar al ejecutar: un 📍 encolado detrás del selector ⛓ se
+    // ejecutaría con el flujo recién elegido moviendo al personaje.
+    if (flujoActivo) {
+      marcandoSitio = false;
+      registrar('overlay: 📍 descartado, empezó un flujo mientras esperaba');
+      setStatus(TEXTO_SITIO_FLUJO);
+      return;
+    }
     try {
       deps.places.mark(sinBurbuja);
     } catch (error) {

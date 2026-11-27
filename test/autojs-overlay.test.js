@@ -2969,6 +2969,20 @@ test('S1 con un flujo en marcha 📍 lo dice en la burbuja y no captura', () => 
   });
 });
 
+test('S1 un 📍 pulsado con el selector ⛓ abierto se descarta si el flujo elegido ya anda', () => {
+  // El selector bloquea el worker; el 📍 se encola detrás y se ejecutaría con
+  // el flujo recién elegido moviendo al personaje: mediría andando.
+  let spiesRef = null;
+  conOverlayDeSitios({ select: function () { spiesRef.floaty.windows[0].sitio.emitir('click'); return 0; } },
+    { dryRun: false }, {}, (spies, overlay, places) => {
+      spiesRef = spies;
+      spies.floaty.windows[0].flujos.emitir('click');
+
+      assert.equal(places.registro.marks, 0, 'no mide con el personaje andando');
+      assert.ok(spies.logs.some((l) => /📍 descartado, empezó un flujo/.test(l)));
+    });
+});
+
 test('S1 una segunda pulsación mientras el primer 📍 sigue (preguntando el nombre) no encola otro', () => {
   conOverlayDeSitios({}, { dryRun: false }, {
     alMarcar: (spies) => { spies.floaty.windows[0].sitio.emitir('click'); },
