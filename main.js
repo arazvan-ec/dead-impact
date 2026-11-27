@@ -42,6 +42,10 @@ const storeFsModule = require('./src/autojs/store-fs');
 const flowRunnerModule = require('./src/autojs/flow-runner');
 const joystickTrazo = require('./src/core/joystick-trazo');
 const routePadModule = require('./src/autojs/route-pad');
+const minimapLocateModule = require('./src/core/minimap-locate');
+const placeModule = require('./src/core/place');
+const minimapModule = require('./src/autojs/minimap');
+const placesModule = require('./src/autojs/places');
 
 // Cada cuánto mira el hilo de flujos si hay uno pedido. Solo es la latencia
 // entre elegirlo en la burbuja y que arranque.
@@ -193,6 +197,24 @@ function guardarRuta(storeFs, ruta) {
     return false;
   }
   return storeFs.saveRoute(ajustes.routesDir, ruta);
+}
+
+// Los ids que ya ocupan un fichero de `data/places/`, válido o no: guardar un
+// sitio escribe `<id>.json`, y lo que choca es el nombre del fichero.
+function idsDeSitios(storeFs) {
+  return storeFs.loadPlaces(ajustes.placesDir).map((entrada) => {
+    return entrada.file.replace(/^.*\//, '').replace(/\.json$/, '');
+  });
+}
+
+// Guardar un sitio: pasa `validate` ANTES de tocar el disco, como las rutas.
+function guardarSitio(storeFs, sitio) {
+  const veredicto = placeModule.validate(sitio);
+  if (veredicto.ok !== true) {
+    registrar(`sitio '${sitio.id}' no se guarda: ${veredicto.errors.join('; ')}`);
+    return false;
+  }
+  return storeFs.savePlace(ajustes.placesDir, sitio);
 }
 
 // Una acción `{kind: 'route', route}` pasa a `{kind: 'walks', steps}`: es lo
@@ -504,6 +526,27 @@ function main() {
     setStatus: function (texto) { overlay.setStatus(texto); },
   });
 
+  // 📍 (PR-4b-1). Captura en el worker del overlay, con la burbuja oculta, y su
+  // línea de estado la escribe en la burbuja: el overlay se crea después, así que
+  // `setStatus` lo mira al usarse.
+  const minimapa = minimapModule.createMinimap({
+    settings: ajustes,
+    log: registrar,
+    capture: function () { return screen.capture(); },
+    locate: minimapLocateModule.locate,
+  });
+  const sitios = placesModule.createPlaces({
+    log: registrar,
+    prompts: prompts,
+    minimap: minimapa,
+    fromName: placeModule.fromName,
+    placeIds: function () { return idsDeSitios(storeFs); },
+    readReference: function () { return storeFs.readReference(ajustes.placesReferencePath); },
+    saveReference: function (imagen) { return storeFs.saveReference(ajustes.placesReferencePath, imagen); },
+    savePlace: function (sitio) { return guardarSitio(storeFs, sitio); },
+    setStatus: function (texto) { overlay.setStatus(texto); },
+  });
+
   const overlay = overlayModule.createOverlay({
     recorder: recorderMachine,
     store: targetStoreModule,
@@ -518,6 +561,7 @@ function main() {
     repoTargets: targets,
     flows: flujosDelSelector,
     routePad: panelDeRutas,
+    places: sitios,
   });
 
   if (!overlay.start()) return;
