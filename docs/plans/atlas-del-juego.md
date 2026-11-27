@@ -54,14 +54,22 @@ A6 combate (premisa más incierta) ───────────────
 Decisión del owner (2026-11-27): no grabar vídeos ni sesiones; Claude busca la
 información del juego en internet. Arranque aprobado ese día para A1–A7.
 
-- [ ] Sonda: la propia búsqueda. Premisa a medir: cuántas pantallas, mapas y
+- [x] Sonda: la propia búsqueda. Premisa a medir: cuántas pantallas, mapas y
       mazmorras del juego se pueden documentar con imágenes y textos públicos
       (capturas de Play y App Store, web oficial, notas de versión, canales
       públicos de VK y Telegram). Lo que no aparezca en ninguna fuente pública
       se marca como hueco, sin inventarlo.
-- [ ] Cambio: `docs/research/atlas-web/` con las imágenes descargadas y su
+- [x] Cambio: `docs/research/atlas-web/` con las imágenes descargadas y su
       fuente, y un índice de pantallas, mapas, mazmorras y mecánicas con la
       etiqueta de fuente o inferido en cada dato.
+- Hecho el 2026-11-27: 18 pantallas (11 con imagen), 16 mapas y lugares, 6
+  mazmorras y modos, 29 imágenes con su fuente, 2.250 reseñas de Play leídas.
+  Huecos: el interior de cualquier mazmorra, la lista completa de lugares, 7
+  pantallas solo por nombre, casi nada en español. Lo que cambia el plan: el
+  HUD de combate se ve entero (enemigos como manchas rojas en el minimapa,
+  barra del objetivo, vida como «1 710/3 204», 4 habilidades) y varias reseñas
+  dicen que el ataque es automático. Si se confirma, A6 es mucho más fácil de
+  lo supuesto: su sonda se adelanta en cuanto A3 lo permita.
 - [ ] Límite conocido: las imágenes de internet están en inglés y a otra
       resolución. Sirven para saber qué existe y qué hace; las plantillas para
       reconocer cada pantalla en el móvil se toman en el móvil (A3).
