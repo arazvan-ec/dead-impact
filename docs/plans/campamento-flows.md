@@ -250,17 +250,27 @@ Petición del owner (2026-11-27): que el personaje sepa ir a una posición
 indicada desde donde esté. Las rutas grabadas solo valen desde su punto de
 partida.
 
-- [ ] Sonda: `tools/sonda-minimapa.js`. Premisa ya medida con las fotos de
-      `sonda-caminar`: el minimapa (arriba a la izquierda) está centrado en el
-      personaje y su contenido se mueve al revés de lo que anda, a escala ~1:12
-      (B, C y D: 250 px de mundo → 21 px de minimapa; E: 87 px; control: 1 px).
-      Falta medir en el móvil: (1) que `findImage` de un trozo del minimapa
-      actual dentro de uno de referencia da la posición con ±2 px; (2) si el
-      minimapa de referencia abarca todo el Campamento o hace falta coserlo;
-      (3) cuántos ms de joystick son 1 px de minimapa en cada dirección.
-- [ ] Forma de los datos (tras la sonda): `Sitio = { id, title, x, y }` en
-      coordenadas del minimapa de referencia (`data/places/<id>.json` + la
-      imagen de referencia). Se guarda poniéndose en el sitio y pulsando 📍.
+- [x] Sonda: `tools/sonda-minimapa.js`. Premisa medida primero con las fotos
+      de `sonda-caminar` (minimapa centrado en el personaje, escala ~1:12) y
+      después en el móvil el 2026-11-27, con un cuadrado de 4 × 800 ms:
+      arriba (2, −23), derecha (30, −23), abajo (23, −1) / (31, 4), izquierda
+      (4, 4) / (3, 4). Resultado: el signo es correcto; los dos trozos
+      coinciden al píxel en 3 de 4 tramos y discrepan 8 px en uno; 800 ms son
+      ~23 px de minimapa en vertical y ~28 en horizontal (~30–35 ms/px); el
+      cuadrado cierra a ~4 px del origen. Consecuencias de diseño: localizar
+      con TRES trozos y aceptar solo si dos coinciden (±3 px); bucle cerrado
+      con pasos cortos, porque a ciegas deriva. Sin medir aún: si un único
+      minimapa de referencia cubre todo el Campamento.
+- [ ] Forma de los datos: `Sitio = { id, title, x, y }` en coordenadas del
+      minimapa de referencia (`data/places/<id>.json`) y la referencia en
+      `data/places/referencia.png` (PNG a calidad 100: sin plugin). Se guarda
+      poniéndose en el sitio y pulsando 📍. El primer 📍 crea la referencia
+      con ese sitio en (0, 0).
+- Entrega en dos ZIP pequeños (CLAUDE.md §Ciclo de desarrollo):
+  - [ ] **4b-1:** localizador puro (tres trozos, consenso de dos) + 📍 que
+        guarda sitios. Comprobación en el móvil: guardar dos sitios separados
+        y que el log dé coordenadas coherentes con lo andado.
+  - [ ] **4b-2:** «ir a <sitio>» en ⛓ con el bucle cerrado.
 - [ ] Cambio: «ir a <sitio>» en ⛓. Bucle cerrado: localizar → vector al
       sitio → paso corto de joystick → repetir, hasta estar a ≤ 2 px de
       minimapa o agotar el tiempo. Si un paso no mueve el minimapa (obstáculo),
