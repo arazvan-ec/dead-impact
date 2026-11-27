@@ -2,11 +2,12 @@
 
 // Un sitio guardado (docs/plans/campamento-flows.md §PR-4b): `{id, title, x, y,
 // ref}` con (x, y) en px del minimapa de referencia, tal como lo localiza
-// `minimap-locate`. `ref` dice contra QUÉ referencia se midió (`<fichero>@<ancho>x
-// <alto>`, p. ej. `referencia.png@277x273`): con otra referencia, (x, y) ya no
-// significa nada, y sin esa marca no habría forma de enterarse. Vive en `data/places/<id>.json`. Este módulo es la forma del
-// dato: de un nombre del owner a un sitio válido, y la comprobación que se repite
-// justo antes de tocar el disco (como `validateRoute` con las rutas).
+// `minimap-locate`. `ref` dice contra QUÉ referencia se midió
+// (`<fichero>@<ancho>x<alto>`, p. ej. `referencia.png@277x273`): con otra
+// referencia, (x, y) ya no significa nada, y sin esa marca no habría forma de
+// enterarse. Vive en `data/places/<id>.json`. Este módulo es la forma del dato:
+// de un nombre del owner a un sitio válido, y la comprobación que se repite justo
+// antes de tocar el disco (como `validateRoute` con las rutas).
 
 const sitioTargetStore = require('./target-store');
 
@@ -27,8 +28,9 @@ function sitioRefOf(fichero, imagen) {
 }
 
 // fromName(text, pos, ref) → {ok: true, place} | {ok: false, reason}
-// `pos` es `{x, y}`; `ref`, la marca de `refOf`. El nombre se pliega a ASCII con `slugify` (el mismo que usan
-// las rutas): «../x» o «a/b» no llegan a ser una ruta de disco.
+// `pos` es `{x, y}`; `ref`, la marca de `refOf`. El nombre se pliega a ASCII con
+// `slugify` (el mismo que usan las rutas): «../x» o «a/b» no llegan a ser una
+// ruta de disco.
 function sitioFromName(text, pos, ref) {
   const titulo = typeof text === 'string' ? text.trim() : '';
   if (titulo === '') return { ok: false, reason: 'sin nombre' };

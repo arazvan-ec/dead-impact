@@ -8,8 +8,8 @@
 // REFERENCIA y el sitio queda en (0, 0). Los siguientes buscan trozos del
 // minimapa actual en la referencia y guardan lo que el consenso dé (la referencia
 // puede ser también un mapa del Campamento cosido aparte y más grande que un
-// minimapa: aquí no importa su tamaño). Si no hay
-// consenso se dice en la línea de la burbuja y NO se guarda nada.
+// minimapa: aquí no importa su tamaño). Si no hay consenso se dice en la línea de
+// la burbuja y NO se guarda nada.
 //
 // Sin toasts: son ventanas del sistema que acaban dentro de las capturas. Los
 // avisos van por `setStatus` (la línea de la burbuja) y por el log.
