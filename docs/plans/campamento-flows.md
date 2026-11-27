@@ -282,15 +282,15 @@ partida.
     1. Sin flujo en marcha y con ☰ y 🧭 cerrados (📍 se niega con ellos
        abiertos y lo dice en la burbuja). Si hay restos de pruebas anteriores,
        borrar `data/places/` entero.
-    2. Quieto en el sitio A, pulsar 📍 y dar el nombre. Sin tocar el joystick
-       hasta que la burbuja diga «Referencia creada».
+    2. Quieto en el sitio A, pulsar 📍 (el nombre se pone solo: `sitio-1`,
+       `sitio-2`…, sin diálogo). Sin tocar el joystick hasta que la burbuja diga
+       «Referencia creada».
     3. Leer en el log la línea `minimapa: trozos …` de ese 📍: sale una vez por
        comparación y es la prueba de que la referencia es buena. Esperado:
        `(0, 0) · (0, 0) · (0, 0)` (vale ±1 px). Si algún trozo sale `null` o
        distinto, repetir con el personaje QUIETO.
-    4. Andar al sitio B (p. ej. 800 ms hacia arriba) y pulsar 📍 con otro
-       nombre. En la línea `minimapa: trozos …` de ese 📍 tienen que coincidir
-       al menos dos trozos en un valor que case con lo andado (800 ms son ~23 px
+    4. Andar al sitio B (p. ej. 800 ms hacia arriba) y pulsar 📍. En la línea
+       `minimapa: trozos …` de ese 📍 tienen que coincidir al menos dos trozos en un valor que case con lo andado (800 ms son ~23 px
        en vertical y ~28 en horizontal; hacia arriba, `y` negativa) y la
        burbuja da ese mismo `(x, y)`.
     5. **Hay que leer la línea por trozo, no fiarse de la burbuja.** Dos trozos
@@ -302,11 +302,40 @@ partida.
        medido con otra referencia), 📍 se niega y dice qué borrar o restaurar:
        es lo esperado, no un fallo.
 
-  - [ ] **4b-2:** «ir a <sitio>» en ⛓ con el bucle cerrado.
-- [ ] Cambio: «ir a <sitio>» en ⛓. Bucle cerrado: localizar → vector al
-      sitio → paso corto de joystick → repetir, hasta estar a ≤ 2 px de
-      minimapa o agotar el tiempo. Si un paso no mueve el minimapa (obstáculo),
-      prueba en perpendicular; si sigue atascado, para y lo dice.
+  - [ ] **4b-2:** «ir a <sitio>» en ⛓ con el bucle cerrado. Hecho en código
+        (`src/core/navigate.js`, `src/autojs/go-to.js`); falta la comprobación
+        en el móvil de abajo. Además, 📍 pasa a guardar con nombre automático
+        `sitio-<n>` (el diálogo de nombre lo dejó en «sin nombre» 7 de 10 veces).
+- [x] Cambio: «ir a <sitio>» en ⛓ como «📍 Ir a <sitio>» (como las rutas salen
+      como «🧭 Ruta: …»). Bucle cerrado: localizar → vector al sitio → paso corto
+      de joystick (`walk`: 32 ms/px, de 150 a 600 ms) → repetir. Para por
+      `llegado` (≤ 2 px), `atascado` (3 pasos seguidos que avanzan < 30% de lo
+      esperado; antes prueba de lado, alternando izquierda y derecha),
+      `perdido` (3 localizaciones fallidas seguidas) o `limite` (60 pasos o
+      2 min). Constantes en `settings.navigate`. Con 🛡 encendido no camina ni
+      simula; se niega si el `ref` del sitio no es el de la referencia actual y
+      con ☰ o 🧭 abiertos; ■ y bajar volumen paran entre capturas.
+  Cómo se hace y se lee la comprobación de 4b-2 (el owner, en el móvil):
+
+    1. Con 4b-1 ya comprobada (referencia buena). Con 🛡 APAGADO y ☰ y 🧭
+       cerrados, ir al sitio A y pulsar 📍 (`sitio-1`), andar ~1,5 s hacia
+       arriba y pulsar 📍 (`sitio-2`). Mira en el log `sitio: sitio-2 en (x, y)`
+       con `y` negativa.
+    2. Alejarse del sitio a mano (otros ~2 s en cualquier dirección). Abrir ⛓:
+       salen «📍 Ir a sitio-1» y «📍 Ir a sitio-2». Elegir «📍 Ir a sitio-2».
+    3. El log tiene que mostrar, por paso, una línea
+       `ir-a: sitio-2 desde (x, y) → paso <rumbo> <ms> ms` con las `(x, y)`
+       acercándose a las del sitio, pasos de ≤ 600 ms, y al final
+       `ir-a: sitio-2 fin: llegado (a N px del sitio, …)` con N ≤ 2. La burbuja
+       acaba en «📍 Llegué a sitio-2». Entre línea y línea sale una
+       `minimapa: trozos …` con al menos dos trozos iguales.
+    4. Lo que NO es un fallo: `fin: atascado` contra un obstáculo (con
+       `(de lado, hay algo en medio)` antes), `fin: perdido` si el minimapa no
+       se localiza (repetir con el personaje fuera de zonas oscuras) y, con 🛡
+       encendido, «🛡 encendido: no camino» sin ningún paso.
+    5. Si las `(x, y)` del log se alejan en vez de acercarse, el signo o la
+       escala están mal: no tocar `navigate.js`, apuntar las líneas y volver a
+       medir con `tools/sonda-minimapa.js`.
 - [ ] Live (owner): desde tres sitios distintos del Campamento, ir a la
       Fundición. Pasa si las tres llegan y el título del panel se lee por OCR.
 
