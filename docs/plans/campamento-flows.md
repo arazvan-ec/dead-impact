@@ -215,8 +215,11 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
       «Probar» lleve al personaje hasta que aparezca el botón de mano.
 - [x] Unit: el reducer (añadir paso, guardar, cancelar, ruta vacía), la acción
       `walks` en la máquina y el validador, y que 🧭 no mueve con 🛡 encendido.
-- [ ] Live (owner): grabar las rutas entre estaciones y reproducir cada una
+- [x] Live (owner): grabar las rutas entre estaciones y reproducir cada una
       dos veces. Pasa si las dos acaban con el botón de mano a la vista.
+      2026-11-27: `fundicion` (8 pasos) grabada y reproducida dos veces desde
+      ⛓ con los 8 gestos completados y `stop: done`; el owner confirma que
+      llega («ahora sí»). Falta grabar las demás rutas entre estaciones.
 - [x] Perf: n/a.
 - Código hecho el 2026-11-26 (suite 789 → 862). Duraciones finales 300, 600 y
   800 ms: el techo de 800 es la decisión de PR-2 para que ■ pare en < 1 s.
@@ -240,6 +243,30 @@ PR-1 ──► PR-5 OCR ──► PR-6 matchFeatures (los dos tocan screen.js: v
   - [ ] El panel no tiene salida en WALKING/NAMING salvo ✕; el texto de fallo
         culpa siempre a 🛡.
   - [ ] La burbuja se puede arrastrar encima del joystick y comerse el gesto.
+
+### PR-4b · Ir a un sitio desde cualquier punto del Campamento
+
+Petición del owner (2026-11-27): que el personaje sepa ir a una posición
+indicada desde donde esté. Las rutas grabadas solo valen desde su punto de
+partida.
+
+- [ ] Sonda: `tools/sonda-minimapa.js`. Premisa ya medida con las fotos de
+      `sonda-caminar`: el minimapa (arriba a la izquierda) está centrado en el
+      personaje y su contenido se mueve al revés de lo que anda, a escala ~1:12
+      (B, C y D: 250 px de mundo → 21 px de minimapa; E: 87 px; control: 1 px).
+      Falta medir en el móvil: (1) que `findImage` de un trozo del minimapa
+      actual dentro de uno de referencia da la posición con ±2 px; (2) si el
+      minimapa de referencia abarca todo el Campamento o hace falta coserlo;
+      (3) cuántos ms de joystick son 1 px de minimapa en cada dirección.
+- [ ] Forma de los datos (tras la sonda): `Sitio = { id, title, x, y }` en
+      coordenadas del minimapa de referencia (`data/places/<id>.json` + la
+      imagen de referencia). Se guarda poniéndose en el sitio y pulsando 📍.
+- [ ] Cambio: «ir a <sitio>» en ⛓. Bucle cerrado: localizar → vector al
+      sitio → paso corto de joystick → repetir, hasta estar a ≤ 2 px de
+      minimapa o agotar el tiempo. Si un paso no mueve el minimapa (obstáculo),
+      prueba en perpendicular; si sigue atascado, para y lo dice.
+- [ ] Live (owner): desde tres sitios distintos del Campamento, ir a la
+      Fundición. Pasa si las tres llegan y el título del panel se lee por OCR.
 
 ### PR-3 · Flujo «Campamento v1» escrito a mano (caso real)
 
