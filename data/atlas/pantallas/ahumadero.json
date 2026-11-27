@@ -1,0 +1,50 @@
+{
+  "id": "ahumadero",
+  "nombre": "Smokehouse panel",
+  "nombre_es": "AHUMADERO",
+  "origen": "movil",
+  "fuente": ["src/config/targets.js", "data/flows/ahumadero.json", "docs/research/campamento-video.md"],
+  "nota": "Misma disposición que panel-estacion (inferido: campamento-video.md lo lista entre las estaciones con el mismo panel), pero las coordenadas de «Crear» y ✕ son las MEDIDAS sobre captura nativa para el target craft-and-close-smoker. «Crear» sale en (1673, 983) aquí y en (1805, 983) en el vídeo de otras estaciones: ambos caen dentro del botón, sin contradicción. El título se recorta sin «• III», que cambia al mejorar.",
+  "reconocer": [
+    { "kind": "template", "target": "craft-and-close-smoker" },
+    { "kind": "text", "text": "AHUMADERO", "region": [60, 0, 500, 160] }
+  ],
+  "elementos": [
+    {
+      "id": "titulo",
+      "que": "Palabra «AHUMADERO» (x 112-296, y 38-66) con el nivel «• III» a su derecha.",
+      "region": [60, 0, 500, 160],
+      "fuente": ["src/config/targets.js"]
+    },
+    {
+      "id": "crear",
+      "que": "Botón «Crear» (x 1197-2150, y 945-1022). Medido sobre captura limpia: una anotada desplazó el centro 132 px.",
+      "region": [1197, 945, 953, 77],
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 1673, "y": 983 }
+      },
+      "fuente": ["src/config/targets.js"]
+    },
+    {
+      "id": "acelerar",
+      "que": "Con una receta en marcha el botón de «Crear» pasa a «Acelerar» en el mismo sitio (inferido del panel genérico).",
+      "peligro": "Gasta gemas. No pulsar nunca.",
+      "fuente": ["docs/research/campamento-video.md"]
+    },
+    {
+      "id": "cerrar",
+      "que": "Botón «CERRAR ✕» (✕ en x 2239-2272, y 43-76).",
+      "region": [2239, 43, 33, 33],
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 2255, "y": 59 }
+      },
+      "fuente": ["src/config/targets.js"]
+    }
+  ],
+  "transiciones": [
+    { "elemento": "crear", "lleva_a": "desconocida" },
+    { "elemento": "cerrar", "lleva_a": "campamento-hud" }
+  ]
+}

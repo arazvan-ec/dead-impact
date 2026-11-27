@@ -1,0 +1,34 @@
+{
+  "id": "mapa-mundo",
+  "nombre": "World map",
+  "origen": "web",
+  "fuente": [
+    "docs/research/atlas-web/README.md",
+    "docs/research/atlas-web/img/play-es-mapa-mundo.jpg",
+    "docs/research/atlas-web/img/play-ru-mapa-mundo.jpg",
+    "docs/research/atlas-web/img/web-mapa-global-arte.jpg"
+  ],
+  "nota": "Mapa ilustrado: nieve al norte, bosque en el centro, desierto al sur; ~22 nodos visibles (una reseña habla de 27 localizaciones). Se abre con «Map» del menú lateral. Imagen de marketing: número y posición de los nodos pueden haber cambiado. Cómo se viaja (¿tocar un nodo?) no está confirmado. Sin región medida: las posiciones de la web van en % de una captura en inglés y a otra resolución; la plantilla o el recorte se toman en el móvil (A3).",
+  "reconocer": [],
+  "elementos": [
+    {
+      "id": "nodo-localizacion",
+      "que": "Escudo con miniatura de una localización: romano I-IV arriba a la izquierda = tier; glifo abajo (pico = farm, calavera = combate o raid, puerta o rejilla = ¿mazmorra?)."
+    },
+    { "id": "nodo-campamento", "que": "Nodo con una casa: el Campamento (inferido)." },
+    {
+      "id": "nodo-base",
+      "que": "Escudo grande de una de las 4 bases: New City, Phoenix, Life Tree, Scorpion (inferido)."
+    },
+    {
+      "id": "nodo-bloqueado",
+      "que": "Nodo con «20» y candado rojo: bloqueado hasta ese nivel (inferido)."
+    },
+    { "id": "nodo-mision", "que": "Nodo con borde dorado y «!»: hay una misión (inferido)." }
+  ],
+  "transiciones": [
+    { "elemento": "nodo-localizacion", "lleva_a": "desconocida" },
+    { "elemento": "nodo-campamento", "lleva_a": "desconocida" },
+    { "elemento": "nodo-base", "lleva_a": "desconocida" }
+  ]
+}

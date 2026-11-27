@@ -1,0 +1,18 @@
+{
+  "id": "panel-receta-arma",
+  "nombre": "Weapon recipe panel (forge)",
+  "origen": "web",
+  "fuente": ["docs/research/atlas-web/README.md", "docs/research/atlas-web/img/play-es-forja-craft.jpg"],
+  "nota": "Captura de marketing de Play, en inglés («REINFORCED TWO-HANDED SWORD • III»): mismo formato «NOMBRE • NIVEL» que las estaciones del móvil, pero no se ha visto en el móvil. Es probable que acabe siendo panel-estacion; no se fusiona hasta verlo. Sin región medida: las posiciones de la web van en % de una captura en inglés y a otra resolución; la plantilla o el recorte se toman en el móvil (A3).",
+  "reconocer": [],
+  "elementos": [
+    { "id": "titulo", "que": "Título «NOMBRE • NIVEL» con el icono del arma en rejilla." },
+    { "id": "estadisticas", "que": "Estadísticas del arma (daño 159, velocidad 1,37, alcance 2)." },
+    {
+      "id": "materiales",
+      "que": "Cinco materiales «tengo/necesito» con tier en romanos (7/7, 24/4, 12/2…)."
+    },
+    { "id": "crear", "que": "Botón «CRAFT» (en español «Crear»)." }
+  ],
+  "transiciones": []
+}

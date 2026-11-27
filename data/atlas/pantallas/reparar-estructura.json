@@ -1,0 +1,17 @@
+{
+  "id": "reparar-estructura",
+  "nombre": "Repair or build a structure",
+  "origen": "web",
+  "fuente": [
+    "docs/research/atlas-web/README.md",
+    "docs/research/atlas-web/img/play-refugio-reparar.jpg",
+    "docs/research/atlas-web/img/play-ru-campamento-construir.jpg"
+  ],
+  "nota": "Panel flotante junto al edificio con el personaje dentro de un anillo azul; el botón es «REPAIR» (inglés). La captura rusa del Campamento enseña un anillo dorado de construcción, sin menú. Sin región medida: las posiciones de la web van en % de una captura en inglés y a otra resolución; la plantilla o el recorte se toman en el móvil (A3).",
+  "reconocer": [],
+  "elementos": [
+    { "id": "materiales", "que": "Cuatro materiales «tengo/necesito» (20/20, 10/10, 10/10, 10/10)." },
+    { "id": "reparar", "que": "Botón «REPAIR» junto al refugio." }
+  ],
+  "transiciones": []
+}

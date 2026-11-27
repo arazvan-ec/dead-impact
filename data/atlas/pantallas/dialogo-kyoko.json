@@ -1,0 +1,66 @@
+{
+  "id": "dialogo-kyoko",
+  "nombre": "Kyoko NPC dialogue",
+  "nombre_es": "Kyoko",
+  "origen": "movil",
+  "fuente": [
+    "docs/research/campamento-video.md",
+    "docs/research/campamento-rutas.md",
+    "docs/research/campamento-video/t23.jpg"
+  ],
+  "nota": "Diálogo con la NPC del Campamento: retrato a la izquierda, saludo abajo («Saludos, Dotado! ¿Comerciamos o quieres mejorar tu equipo?») y cuatro botones a la derecha. Aquí «Cerrar» NO está en (2251, 61) sino arriba a la derecha, en un botón distinto. Las regiones salen del fotograma t23 pasado a móvil (x2,25): orientativas (A3). Se abre con la mano, que junto a un NPC es un bocadillo.",
+  "reconocer": [
+    { "kind": "text", "text": "KYOKO", "region": [700, 780, 430, 90] },
+    { "kind": "text", "text": "Tienda de la Arena", "region": [1810, 340, 445, 115] }
+  ],
+  "elementos": [
+    {
+      "id": "tienda-arena",
+      "que": "Botón «Tienda de la Arena».",
+      "region": [1827, 356, 412, 86],
+      "peligro": "Abre una tienda: puede gastar monedas o gemas (inferido, sin medir).",
+      "fuente": ["docs/research/campamento-video/t23.jpg"]
+    },
+    {
+      "id": "intercambiar",
+      "que": "Botón «Intercambiar».",
+      "region": [1827, 468, 412, 86],
+      "peligro": "Intercambio de objetos o monedas (inferido, sin medir).",
+      "fuente": ["docs/research/campamento-video/t23.jpg"]
+    },
+    {
+      "id": "mejorar",
+      "que": "Botón «Mejorar»: abre MEJORA DE ARMA.",
+      "region": [1827, 581, 412, 86],
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 2033, "y": 624 }
+      },
+      "fuente": ["docs/research/campamento-video.md", "docs/research/campamento-video/t23.jpg"]
+    },
+    {
+      "id": "reparar",
+      "que": "Botón «Reparar».",
+      "region": [1827, 695, 412, 86],
+      "peligro": "Reparar cuesta recursos o monedas (inferido, sin medir).",
+      "fuente": ["docs/research/campamento-video/t23.jpg"]
+    },
+    {
+      "id": "cerrar",
+      "que": "Botón «Cerrar ✕» de la esquina superior derecha de este diálogo (distinto del CERRAR vertical de los paneles).",
+      "region": [1976, 41, 266, 68],
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 2109, "y": 75 }
+      },
+      "fuente": ["docs/research/campamento-video/t23.jpg"]
+    }
+  ],
+  "transiciones": [
+    { "elemento": "tienda-arena", "lleva_a": "desconocida" },
+    { "elemento": "intercambiar", "lleva_a": "desconocida" },
+    { "elemento": "mejorar", "lleva_a": "mejora-de-arma" },
+    { "elemento": "reparar", "lleva_a": "desconocida" },
+    { "elemento": "cerrar", "lleva_a": "campamento-hud" }
+  ]
+}

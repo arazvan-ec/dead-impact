@@ -1,0 +1,129 @@
+{
+  "id": "panel-estacion",
+  "nombre": "Production station panel",
+  "nombre_es": "Panel de estación («NOMBRE • NIVEL»)",
+  "origen": "movil",
+  "fuente": [
+    "docs/research/campamento-video.md",
+    "docs/research/campamento-rutas.md",
+    "docs/research/campamento-video/t09.jpg"
+  ],
+  "nota": "Un solo diseño para FUNDICIÓN • VII, BANCO DE CARPINTERO • VII y MESA DE COSTURA • VII (todas a nivel VII, recetas en orden: lingote de cobre/estaño/hierro/titanio; tabla de pino/castaño/cedro/roble; tela de algodón/lino/cáñamo/ortiga). Qué estación es sale del título (región [110, 25, 500, 75]); el reconocedor genérico es «Se puede crear» en la fila 1. El AHUMADERO tiene pantalla propia porque su título ya se reconoce por plantilla; si casan las dos, gana la de título. Coordenadas pasadas a 2316x1080 desde el vídeo del owner.",
+  "reconocer": [
+    { "kind": "text", "text": "Se puede crear", "region": [280, 221, 330, 50] }
+  ],
+  "elementos": [
+    {
+      "id": "titulo",
+      "que": "Título «NOMBRE • NIVEL» arriba a la izquierda: dice qué estación es.",
+      "region": [110, 25, 500, 75],
+      "fuente": ["docs/research/campamento-video.md"]
+    },
+    {
+      "id": "fila-1",
+      "que": "Fila 1 de la lista de recetas; tocarla la selecciona.",
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 463, "y": 196 }
+      },
+      "fuente": ["docs/research/campamento-video.md"]
+    },
+    {
+      "id": "fila-2",
+      "que": "Fila 2 de la lista de recetas.",
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 463, "y": 387 }
+      },
+      "fuente": ["docs/research/campamento-video.md"]
+    },
+    {
+      "id": "fila-3",
+      "que": "Fila 3 de la lista de recetas.",
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 463, "y": 578 }
+      },
+      "fuente": ["docs/research/campamento-video.md"]
+    },
+    {
+      "id": "fila-4",
+      "que": "Fila 4 de la lista de recetas.",
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 463, "y": 769 }
+      },
+      "fuente": ["docs/research/campamento-video.md"]
+    },
+    {
+      "id": "se-puede-crear-1",
+      "que": "Texto «Se puede crear: N» de la fila 1: N > 0 es el indicador de «disponible».",
+      "region": [280, 221, 330, 50],
+      "fuente": ["docs/research/campamento-video.md"]
+    },
+    {
+      "id": "se-puede-crear-2",
+      "que": "Texto «Se puede crear: N» de la fila 2.",
+      "region": [280, 412, 330, 50],
+      "fuente": ["docs/research/campamento-video.md"]
+    },
+    {
+      "id": "se-puede-crear-3",
+      "que": "Texto «Se puede crear: N» de la fila 3.",
+      "region": [280, 603, 330, 50],
+      "fuente": ["docs/research/campamento-video.md"]
+    },
+    {
+      "id": "se-puede-crear-4",
+      "que": "Texto «Se puede crear: N» de la fila 4.",
+      "region": [280, 794, 330, 50],
+      "fuente": ["docs/research/campamento-video.md"]
+    },
+    {
+      "id": "cantidad-menos",
+      "que": "Botón «−» de la cantidad (de 1 a 20).",
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 1487, "y": 490 }
+      },
+      "fuente": ["docs/research/campamento-video.md"]
+    },
+    {
+      "id": "cantidad-mas",
+      "que": "Botón «+» de la cantidad (de 1 a 20). Sin saber si se puede mantener pulsado o hay que tocarlo 19 veces.",
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 2124, "y": 490 }
+      },
+      "fuente": ["docs/research/campamento-video.md"]
+    },
+    {
+      "id": "crear",
+      "que": "Botón «Crear» (gris sin materiales). Está en el MISMO sitio que «Acelerar»: pulsar esta coordenada solo si el texto del botón dice «Crear», nunca por posición.",
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 1805, "y": 983 }
+      },
+      "fuente": ["docs/research/campamento-video.md"]
+    },
+    {
+      "id": "acelerar",
+      "que": "Botón amarillo «Acelerar 💎» que sustituye a «Crear» mientras una receta está en marcha (temporizador «00:09:40», «Cantidad: 0/10»), en el mismo sitio.",
+      "peligro": "Gasta gemas. No pulsar nunca; un flujo que pulse «Crear» a ciegas pulsaría esto.",
+      "fuente": ["docs/research/campamento-video.md", "docs/research/campamento-video/t09.jpg"]
+    },
+    {
+      "id": "cerrar",
+      "que": "Botón «CERRAR ✕» arriba a la derecha (la ✕ en (2251, 61); el texto CERRAR va en vertical bajo ella).",
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 2251, "y": 61 }
+      },
+      "fuente": ["docs/research/campamento-video.md", "docs/research/campamento-rutas.md"]
+    }
+  ],
+  "transiciones": [
+    { "elemento": "crear", "lleva_a": "desconocida" },
+    { "elemento": "cerrar", "lleva_a": "campamento-hud" }
+  ]
+}

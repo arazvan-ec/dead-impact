@@ -1,0 +1,15 @@
+{
+  "id": "muerte-revivir",
+  "nombre": "Death and revive",
+  "origen": "web",
+  "fuente": ["docs/research/atlas-web/README.md"],
+  "nota": "Solo por nombre: sin imagen. Se puede revivir con oro, viendo un anuncio o esperando un temporizador (en el Laberinto Astral, con protección temporal desde la 1.32). Sin región medida: las posiciones de la web van en % de una captura en inglés y a otra resolución; la plantilla o el recorte se toman en el móvil (A3).",
+  "reconocer": [],
+  "peligro": "Revivir con oro o con anuncio: un flujo no debe elegirlo solo.",
+  "elementos": [
+    { "id": "revivir-oro", "que": "Revivir pagando oro.", "peligro": "Gasta oro." },
+    { "id": "revivir-anuncio", "que": "Revivir viendo un anuncio.", "peligro": "Lanza un anuncio." },
+    { "id": "revivir-temporizador", "que": "Revivir esperando el temporizador." }
+  ],
+  "transiciones": []
+}

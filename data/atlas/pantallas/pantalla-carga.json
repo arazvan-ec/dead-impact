@@ -1,0 +1,32 @@
+{
+  "id": "pantalla-carga",
+  "nombre": "Loading screen",
+  "origen": "web",
+  "fuente": [
+    "docs/research/atlas-web/README.md",
+    "docs/research/atlas-web/img/gop-pantalla-carga-new-city.jpg",
+    "docs/research/atlas-web/img/tg-pantalla-carga-temporada22.jpg"
+  ],
+  "nota": "Aparece al entrar o cambiar de localización y se va sola al terminar. Texto «LOADING» (inglés) / «ЗАГРУЗКА 100%» (ruso) abajo a la derecha; en español sin ver. Sin región medida: las posiciones de la web van en % de una captura en inglés y a otra resolución; la plantilla o el recorte se toman en el móvil (A3).",
+  "reconocer": [],
+  "elementos": [
+    {
+      "id": "nombre-localizacion",
+      "que": "Nombre de la localización de destino en grande a la izquierda («NEW CITY»): dice a dónde vas."
+    },
+    {
+      "id": "consejo",
+      "que": "Consejo con icono abajo («CRAFTING ITEMS — … Crafting section is in the sidebar menu»)."
+    },
+    {
+      "id": "texto-carga",
+      "que": "Texto «LOADING» abajo a la derecha; versión, ID y servidor («green.europe») arriba a la derecha."
+    },
+    {
+      "id": "botones-soporte",
+      "que": "Dos botones redondos arriba a la izquierda (soporte y Discord).",
+      "peligro": "Salen del juego hacia el navegador o Discord."
+    }
+  ],
+  "transiciones": []
+}

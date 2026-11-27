@@ -1,0 +1,36 @@
+{
+  "id": "inventario",
+  "nombre": "Inventory and character",
+  "origen": "web",
+  "fuente": [
+    "docs/research/atlas-web/README.md",
+    "docs/research/atlas-web/img/tg-inventario-ru-2026.jpg",
+    "docs/research/atlas-web/img/play-inventario-personaje.jpg",
+    "docs/research/atlas-web/img/play-ru-inventario-arte.jpg"
+  ],
+  "nota": "Reconocerla: «✕ CERRAR» en vertical arriba a la derecha y el muñeco en el centro (inferido). Rótulos en ruso («карман», «рюкзак», «Магазин», «ЗАКРЫТЬ») y en inglés («STORE», «CLOSE»); en español sin ver. Sin región medida: las posiciones de la web van en % de una captura en inglés y a otra resolución; la plantilla o el recorte se toman en el móvil (A3).",
+  "reconocer": [],
+  "elementos": [
+    { "id": "bolsillo", "que": "Rejilla de 5 columnas, parte superior: bolsillo («карман»)." },
+    {
+      "id": "mochila",
+      "que": "Rejilla de 5 columnas, parte inferior: mochila («рюкзак»). Se llena cada 5-10 minutos según reseñas."
+    },
+    { "id": "monedas", "que": "Cinco contadores de monedas arriba." },
+    { "id": "muneco", "que": "Muñeco del personaje en el centro con nivel y vida («3 425/3 425»)." },
+    { "id": "estadisticas", "que": "Botón «i» y estadísticas arriba." },
+    { "id": "equipo", "que": "Seis espacios de equipo a la derecha, con «Lv.N»." },
+    {
+      "id": "tienda",
+      "que": "Botón «Магазин» / «STORE» con carrito, abajo.",
+      "peligro": "Abre la tienda (compras con gemas, oro o dinero real)."
+    },
+    { "id": "ordenar", "que": "Botón ⋮⋮⋮ de ordenar." },
+    { "id": "aspecto", "que": "Botón de camiseta (aspecto)." },
+    { "id": "cerrar", "que": "Botón «✕ CERRAR» en vertical arriba a la derecha." }
+  ],
+  "transiciones": [
+    { "elemento": "tienda", "lleva_a": "tienda" },
+    { "elemento": "cerrar", "lleva_a": "hud-localizacion" }
+  ]
+}

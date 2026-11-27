@@ -1,0 +1,17 @@
+{
+  "id": "cofre-final",
+  "nombre": "Location final chest",
+  "origen": "web",
+  "fuente": ["docs/research/atlas-web/README.md"],
+  "nota": "Solo por nombre: sin imagen. Se abre con llaves (10 llaves; cada una tarda 24 min en generarse) y un anuncio duplica la recompensa (reseñas de Play). Sin región medida: las posiciones de la web van en % de una captura en inglés y a otra resolución; la plantilla o el recorte se toman en el móvil (A3).",
+  "reconocer": [],
+  "elementos": [
+    { "id": "abrir-con-llaves", "que": "Abrir el cofre gastando 10 llaves." },
+    {
+      "id": "duplicar-anuncio",
+      "que": "Ver un anuncio para duplicar la recompensa.",
+      "peligro": "Lanza un anuncio."
+    }
+  ],
+  "transiciones": []
+}

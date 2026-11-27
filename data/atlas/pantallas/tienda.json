@@ -1,0 +1,17 @@
+{
+  "id": "tienda",
+  "nombre": "Store",
+  "origen": "web",
+  "fuente": ["docs/research/atlas-web/README.md"],
+  "nota": "Solo por nombre: sin imagen. Ofertas con temporizador, monedas y paquetes. Sin región medida: las posiciones de la web van en % de una captura en inglés y a otra resolución; la plantilla o el recorte se toman en el móvil (A3).",
+  "reconocer": [],
+  "peligro": "Cualquier compra gasta gemas, oro o dinero real: ningún flujo entra aquí.",
+  "elementos": [
+    {
+      "id": "oferta",
+      "que": "Oferta o paquete con precio y temporizador.",
+      "peligro": "Compra con gemas, oro o dinero real."
+    }
+  ],
+  "transiciones": []
+}

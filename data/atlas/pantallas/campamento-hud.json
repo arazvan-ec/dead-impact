@@ -1,0 +1,76 @@
+{
+  "id": "campamento-hud",
+  "nombre": "Camp HUD",
+  "nombre_es": "Campamento",
+  "origen": "movil",
+  "fuente": [
+    "docs/research/campamento-video.md",
+    "docs/research/campamento-rutas.md",
+    "src/config/settings.js",
+    "docs/research/campamento-video/t09.jpg"
+  ],
+  "nota": "Reconocedor: el rótulo «Toca para salir» bajo el minimapa, permanente en la base (campamento-video.md §Lo que el vídeo no enseña). Su región es el recuadro del fotograma t09 pasado a móvil (x2,25) y ensanchado: es orientativa, hay que recortarla en el móvil (A3). Al entrar sale ~1 s la tarjeta «CAMPAMENTO · Solo».",
+  "reconocer": [
+    { "kind": "text", "text": "Toca para salir", "region": [135, 326, 248, 50] }
+  ],
+  "elementos": [
+    {
+      "id": "minimapa",
+      "que": "Minimapa arriba a la izquierda, centrado en el personaje. Tocarlo SALE de la base («Toca para salir»).",
+      "region": [108, 32, 277, 273],
+      "peligro": "Tocar el minimapa sale del Campamento (cambia de localización): ningún flujo del Campamento debe pulsarlo.",
+      "fuente": ["src/config/settings.js", "docs/research/campamento-video.md"]
+    },
+    {
+      "id": "toca-salir",
+      "que": "Rótulo «Toca para salir» bajo el minimapa.",
+      "region": [135, 326, 248, 50],
+      "fuente": ["docs/research/campamento-video/t09.jpg"]
+    },
+    {
+      "id": "joystick",
+      "que": "Joystick flotante en la mitad izquierda: aparece donde se apoya el dedo. En reposo está en (367, 781), radio ~130. Se maneja con la acción walk, no con tap.",
+      "region": [237, 651, 260, 260],
+      "fuente": ["src/config/settings.js", "docs/research/campamento-video.md"]
+    },
+    {
+      "id": "mano",
+      "que": "Botón de mano («interactuar») que aparece junto a cualquier cosa interactuable (estación, cofre, NPC; junto a un NPC es un bocadillo en el mismo sitio). No sirve para saber a cuál has llegado: hay que leer el título del panel que abre.",
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 1728, "y": 815 }
+      },
+      "fuente": ["docs/research/campamento-video.md", "docs/research/campamento-rutas.md"]
+    },
+    {
+      "id": "insignia-produccion",
+      "que": "Insignia «hecho/total» sobre cada estación (p. ej. 18/20, 0/10). Flota en el mundo 3D y se mueve con la cámara. El primer toque de la mano recoge la producción.",
+      "fuente": ["docs/research/campamento-video.md", "docs/research/campamento-rutas.md"]
+    },
+    {
+      "id": "menu-lateral",
+      "que": "Botón redondo (≡) en el borde derecho que abre el menú lateral. Posición derivada del fotograma t09.",
+      "region": [2210, 410, 68, 68],
+      "accion": {
+        "kind": "tap",
+        "at": { "x": 2244, "y": 444 }
+      },
+      "fuente": ["docs/research/campamento-video/t09.jpg", "docs/research/atlas-web/README.md"]
+    },
+    {
+      "id": "arena-pvp",
+      "que": "Botón «Arena PvP» con la cuenta atrás «Hasta la partida», bajo el minimapa. Posición derivada del fotograma t09.",
+      "region": [108, 466, 230, 77],
+      "peligro": "PvP: nunca se automatiza (plan A6, EULA §6.2.4).",
+      "fuente": ["docs/research/campamento-video/t09.jpg"]
+    }
+  ],
+  "transiciones": [
+    { "elemento": "mano", "lleva_a": "panel-estacion" },
+    { "elemento": "mano", "lleva_a": "ahumadero" },
+    { "elemento": "mano", "lleva_a": "almacen" },
+    { "elemento": "mano", "lleva_a": "dialogo-kyoko" },
+    { "elemento": "minimapa", "lleva_a": "desconocida" },
+    { "elemento": "menu-lateral", "lleva_a": "menu-lateral" }
+  ]
+}

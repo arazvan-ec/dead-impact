@@ -1,0 +1,15 @@
+{
+  "id": "talentos",
+  "nombre": "Multiclass talents",
+  "origen": "web",
+  "fuente": ["docs/research/atlas-web/README.md", "docs/research/atlas-web/img/tg-talentos-multiclase.jpg"],
+  "nota": "Cartas con icono, nombre y dos bonificaciones en %, naranjas y moradas por rareza; añadidas por el sistema multiclase de la 1.19. No se va a automatizar. Sin región medida: las posiciones de la web van en % de una captura en inglés y a otra resolución; la plantilla o el recorte se toman en el móvil (A3).",
+  "reconocer": [],
+  "elementos": [
+    {
+      "id": "carta-talento",
+      "que": "Carta de talento o clase («Несокрушимый танк», «Берсерк»…) con dos bonificaciones en %."
+    }
+  ],
+  "transiciones": []
+}
