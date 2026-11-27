@@ -715,6 +715,57 @@ test('walk se niega mientras corre un flujo y es dueño de los gestos solo duran
   });
 });
 
+test('walkSession: dueño de los gestos durante TODO el bucle, también entre paso y paso', () => {
+  conMocks({}, (spies) => {
+    const b = banco();
+    const activoEn = [];
+    const hecho = b.corredor.walkSession((camina) => {
+      activoEn.push(b.corredor.isActive());
+      assert.equal(camina({ dx: 1, dy: 0 }, 700), true);
+      activoEn.push(b.corredor.isActive());
+      assert.equal(camina({ dx: 0, dy: -1 }, 300), true);
+    });
+
+    assert.equal(hecho, true);
+    assert.deepEqual(activoEn, [true, true], 'el watcher sigue pausado en el hueco entre dos pasos');
+    assert.equal(b.corredor.isActive(), false, 'y se suelta al acabar');
+    assert.deepEqual(spies.gestures.map(inicio), [
+      { durationMs: 700, points: [[300, 800], [400, 800]] },
+      { durationMs: 300, points: [[300, 800], [300, 700]] },
+    ], 'el mismo gesto que walk');
+    const accion = b.registro.logs.filter((l) => l.kind === 'flow-action');
+    assert.deepEqual(accion.map((a) => [a.id, a.action, a.dryRun]), [['ir-a', 'WALK', false], ['ir-a', 'WALK', false]]);
+  });
+});
+
+test('walkSession con dryRun: el gesto no sale y camina() devuelve false', () => {
+  conMocks({}, (spies) => {
+    const b = banco({ settings: ajustes({ dryRun: true }) });
+    let devuelto;
+    b.corredor.walkSession((camina) => { devuelto = camina({ dx: 0, dy: -1 }, 300); });
+    assert.equal(devuelto, false);
+    assert.deepEqual(spies.gestures, []);
+  });
+});
+
+test('walkSession espera el asentado antes del primer gesto, se niega con un dueño y suelta la bandera si fn lanza', () => {
+  conMocks({}, () => {
+    const dormido = [];
+    let dentro;
+    const b = banco({ alDormir: (ms) => { dormido.push(ms); } });
+
+    assert.throws(() => b.corredor.walkSession(() => {
+      dentro = b.corredor.walkSession(() => { throw new Error('no debe correr'); });
+      throw new Error('boom');
+    }), /boom/);
+
+    assert.equal(dentro, false, 'con un dueño en marcha no entra otra sesión');
+    assert.ok(dormido.length > 0 && dormido[0] > 0, 'asienta antes de empezar');
+    assert.equal(b.corredor.isActive(), false);
+    assert.equal(b.corredor.walkSession(() => {}), true, 'y la siguiente sí entra');
+  });
+});
+
 test('una acción walks hace un gesto por paso, en orden, y ■ entre pasos para el resto', () => {
   conMocks({}, (spies) => {
     const steps = [
