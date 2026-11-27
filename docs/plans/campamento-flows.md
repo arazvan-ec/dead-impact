@@ -264,11 +264,12 @@ partida.
       (`docs/research/campamento-minimapa.md`): 178 recortes cosidos con error
       de ~1 px; el Campamento mide ~450×455 px de minimapa y NO cabe en uno
       (±90 px de alcance). La referencia será el mapa cosido.
-- [ ] Sonda: `tools/sonda-mapa.js` (por escribir) que guarde recortes nativos
-      del minimapa durante una vuelta, para coser aquí el mapa definitivo con
-      `tools/offline/coser-minimapa.py`.
-- [ ] Forma de los datos: `Sitio = { id, title, x, y }` en coordenadas del
-      minimapa de referencia (`data/places/<id>.json`) y la referencia en
+- [ ] Sonda: `tools/sonda-explorar.js` (el personaje anda solo y guarda
+      recortes nativos del minimapa), para coser aquí el mapa definitivo con
+      `tools/offline/coser-minimapa.py` (skill `explorar-campamento`).
+- [ ] Forma de los datos: `Sitio = { id, title, x, y, ref }` en coordenadas del
+      minimapa de referencia (`data/places/<id>.json`; `ref` es
+      `referencia.png@<ancho>x<alto>`, la referencia con la que se midió) y la referencia en
       `data/places/referencia.png` (PNG a calidad 100: sin plugin). Se guarda
       poniéndose en el sitio y pulsando 📍. El primer 📍 crea la referencia
       con ese sitio en (0, 0).
@@ -276,6 +277,31 @@ partida.
   - [ ] **4b-1:** localizador puro (tres trozos, consenso de dos) + 📍 que
         guarda sitios. Comprobación en el móvil: guardar dos sitios separados
         y que el log dé coordenadas coherentes con lo andado.
+    Cómo se hace y se lee la comprobación de 4b-1 (el owner, en el móvil):
+
+    1. Sin flujo en marcha y con ☰ y 🧭 cerrados (📍 se niega con ellos
+       abiertos y lo dice en la burbuja). Si hay restos de pruebas anteriores,
+       borrar `data/places/` entero.
+    2. Quieto en el sitio A, pulsar 📍 y dar el nombre. Sin tocar el joystick
+       hasta que la burbuja diga «Referencia creada».
+    3. Leer en el log la línea `minimapa: trozos …` de ese 📍: sale una vez por
+       comparación y es la prueba de que la referencia es buena. Esperado:
+       `(0, 0) · (0, 0) · (0, 0)` (vale ±1 px). Si algún trozo sale `null` o
+       distinto, repetir con el personaje QUIETO.
+    4. Andar al sitio B (p. ej. 800 ms hacia arriba) y pulsar 📍 con otro
+       nombre. En la línea `minimapa: trozos …` de ese 📍 tienen que coincidir
+       al menos dos trozos en un valor que case con lo andado (800 ms son ~23 px
+       en vertical y ~28 en horizontal; hacia arriba, `y` negativa) y la
+       burbuja da ese mismo `(x, y)`.
+    5. **Hay que leer la línea por trozo, no fiarse de la burbuja.** Dos trozos
+       que coinciden en `(0, 0)` después de haber andado son un falso consenso:
+       la burbuja diría «localizado» y el sitio B quedaría en el mismo punto que
+       A. Lo mismo si, andando, los tres trozos dan valores distintos entre sí.
+       En los dos casos el sitio no vale: borrarlo y repetir.
+    6. Si falta la referencia pero hay sitios en `data/places/` (o hay uno
+       medido con otra referencia), 📍 se niega y dice qué borrar o restaurar:
+       es lo esperado, no un fallo.
+
   - [ ] **4b-2:** «ir a <sitio>» en ⛓ con el bucle cerrado.
 - [ ] Cambio: «ir a <sitio>» en ⛓. Bucle cerrado: localizar → vector al
       sitio → paso corto de joystick → repetir, hasta estar a ≤ 2 px de

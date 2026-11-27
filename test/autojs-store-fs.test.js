@@ -533,3 +533,116 @@ test('saveRoute: si el move falla devuelve false, limpia el temporal y no toca l
     assert.ok(spies.logs.some((l) => /no se pudo mover/.test(l)));
   });
 });
+
+// --- sitios y referencia del minimapa (PR-4b-1) -----------------------------
+
+const DIR_SITIOS = 'data/places';
+const REFERENCIA = 'data/places/referencia.png';
+const SITIO_MINIMO = { id: 'fundicion', title: 'Fundición', x: -23, y: 4.5 };
+
+test('loadPlaces: devuelve los .json de data/places con su sitio y no confunde la referencia PNG', () => {
+  conMocks({ files: {
+    'data/places/fundicion.json': JSON.stringify(SITIO_MINIMO),
+    'data/places/referencia.png': '<png 277x273>',
+    'data/places/roto.json': '{ no es json',
+  } }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+    const sitios = store.loadPlaces(DIR_SITIOS);
+
+    assert.deepEqual(sitios.map((s) => s.file), ['data/places/fundicion.json', 'data/places/roto.json']);
+    assert.deepEqual(sitios[0].place, SITIO_MINIMO);
+    assert.equal(typeof sitios[1].error, 'string');
+    assert.ok(spies.logs.some((l) => /sitio data\/places\/roto\.json ilegible/.test(l)), 'el log habla de sitios');
+    assert.deepEqual(store.loadPlaces('data/nada'), []);
+  });
+});
+
+test('savePlace: escribe <dir>/<id>.json legible, con destino absoluto, y crea la carpeta', () => {
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    assert.equal(store.savePlace(DIR_SITIOS, SITIO_MINIMO), true);
+
+    assert.deepEqual(spies.files.ensureDirs, ['data/places/fundicion.json.tmp']);
+    const guardado = spies.files.contenido('data/places/fundicion.json');
+    assert.deepEqual(JSON.parse(guardado), SITIO_MINIMO);
+    assert.match(guardado, /^\{\n {2}"id": "fundicion"/);
+    assert.equal(spies.files.contenido('data/places/fundicion.json.tmp'), undefined, 'no deja el temporal');
+    assert.equal(spies.files.moves[0].destino.charAt(0), '/', 'files.move no resuelve su destino');
+    assert.deepEqual(store.loadPlaces(DIR_SITIOS).map((s) => s.place), [SITIO_MINIMO]);
+    assert.ok(spies.logs.some((l) => /sitio guardado data\/places\/fundicion\.json \(-23, 4\.5\)/.test(l)));
+  });
+});
+
+test('savePlace: si el move falla devuelve false, limpia el temporal y no toca el sitio anterior', () => {
+  conMocks({ files: { 'data/places/fundicion.json': '{"anterior":true}' } }, (spies) => {
+    files.move = function () { return false; };
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+
+    assert.equal(store.savePlace(DIR_SITIOS, SITIO_MINIMO), false);
+
+    assert.equal(spies.files.contenido('data/places/fundicion.json'), '{"anterior":true}');
+    assert.equal(spies.files.contenido('data/places/fundicion.json.tmp'), undefined);
+    assert.ok(spies.logs.some((l) => /no se pudo mover .* el sitio no se ha guardado/.test(l)));
+  });
+});
+
+test('saveReference: PNG a calidad 100 en un temporal y movido con destino absoluto', () => {
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+    const imagen = { width: 277, height: 273, recycle: function () { throw new Error('no se recicla aquí'); } };
+
+    assert.equal(store.saveReference(REFERENCIA, imagen), true);
+
+    assert.equal(spies.images.save.length, 1);
+    assert.equal(spies.images.save[0].img, imagen);
+    assert.equal(spies.images.save[0].formato, 'png');
+    assert.equal(spies.images.save[0].calidad, 100, 'a menos de 100 el móvil pide un plugin que no tiene');
+    assert.equal(spies.images.save[0].ruta, 'data/places/referencia.png.tmp');
+    assert.deepEqual(spies.files.ensureDirs, ['data/places/referencia.png.tmp']);
+    assert.equal(spies.files.moves[0].destino.charAt(0), '/');
+    assert.notEqual(spies.files.contenido(REFERENCIA), undefined, 'la referencia queda en su sitio');
+    assert.equal(spies.files.contenido('data/places/referencia.png.tmp'), undefined);
+  });
+});
+
+test('saveReference: si images.save lanza o el move falla, false, sin temporal y sin tocar la anterior', () => {
+  conMocks({ files: { 'data/places/referencia.png': '<anterior>' }, save: () => { throw new Error('sin plugin'); } }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+    assert.equal(store.saveReference(REFERENCIA, { width: 1, height: 1 }), false);
+    assert.equal(spies.files.contenido(REFERENCIA), '<anterior>');
+    assert.equal(spies.files.contenido('data/places/referencia.png.tmp'), undefined);
+    assert.ok(spies.logs.some((l) => /no se pudo guardar la referencia/.test(l)));
+  });
+  conMocks({ files: { 'data/places/referencia.png': '<anterior>' } }, (spies) => {
+    files.move = function () { return false; };
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+    assert.equal(store.saveReference(REFERENCIA, { width: 1, height: 1 }), false);
+    assert.equal(spies.files.contenido(REFERENCIA), '<anterior>');
+    assert.equal(spies.files.contenido('data/places/referencia.png.tmp'), undefined);
+  });
+});
+
+test('readReference: ausente no lee nada; presente da la imagen; presente e ilegible NO es ausente', () => {
+  conMocks({}, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+    assert.deepEqual(store.readReference(REFERENCIA), { exists: false, image: null });
+    assert.deepEqual(spies.images.read, [], 'ni un images.read sobre un fichero que no está');
+  });
+  conMocks({ files: { 'data/places/referencia.png': '<png>' } }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+    const r = store.readReference(REFERENCIA);
+    assert.equal(r.exists, true);
+    assert.ok(r.image && r.image.width === 40);
+    assert.deepEqual(spies.images.read, [REFERENCIA]);
+  });
+  conMocks({ files: { 'data/places/referencia.png': '<png roto>' }, read: () => null }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+    assert.deepEqual(store.readReference(REFERENCIA), { exists: true, image: null });
+  });
+  conMocks({ files: { 'data/places/referencia.png': '<png roto>' }, read: () => { throw new Error('boom'); } }, (spies) => {
+    const store = cargarStoreFs().createStoreFs({ log: spies.log });
+    assert.deepEqual(store.readReference(REFERENCIA), { exists: true, image: null });
+    assert.ok(spies.logs.some((l) => /no se pudo leer la referencia/.test(l)));
+  });
+});

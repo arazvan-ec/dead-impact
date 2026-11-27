@@ -771,3 +771,134 @@ test('F5 soltar la interfaz (✕) cierra el panel de rutas', () => {
     });
   });
 });
+
+// --- PR-4b-1: 📍 de punta a punta, con los módulos REALES -------------------
+
+const sitioValidate = require('../src/core/place.js');
+
+// Un clip es una imagen NUEVA y sabe de dónde se recortó: el doble de findImage
+// responde según el trozo. Sin esto el clip del doble por defecto devuelve el
+// propio frame, y reciclar «el recorte» reciclaría la captura.
+function clipConOrigenDeMain(img, x, y, w, h) {
+  const recorte = mocks.crearImagen({ width: w, height: h, nombre: 'recorte' });
+  recorte.origen = { x: x, y: y };
+  return recorte;
+}
+
+function mocksDeSitios(extra) {
+  return Object.assign({
+    device: { width: 2316, height: 1080 },
+    clip: clipConOrigenDeMain,
+    // La referencia que se lee de disco es el PNG que se guardó: un minimapa.
+    read: () => mocks.crearImagen({ width: 277, height: 273, nombre: 'referencia-leida' }),
+    // Todos los trozos aparecen 2 px a la derecha y 23 más arriba en la
+    // referencia: el personaje ha subido.
+    findImage: (ref, trozo) => (esUnaToma(ref)
+      ? { x: trozo.origen.x, y: trozo.origen.y }
+      : { x: trozo.origen.x + 2, y: trozo.origen.y - 23 }),
+  }, extra);
+}
+
+// La referencia se toma dos veces y la segunda se busca en la primera: ahí el
+// personaje está quieto, (0, 0). Lo que se busca en la referencia LEÍDA de disco
+// (`images.read`) es lo que cambia de sitio.
+function esUnaToma(ref) {
+  return ref.nombre === 'recorte';
+}
+
+test('P1 📍 de punta a punta: el primero crea la referencia en (0, 0), el segundo localiza y guarda', () => {
+  capturandoLog((lineas) => conMain({ mocks: mocksDeSitios({ rawInput: ['Aparición', 'Fundición'] }) }, (spies, registro) => {
+    registro.burbuja.sitio.emitir('click');
+
+    assert.deepEqual(JSON.parse(spies.files.contenido('data/places/aparicion.json')),
+      { id: 'aparicion', title: 'Aparición', x: 0, y: 0, ref: 'referencia.png@277x273' });
+    assert.equal(spies.images.save.length, 1);
+    assert.deepEqual([spies.images.save[0].formato, spies.images.save[0].calidad], ['png', 100]);
+    assert.notEqual(spies.files.contenido('data/places/referencia.png'), undefined, 'la referencia queda en su sitio');
+    assert.equal(spies.files.contenido('data/places/referencia.png.tmp'), undefined);
+    assert.ok(lineas.some((l) => /(^|\s)sitio: aparicion en \(0, 0\)$/.test(l)));
+
+    registro.burbuja.sitio.emitir('click');
+
+    const fundicion = JSON.parse(spies.files.contenido('data/places/fundicion.json'));
+    assert.deepEqual(fundicion, { id: 'fundicion', title: 'Fundición', x: 2, y: -23, ref: 'referencia.png@277x273' });
+    assert.deepEqual(sitioValidate.validate(fundicion), { ok: true });
+    assert.equal(spies.images.save.length, 1, 'la referencia no se reescribe');
+    assert.ok(lineas.some((l) => /(^|\s)sitio: fundicion en \(2, -23\)$/.test(l)));
+    assert.ok(lineas.some((l) => /minimapa: trozos \(2, -23\) · \(2, -23\) · \(2, -23\)$/.test(l)));
+    assert.deepEqual(spies.toasts.filter((t) => /sitio|📍|referencia/i.test(t)), [], 'sin toast');
+    const estado = registro.burbuja.estado.textos;
+    assert.match(estado[estado.length - 1], /📍 «Fundición» en \(2, -23\)/);
+    assert.deepEqual(spies.gestures, [], 'ni un gesto');
+  }));
+});
+
+test('P1 sin consenso (8 px entre dos trozos, el tercero perdido): se dice y no se guarda nada', () => {
+  let k = 0;
+  const hallazgos = [{ x: 23, y: -1 }, { x: 31, y: 4 }, null];
+  capturandoLog((lineas) => conMain({
+    store: {},
+    mocks: mocksDeSitios({
+      rawInput: ['Aparición', 'Lejos'],
+      findImage: (ref, trozo) => {
+        if (esUnaToma(ref)) return { x: trozo.origen.x, y: trozo.origen.y };
+        const h = hallazgos[k % 3];
+        k += 1;
+        return h && { x: trozo.origen.x + h.x, y: trozo.origen.y + h.y };
+      },
+    }),
+  }, (spies, registro) => {
+    registro.burbuja.sitio.emitir('click');
+    const antes = spies.files.rutas().filter((r) => /data\/places\//.test(r));
+    assert.equal(antes.length, 2, 'la referencia y el primer sitio');
+
+    registro.burbuja.sitio.emitir('click');
+
+    assert.deepEqual(spies.files.rutas().filter((r) => /data\/places\//.test(r)), antes, 'no se guarda NADA');
+    assert.ok(lineas.some((l) => /sitio: no localizado \(los trozos no coinciden/.test(l)));
+    const estado = registro.burbuja.estado.textos;
+    assert.match(estado[estado.length - 1], /No localizado.*No guardo nada/);
+    assert.equal(spies.dialogs.rawInput.length, 1, 'no se pregunta el nombre de lo que no se guarda');
+  }));
+});
+
+test('P1 con sitios en data/places/ pero sin referencia.png: 📍 no crea otra referencia que los deje huérfanos', () => {
+  const viejo = { id: 'fundicion', title: 'Fundición', x: 0, y: 0, ref: 'referencia.png@277x273' };
+  capturandoLog((lineas) => conMain({
+    mocks: mocksDeSitios({
+      rawInput: 'Nuevo',
+      files: { 'data/targets.json': '{}', 'data/places/fundicion.json': JSON.stringify(viejo) },
+    }),
+  }, (spies, registro) => {
+    registro.burbuja.sitio.emitir('click');
+
+    assert.equal(spies.files.contenido('data/places/referencia.png'), undefined, 'no hay referencia nueva');
+    assert.equal(spies.files.contenido('data/places/nuevo.json'), undefined);
+    assert.equal(spies.images.save.length, 0);
+    assert.deepEqual(spies.images.clip, [], 'ni recorta ningún minimapa');
+    assert.ok(lineas.some((l) => /sitio: no localizado \(hay 1 sitio\(s\) en data\/places\/ y falta referencia\.png/.test(l)));
+    const estado = registro.burbuja.estado.textos;
+    assert.match(estado[estado.length - 1], /restáurala o borra data\/places\//);
+  }));
+});
+
+test('P1 con un sitio medido contra otra referencia: 📍 se niega y no guarda nada', () => {
+  const ajeno = { id: 'fundicion', title: 'Fundición', x: 3, y: 4, ref: 'referencia.png@450x455' };
+  capturandoLog(() => conMain({
+    mocks: mocksDeSitios({
+      rawInput: 'Nuevo',
+      files: {
+        'data/targets.json': '{}',
+        'data/places/fundicion.json': JSON.stringify(ajeno),
+        'data/places/referencia.png': '<png 277x273>',
+      },
+    }),
+  }, (spies, registro) => {
+    registro.burbuja.sitio.emitir('click');
+
+    assert.equal(spies.files.contenido('data/places/nuevo.json'), undefined);
+    assert.equal(spies.dialogs.rawInput.length, 0);
+    const estado = registro.burbuja.estado.textos;
+    assert.match(estado[estado.length - 1], /otra referencia \(fundicion\).*referencia\.png@277x273/);
+  }));
+});

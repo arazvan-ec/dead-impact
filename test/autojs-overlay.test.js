@@ -2798,12 +2798,13 @@ function conOverlayDeRutas(overrides, ajustes, cuerpo) {
   });
 }
 
-test('R1 la burbuja trae 🧭 entre ⛓ y ☰, y los cuatro primeros no se mueven', () => {
+test('R1 la burbuja trae 🧭 y 📍 entre ⛓ y ☰, y los cuatro primeros no se mueven', () => {
   conOverlayDeRutas({}, {}, (spies) => {
     const layout = spies.floaty.windows[0].layout;
     const ids = (layout.match(/<button id="([^"]+)"/g) || []).map((b) => /id="([^"]+)"/.exec(b)[1]);
-    assert.deepEqual(ids, ['record', 'run', 'stop', 'dryRun', 'flujos', 'rutas', 'panel', 'salir']);
+    assert.deepEqual(ids, ['record', 'run', 'stop', 'dryRun', 'flujos', 'rutas', 'sitio', 'panel', 'salir']);
     assert.match(layout, /<button id="rutas" text="🧭"/);
+    assert.match(layout, /<button id="sitio" text="📍"/);
   });
 });
 
@@ -2886,6 +2887,210 @@ test('R1 sin panel de rutas cableado, 🧭 no rompe nada', () => {
     cargarOverlay().createOverlay(armado.deps).start();
 
     spies.floaty.windows[0].rutas.emitir('click');
+
+    assert.deepEqual(spies.gestures, []);
+  });
+});
+
+// --- PR-4b-1: el botón 📍 ---------------------------------------------------
+
+// Un módulo de sitios doble: lo que importa del overlay es CUÁNDO lo llama, con
+// qué le deja ocultar la burbuja y que lo que lance no se lleve nada por delante.
+// `mark` mira la burbuja por dentro del `sinBurbuja`, que es lo único que prueba
+// que de verdad está oculta cuando se captura. `lanza` rompe DENTRO, con la
+// burbuja ya oculta: es donde el `finally` tiene que devolverla.
+function placesFalso(spies, over) {
+  const o = over || {};
+  const registro = { marks: 0, dentro: [], tamanoDespues: null };
+  return {
+    registro: registro,
+    mark: function (sinBurbuja) {
+      registro.marks += 1;
+      try {
+        sinBurbuja(() => {
+          registro.dentro.push({ tamano: spies.floaty.windows[0].tamano, sleeps: spies.sleeps.slice() });
+          if (o.lanza) throw new Error('boom');
+          return null;
+        });
+      } finally {
+        registro.tamanoDespues = spies.floaty.windows[0].tamano;
+      }
+      if (o.alMarcar) o.alMarcar(spies);
+    },
+  };
+}
+
+function conOverlayDeSitios(overrides, ajustes, over, cuerpo) {
+  conMocks(overrides, (spies) => {
+    const armado = dependencias({ log: spies.log, settingsOver: ajustes });
+    const places = placesFalso(spies, over);
+    const pad = routePadFalso();
+    armado.deps.places = places;
+    armado.deps.routePad = pad;
+    armado.deps.flows = () => FLUJOS;
+    const overlay = cargarOverlay().createOverlay(armado.deps);
+    overlay.start();
+    cuerpo(spies, overlay, places, pad);
+  });
+}
+
+test('S1 📍 llama a los sitios con la burbuja OCULTA al mirar y de vuelta después', () => {
+  conOverlayDeSitios({}, { dryRun: false }, {}, (spies, overlay, places) => {
+    spies.floaty.windows[0].sitio.emitir('click');
+
+    assert.equal(places.registro.marks, 1);
+    assert.deepEqual(places.registro.dentro.map((d) => d.tamano), [{ width: 0, height: 0 }],
+      'oculta: lo que quedara encima del minimapa saldría en la referencia');
+    assert.ok(places.registro.dentro[0].sleeps.length > 0 && places.registro.dentro[0].sleeps.indexOf(80) !== -1,
+      'espera a que el compositor la retire antes de mirar');
+    assert.deepEqual(places.registro.tamanoDespues, { width: -2, height: -2 }, 'vuelve a wrap_content');
+  });
+});
+
+test('S1 vale con 🛡 encendido: 📍 solo mira, no manda ni un gesto', () => {
+  conOverlayDeSitios({}, { dryRun: true }, {}, (spies, overlay, places) => {
+    spies.floaty.windows[0].sitio.emitir('click');
+
+    assert.equal(places.registro.marks, 1);
+    assert.deepEqual(spies.gestures, []);
+    assert.deepEqual(spies.press, []);
+    assert.deepEqual(spies.toasts, [], 'sin toast: acabaría dentro de una captura');
+  });
+});
+
+test('S1 con un flujo en marcha 📍 lo dice en la burbuja y no captura', () => {
+  conOverlayDeSitios({ select: 0 }, { dryRun: false }, {}, (spies, overlay, places) => {
+    spies.floaty.windows[0].flujos.emitir('click');
+    spies.floaty.windows[0].sitio.emitir('click');
+
+    assert.equal(places.registro.marks, 0);
+    const estado = spies.floaty.windows[0].estado.textos;
+    assert.match(estado[estado.length - 1], /📍 no con un flujo en marcha/);
+  });
+});
+
+test('S1 un 📍 pulsado con el selector ⛓ abierto se descarta si el flujo elegido ya anda', () => {
+  // El selector bloquea el worker; el 📍 se encola detrás y se ejecutaría con
+  // el flujo recién elegido moviendo al personaje: mediría andando.
+  let spiesRef = null;
+  conOverlayDeSitios({ select: function () { spiesRef.floaty.windows[0].sitio.emitir('click'); return 0; } },
+    { dryRun: false }, {}, (spies, overlay, places) => {
+      spiesRef = spies;
+      spies.floaty.windows[0].flujos.emitir('click');
+
+      assert.equal(places.registro.marks, 0, 'no mide con el personaje andando');
+      assert.ok(spies.logs.some((l) => /📍 descartado, empezó un flujo/.test(l)));
+    });
+});
+
+test('S1 una segunda pulsación mientras el primer 📍 sigue (preguntando el nombre) no encola otro', () => {
+  conOverlayDeSitios({}, { dryRun: false }, {
+    alMarcar: (spies) => { spies.floaty.windows[0].sitio.emitir('click'); },
+  }, (spies, overlay, places) => {
+    spies.floaty.windows[0].sitio.emitir('click');
+
+    assert.equal(places.registro.marks, 1);
+    assert.ok(spies.logs.some((l) => /ya hay un 📍 en curso/.test(l)));
+  });
+});
+
+test('S1 tras terminar, otro 📍 vuelve a funcionar', () => {
+  conOverlayDeSitios({}, { dryRun: false }, {}, (spies, overlay, places) => {
+    spies.floaty.windows[0].sitio.emitir('click');
+    spies.floaty.windows[0].sitio.emitir('click');
+
+    assert.equal(places.registro.marks, 2);
+  });
+});
+
+test('S1 si los sitios lanzan, la burbuja lo dice, vuelve y el siguiente 📍 funciona', () => {
+  conOverlayDeSitios({}, { dryRun: false }, { lanza: true }, (spies, overlay, places) => {
+    spies.floaty.windows[0].sitio.emitir('click');
+
+    assert.ok(spies.logs.some((l) => /📍 ha fallado \(boom\)/.test(l)));
+    const estado = spies.floaty.windows[0].estado.textos;
+    assert.match(estado[estado.length - 1], /📍 Ha fallado/);
+    assert.deepEqual(spies.floaty.windows[0].tamano, { width: -2, height: -2 }, 'la burbuja no se queda oculta');
+    spies.floaty.windows[0].sitio.emitir('click');
+    assert.equal(places.registro.marks, 2);
+  });
+});
+
+// El worker drena UNA cola. Un 📍 pulsado mientras otro efecto está dentro (aquí,
+// la captura de una grabación) se encola detrás; si ese efecto lanza, `arrancarWorker`
+// vacía la cola y el 📍 encolado no llega a correr, así que su `finally` tampoco.
+test('S1 un efecto delante de 📍 que lanza no deja 📍 bloqueado', () => {
+  conMocks({}, (spies) => {
+    const screen = screenFalso();
+    screen.capture = function () {
+      spies.floaty.windows[0].sitio.emitir('click');
+      throw new Error('boom');
+    };
+    const armado = dependencias({
+      log: spies.log,
+      settingsOver: { dryRun: false },
+      screen: screen,
+      recorder: recorderGuionizado([{
+        state: { phase: 'CAPTURING' },
+        effects: [{ type: 'HIDE_OVERLAY' }, { type: 'CAPTURE' }],
+      }]),
+    });
+    const places = placesFalso(spies, {});
+    armado.deps.places = places;
+    cargarOverlay().createOverlay(armado.deps).start();
+
+    spies.floaty.windows[0].record.emitir('click');
+    assert.equal(places.registro.marks, 0, 'el 📍 encolado detrás del efecto roto se descarta con la cola');
+
+    spies.floaty.windows[0].sitio.emitir('click');
+
+    assert.equal(places.registro.marks, 1, 'y el siguiente 📍 funciona');
+    assert.ok(!spies.logs.some((l) => /ya hay un 📍 en curso/.test(l)));
+  });
+});
+
+// Solo la burbuja se oculta al capturar. El panel ☰ y el pad 🧭 pueden estar
+// encima del minimapa y saldrían en la referencia: con alguno abierto no se mira.
+test('S1 con el panel ☰ abierto 📍 lo dice y no captura; al cerrarlo vuelve a funcionar', () => {
+  conOverlayDeSitios({}, { dryRun: false }, {}, (spies, overlay, places) => {
+    spies.floaty.windows[0].panel.emitir('click');
+    spies.floaty.windows[0].sitio.emitir('click');
+
+    assert.equal(places.registro.marks, 0);
+    const estado = spies.floaty.windows[0].estado.textos;
+    assert.match(estado[estado.length - 1], /📍 cierra el panel ☰/);
+    assert.ok(spies.logs.some((l) => /sitio — el panel ☰ está abierto/.test(l)));
+
+    spies.floaty.windows[0].panel.emitir('click');
+    spies.floaty.windows[0].sitio.emitir('click');
+
+    assert.equal(places.registro.marks, 1, 'el rechazo no deja ningún cerrojo puesto');
+  });
+});
+
+test('S1 con el pad 🧭 abierto 📍 lo dice y no captura; al cerrarlo vuelve a funcionar', () => {
+  conOverlayDeSitios({}, { dryRun: false }, {}, (spies, overlay, places, pad) => {
+    pad.open(1);
+    spies.floaty.windows[0].sitio.emitir('click');
+
+    assert.equal(places.registro.marks, 0);
+    const estado = spies.floaty.windows[0].estado.textos;
+    assert.match(estado[estado.length - 1], /📍 cierra el panel 🧭/);
+    assert.ok(spies.logs.some((l) => /sitio — el panel 🧭 está abierto/.test(l)));
+
+    pad.close();
+    spies.floaty.windows[0].sitio.emitir('click');
+
+    assert.equal(places.registro.marks, 1);
+  });
+});
+
+test('S1 sin módulo de sitios cableado, 📍 no rompe nada', () => {
+  conMocks({}, (spies) => {
+    const armado = dependencias({ log: spies.log, settingsOver: { dryRun: false } });
+    cargarOverlay().createOverlay(armado.deps).start();
+
+    spies.floaty.windows[0].sitio.emitir('click');
 
     assert.deepEqual(spies.gestures, []);
   });

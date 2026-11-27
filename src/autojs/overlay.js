@@ -45,6 +45,8 @@ const LATIDOS_POR_LINEA = 30;
 //   setFlowActive, isRunning, isCancelled, isReleased, release}
 // `deps.routePad` (opcional) es el panel de rutas de `route-pad.js`: 🧭 lo abre,
 // ■ lo para y soltar la interfaz lo cierra.
+// `deps.places` (opcional) es el 📍 de `places.js`: `mark(sinBurbuja)` guarda el
+// sitio actual; el overlay solo pone la burbuja a un lado mientras captura.
 function createOverlay(deps) {
   const registrar = deps.log;
   const settings = deps.settings;
@@ -88,6 +90,7 @@ function createOverlay(deps) {
   // `events.observeKey()` aceptó: si no, ■ es la única parada.
   let flujoActivo = false;
   let eligiendo = false;
+  let marcandoSitio = false;
   let teclaArmada = false;
   let liberado = false;
   let ultimoEstado = null;
@@ -538,6 +541,10 @@ function createOverlay(deps) {
         registrar(`overlay: la grabación se ha parado por un error (${error.message})`);
         toast('La grabación se ha parado: vuelve la burbuja');
         cola.length = 0;
+        // Un 📍 encolado detrás del efecto que lanzó se acaba de descartar con
+        // la cola, y con él el `finally` de `marcarSitioAhora` que baja el
+        // cerrojo: sin esto 📍 quedaba bloqueado hasta reiniciar.
+        marcandoSitio = false;
         mostrar();
         cerrarPicker();
       } finally {
@@ -795,6 +802,7 @@ function createOverlay(deps) {
     }
     if (efecto.type === 'ASK_NAME') return pedirNombre();
     if (efecto.type === 'PICK_FLOW') return elegirFlujo();
+    if (efecto.type === 'MARK_PLACE') return marcarSitioAhora();
     if (efecto.type === 'SELFTEST') return selfTest(efecto);
     if (efecto.type === 'SAVE') return guardar(efecto);
     // Interno, no viene de la máquina: lo encola el panel al conmutar un modo.
@@ -968,6 +976,10 @@ function createOverlay(deps) {
       abrirRutas();
       return;
     }
+    if (nombre === 'sitio') {
+      marcarSitio();
+      return;
+    }
     if (nombre === 'dryRun') {
       settings.dryRun = !settings.dryRun;
       registrar(`overlay: dryRun ${settings.dryRun ? 'encendido' : 'APAGADO'}`);
@@ -1006,6 +1018,76 @@ function createOverlay(deps) {
       return;
     }
     deps.routePad.open(densidad());
+  }
+
+  // 📍: guardar el sitio donde está el personaje. Solo mira el minimapa (ni un
+  // gesto), así que vale con 🛡 encendido. Con un flujo en marcha no: el
+  // personaje se estaría moviendo y la captura competiría con la del corredor.
+  // `marcandoSitio` cubre todo el tiempo que el worker está dentro, nombre
+  // incluido: una segunda pulsación encolada preguntaría otra vez al terminar.
+  function marcarSitio() {
+    if (!deps.places) {
+      registrar('overlay: sitio — sin módulo de sitios cableado');
+      return;
+    }
+    if (flujoActivo) {
+      registrar('overlay: sitio — hay un flujo en marcha, ■ lo para');
+      setStatus(TEXTO_SITIO_FLUJO);
+      return;
+    }
+    // El panel ☰ y el pad 🧭 son ventanas encima del juego y NO se ocultan al
+    // capturar (solo la burbuja): pueden tapar el minimapa y salir dentro de la
+    // referencia o de la búsqueda. Más simple que ocultarlos: no se mira con ellos.
+    if (panelVisible) {
+      registrar('overlay: sitio — el panel ☰ está abierto, ciérralo primero');
+      setStatus(TEXTO_SITIO_PANEL);
+      return;
+    }
+    if (deps.routePad && deps.routePad.isOpen()) {
+      registrar('overlay: sitio — el panel 🧭 está abierto, ciérralo primero');
+      setStatus(TEXTO_SITIO_RUTAS);
+      return;
+    }
+    if (marcandoSitio) {
+      registrar('overlay: sitio — ya hay un 📍 en curso');
+      return;
+    }
+    marcandoSitio = true;
+    encolar([{ type: 'MARK_PLACE' }]);
+  }
+
+  // Con la burbuja oculta: se arrastra a cualquier parte, también encima del
+  // minimapa, y saldría dentro de la referencia. Mismo orden que `capturar`:
+  // ocultar, esperar a que el compositor la retire, y solo entonces mirar.
+  function sinBurbuja(fn) {
+    ocultar();
+    try {
+      sleep(MS_TRAS_OCULTAR);
+      return fn();
+    } finally {
+      mostrar();
+    }
+  }
+
+  // Corre en el worker. Lo que lance NO puede llegar a la red de `arrancarWorker`,
+  // que está pensada para la grabación y la daría por parada.
+  function marcarSitioAhora() {
+    // Se vuelve a mirar al ejecutar: un 📍 encolado detrás del selector ⛓ se
+    // ejecutaría con el flujo recién elegido moviendo al personaje.
+    if (flujoActivo) {
+      marcandoSitio = false;
+      registrar('overlay: 📍 descartado, empezó un flujo mientras esperaba');
+      setStatus(TEXTO_SITIO_FLUJO);
+      return;
+    }
+    try {
+      deps.places.mark(sinBurbuja);
+    } catch (error) {
+      registrar(`overlay: 📍 ha fallado (${error.message})`);
+      setStatus('📍 Ha fallado: mira el log');
+    } finally {
+      marcandoSitio = false;
+    }
   }
 
   function isRunning() { return ejecutando; }
@@ -1355,9 +1437,9 @@ function createOverlay(deps) {
 const ID_MIN = 3;
 const ID_MAX = 32;
 
-// Los ocho controles de la burbuja. El id del control ES el comando que
+// Los nueve controles de la burbuja. El id del control ES el comando que
 // emite: una sola lista, y el layout no puede desalinearse del dispatch.
-const COMANDOS = ['record', 'run', 'stop', 'dryRun', 'flujos', 'rutas', 'panel', 'salir'];
+const COMANDOS = ['record', 'run', 'stop', 'dryRun', 'flujos', 'rutas', 'sitio', 'panel', 'salir'];
 
 // La tecla que para un flujo. Una de las cinco de `events.keys` (`home`, `menu`,
 // `back`, `volume_up`, `volume_down`): bajar volumen porque se alcanza con el
@@ -1367,6 +1449,9 @@ const TECLA_DE_PARADA = 'volume_down';
 // Los avisos de 🧭 cuando no abre. Cortos: caben en la línea de estado.
 const TEXTO_RUTAS_DRYRUN = '🧭 necesita 🛡 apagado: grabar mueve de verdad';
 const TEXTO_RUTAS_FLUJO = '🧭 no con un flujo en marcha: ■ lo para';
+const TEXTO_SITIO_FLUJO = '📍 no con un flujo en marcha: ■ lo para';
+const TEXTO_SITIO_PANEL = '📍 cierra el panel ☰ antes: tapa el minimapa';
+const TEXTO_SITIO_RUTAS = '📍 cierra el panel 🧭 antes: tapa el minimapa';
 
 // Acciones de MotionEvent que la máquina entiende. Los enteros son los de
 // `android.view.MotionEvent`; los nombres, la forma en que un doble puede
@@ -1495,6 +1580,7 @@ const LAYOUT_BURBUJA = [
   boton('dryRun', '🛡'),
   boton('flujos', '⛓'),
   boton('rutas', '🧭'),
+  boton('sitio', '📍'),
   boton('panel', '☰'),
   boton('salir', '✕'),
   '</horizontal>',
