@@ -11,8 +11,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-// El override sirve para la comprobación por mutación de la regla del botón.
-const RUTA_SONDA = process.env.SONDA_PANEL_RUTA || path.join(__dirname, '..', 'tools', 'sonda-panel-estacion.js');
+const RUTA_SONDA = path.join(__dirname, '..', 'tools', 'sonda-panel-estacion.js');
 const CLAVES = ['images', 'files', 'toast', 'sleep', 'exit', 'ocr', 'device',
   'press', 'click', 'gesture', 'swipe', 'tap', 'longClick', 'Tap', 'Swipe'];
 
@@ -306,7 +305,7 @@ test('no llama a press, click, gesture, swipe ni tap en toda la ejecución', () 
 });
 
 test('el código de la sonda no contiene ninguna llamada de toque', () => {
-  const fuente = fs.readFileSync(path.join(__dirname, '..', 'tools', 'sonda-panel-estacion.js'), 'utf8')
+  const fuente = fs.readFileSync(RUTA_SONDA, 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/\/\/.*$/gm, '');
   const toque = /\b(press|click|longClick|gesture|gestures|swipe|Swipe|Tap|tap|setText|input|shell|RootAutomator|performAction)\s*\(/;
@@ -314,7 +313,7 @@ test('el código de la sonda no contiene ninguna llamada de toque', () => {
 });
 
 test('el panel de la sonda es ES5 para Rhino: sin flechas, let, const ni plantillas', () => {
-  const fuente = fs.readFileSync(path.join(__dirname, '..', 'tools', 'sonda-panel-estacion.js'), 'utf8')
+  const fuente = fs.readFileSync(RUTA_SONDA, 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/\/\/.*$/gm, '')
     .replace(/'(?:[^'\\\n]|\\.)*'/g, "''");

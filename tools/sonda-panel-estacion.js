@@ -138,10 +138,6 @@ function clasificarBoton(texto, confianza) {
 
 // --- OCR de una región -------------------------------------------------------
 
-function liberar(imagen) {
-  try { if (imagen) imagen.recycle(); } catch (e) { /* ya liberada */ }
-}
-
 function guardar(imagen, nombre) {
   try {
     images.save(imagen, files.join(CARPETA, nombre), 'jpg', 95);
@@ -168,7 +164,7 @@ function leerRegion(frame, region, nombreRecorte) {
     lectura.error = String(e).split('\n')[0];
   }
   lectura.ms = Date.now() - arranque;
-  if (recorte && recorte !== frame) liberar(recorte);
+  if (recorte) recorte.recycle();
   if (!cajas) return lectura;
 
   var textos = [];
