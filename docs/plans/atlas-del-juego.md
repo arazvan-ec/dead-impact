@@ -37,7 +37,7 @@ segundo formato.
 ## Fases en orden
 
 ```
-A1 grabadora de sesión ──► A2 atlas de pantallas ──► A3 «¿en qué pantalla estoy?» en el móvil
+A1 el juego desde internet ──► A2 atlas de pantallas ──► A3 «¿en qué pantalla estoy?» en el móvil
                                                         │
 A4 mapas y sitios (PR-4b de campamento-flows) ──────────┼──► A5 flujos de interacción ──► A7 mazmorra entera
                                                         │
@@ -49,25 +49,28 @@ A6 combate (premisa más incierta) ───────────────
 - Todas las que tocan la burbuja o gestos necesitan la prueba del owner en el
   móvil antes de pasar a `main`.
 
-### A1 · Grabadora de sesión: el owner juega y el móvil apunta
+### A1 · El juego desde internet (sin vídeos ni sesiones del owner)
 
-- [ ] Sonda: `tools/sonda-sesion.js`. Premisa a medir: (1) que la captura de
-      pantalla incluye los puntos de «Mostrar toques» (en las grabaciones de
-      vídeo sí salen; en `captureScreen` está sin medir); (2) que guardar una
-      captura solo cuando la pantalla cambia (diferencia en una versión
-      reducida) cabe en el móvil sin estorbar al juego: ms por vuelta y MB por
-      minuto.
-- [ ] Cambio: el owner juega 5–10 minutos con normalidad (menús, estaciones,
-      mapa, una partida). La grabadora guarda una captura cada vez que la
-      pantalla cambia de verdad, con la hora, en `Pictures/dead-impact-sesion/`.
-      No toca nada.
-- [ ] Resultado visible: una carpeta con todas las pantallas que el owner
-      visitó, en orden, con sus toques.
+Decisión del owner (2026-11-27): no grabar vídeos ni sesiones; Claude busca la
+información del juego en internet. Arranque aprobado ese día para A1–A7.
+
+- [ ] Sonda: la propia búsqueda. Premisa a medir: cuántas pantallas, mapas y
+      mazmorras del juego se pueden documentar con imágenes y textos públicos
+      (capturas de Play y App Store, web oficial, notas de versión, canales
+      públicos de VK y Telegram). Lo que no aparezca en ninguna fuente pública
+      se marca como hueco, sin inventarlo.
+- [ ] Cambio: `docs/research/atlas-web/` con las imágenes descargadas y su
+      fuente, y un índice de pantallas, mapas, mazmorras y mecánicas con la
+      etiqueta de fuente o inferido en cada dato.
+- [ ] Límite conocido: las imágenes de internet están en inglés y a otra
+      resolución. Sirven para saber qué existe y qué hace; las plantillas para
+      reconocer cada pantalla en el móvil se toman en el móvil (A3).
 
 ### A2 · El atlas de pantallas
 
-- [ ] Sonda: la carpeta de A1. Premisa: que las capturas se agrupan por
-      pantalla con un título legible por OCR o una zona fija reconocible.
+- [ ] Sonda: el índice de A1. Premisa: que cada pantalla tiene un título o una
+      zona fija con la que reconocerla (en las capturas públicas, los paneles
+      llevan título «NOMBRE • NIVEL»).
 - [ ] Cambio: herramienta offline que agrupa las capturas en pantallas y una
       skill `catalogar-pantallas` con la receta, como `explorar-campamento`.
       Por pantalla: ficha en `docs/atlas/` y datos en `data/atlas/pantallas/`.
@@ -76,8 +79,10 @@ A6 combate (premisa más incierta) ───────────────
 
 ### A3 · «¿En qué pantalla estoy?» en el móvil
 
-- [ ] Sonda: con el atlas cargado, el owner pasa por 10 pantallas y el log dice
-      cuál cree el móvil que es cada una. Premisa: acierto y ms por consulta.
+- [ ] Sonda: con el atlas cargado, el móvil lee por OCR el título de cada
+      pantalla por la que pasa el owner mientras juega normal, y lo apunta en
+      el log con una captura. Premisa: acierto y ms por consulta. Las capturas
+      que guarda son las plantillas reales del atlas en su móvil.
 - [ ] Cambio: un reconocedor de pantallas en `src/core/` sobre los
       reconocedores que ya existen (plantilla y OCR) y una línea en la burbuja
       con la pantalla actual.
