@@ -9,7 +9,7 @@
 // espías; `uninstall()` restaura exactamente lo que había (borrando las claves
 // que no existían). Cada test instala lo suyo y desinstala al terminar.
 //
-// Globals cubiertos: `images.{requestScreenCapture,captureScreen,read,matchTemplate,clip,save}`,
+// Globals cubiertos: `images.{requestScreenCapture,captureScreen,read,matchTemplate,findImage,clip,save}`,
 // `press`, `gesture`, `swipe`, `back`, `auto.waitFor`, `device.{width,height}`, `toast`,
 // `sleep`, `java`, `files.{read,write,exists,cwd,move,remove,listDir,ensureDir}`,
 // `dialogs.{confirm,rawInput,select}`, `events.{observeKey,onKeyDown,setKeyInterceptionEnabled}`,
@@ -283,6 +283,7 @@ function install(overrides) {
       copy: [],
       read: [],
       matchTemplate: [],
+      findImage: [],
       clip: [],
       save: [],
     },
@@ -329,6 +330,10 @@ function install(overrides) {
     return crearImagen({ width: resolucion.width, height: resolucion.height, nombre: 'frame' });
   });
   const emparejar = comoFuncion(opciones.matchTemplate, function () { return crearResultado([]); });
+  // `images.findImage(img, plantilla, opciones)` devuelve un Point `{x, y}` o
+  // null. El override recibe los tres argumentos, plantilla incluida, que es lo
+  // que deja decidir según QUÉ trozo se busca. Sin override no encuentra nada.
+  const encontrar = comoFuncion(opciones.findImage, function () { return null; });
   const recortar = comoFuncion(opciones.clip, function (img) { return img; });
   // `ocr.detect(img)` devuelve cajas `{label, confidence, bounds: {left, top, right, bottom}}`,
   // la forma de `OcrResult`. Sin override no lee nada.
@@ -375,6 +380,11 @@ function install(overrides) {
       spies.images.matchTemplate.push({ img: img, template: plantilla, options: opcionesMatch });
       registrar('images.matchTemplate');
       return emparejar(img, plantilla, opcionesMatch);
+    },
+    findImage: function (img, plantilla, opcionesFind) {
+      spies.images.findImage.push({ img: img, template: plantilla, options: opcionesFind });
+      registrar('images.findImage');
+      return encontrar(img, plantilla, opcionesFind);
     },
     // Copia INDEPENDIENTE: reciclar el original no la toca. Es la propiedad que
     // el grabador necesita, porque el bucle recicla los frames que captura.
