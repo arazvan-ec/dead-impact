@@ -16,7 +16,7 @@
 // `target-store`.
 
 // createStoreFs({log}) -> {loadDevice, saveDevice, saveTemplate, loadFlows, loadRoutes,
-//   saveRoute}
+//   saveRoute, loadPlaces, savePlace, readReference, saveReference}
 function createStoreFs(deps) {
   const registrar = deps.log;
 
@@ -169,29 +169,93 @@ function createStoreFs(deps) {
     return cargarJsonsDe(dir, 'ruta', 'route');
   }
 
-  // saveRoute(dir, route) -> boolean
+  // escribirJson(destino, objeto, perdido) -> boolean   (`perdido`: «la ruta», «el sitio»)
   //
-  // Escribe `<dir>/<route.id>.json` por el mismo camino que `saveDevice`:
-  // temporal y `files.move` con destino ABSOLUTO (`files.move` no resuelve el
-  // suyo, comprobado en dispositivo el 2026-09-14). La ruta del disco sale del
-  // `id`, y este módulo no valida: quien llama (`main.js`) ya pasó
-  // `validateRoute`, que solo deja ids `[a-z0-9-]` y por tanto un nombre de
-  // fichero que no se sale de `dir`.
+  // Escribe `destino` por el mismo camino que `saveDevice`: temporal y
+  // `files.move` con destino ABSOLUTO (`files.move` no resuelve el suyo,
+  // comprobado en dispositivo el 2026-09-14). Quien llama ya validó el objeto y
+  // su `id`, que solo deja `[a-z0-9-]` y por tanto un nombre de fichero que no se
+  // sale de su carpeta; este módulo no valida.
   //
-  // `data/routes/` puede no existir en el móvil (la primera ruta se graba antes
-  // de que nadie la cree): `ensureDir` crea la carpeta que contiene al fichero.
-  function saveRoute(dir, route) {
-    const destino = `${dir}/${route.id}.json`;
+  // La carpeta puede no existir en el móvil (la primera ruta o el primer sitio se
+  // graban antes de que nadie la cree): `ensureDir` crea la que contiene al
+  // fichero.
+  function escribirJson(destino, objeto, perdido) {
     const temporal = `${destino}.tmp`;
 
     files.ensureDir(temporal);
-    files.write(temporal, `${JSON.stringify(route, null, 2)}\n`);
+    files.write(temporal, `${JSON.stringify(objeto, null, 2)}\n`);
     if (!files.move(temporal, files.path(destino))) {
-      registrar(`store-fs: no se pudo mover ${temporal} a ${destino}, la ruta no se ha guardado`);
+      registrar(`store-fs: no se pudo mover ${temporal} a ${destino}, ${perdido} no se ha guardado`);
       files.remove(temporal);
       return false;
     }
+    return true;
+  }
+
+  // saveRoute(dir, route) -> boolean   (`<dir>/<route.id>.json`)
+  function saveRoute(dir, route) {
+    const destino = `${dir}/${route.id}.json`;
+    if (!escribirJson(destino, route, 'la ruta')) return false;
     registrar(`store-fs: ruta guardada ${destino} (${route.steps.length} pasos)`);
+    return true;
+  }
+
+  // loadPlaces(dir) -> [{file, place} | {file, error}]  (`data/places/`)
+  function loadPlaces(dir) {
+    return cargarJsonsDe(dir, 'sitio', 'place');
+  }
+
+  // savePlace(dir, place) -> boolean   (`<dir>/<place.id>.json`)
+  function savePlace(dir, place) {
+    const destino = `${dir}/${place.id}.json`;
+    if (!escribirJson(destino, place, 'el sitio')) return false;
+    registrar(`store-fs: sitio guardado ${destino} (${place.x}, ${place.y})`);
+    return true;
+  }
+
+  // readReference(ruta) -> {exists, image}
+  //
+  // La referencia del localizador (PNG del minimapa del primer sitio). Son tres
+  // casos y no dos, porque confundirlos es perder trabajo: `exists: false` es que
+  // no hay referencia aún; `exists: true` con `image: null` es un fichero que no
+  // se pudo leer, y quien llama NO puede tratarlo como «no hay» (crearía otra
+  // referencia encima y todos los sitios guardados dejarían de valer).
+  //
+  // La imagen es NUESTRA: quien llama la recicla.
+  function readReference(ruta) {
+    if (!files.exists(ruta)) return { exists: false, image: null };
+    let imagen = null;
+    try {
+      imagen = images.read(ruta);
+    } catch (error) {
+      registrar(`store-fs: no se pudo leer la referencia ${ruta} (${error})`);
+    }
+    return { exists: true, image: imagen || null };
+  }
+
+  // saveReference(ruta, imagen) -> boolean
+  //
+  // PNG a calidad 100 y en temporal + move, como las plantillas: a menos de 100
+  // el móvil necesita un plugin que no tiene (comprobado en la sonda). La imagen
+  // no se recicla aquí: es de quien la pasa. El resultado lo da el `move`
+  // (si `images.save` no escribió el temporal, no hay nada que mover).
+  function saveReference(ruta, imagen) {
+    const temporal = `${ruta}.tmp`;
+    files.ensureDir(temporal);
+    try {
+      images.save(imagen, temporal, 'png', 100);
+    } catch (error) {
+      registrar(`store-fs: no se pudo guardar la referencia ${temporal} (${error})`);
+      files.remove(temporal);
+      return false;
+    }
+    if (!files.move(temporal, files.path(ruta))) {
+      registrar(`store-fs: no se pudo mover ${temporal} a ${ruta}, la referencia no se ha guardado`);
+      files.remove(temporal);
+      return false;
+    }
+    registrar(`store-fs: referencia guardada ${ruta} (${imagen.width}x${imagen.height})`);
     return true;
   }
 
@@ -199,6 +263,10 @@ function createStoreFs(deps) {
     loadFlows: loadFlows,
     loadRoutes: loadRoutes,
     saveRoute: saveRoute,
+    loadPlaces: loadPlaces,
+    savePlace: savePlace,
+    readReference: readReference,
+    saveReference: saveReference,
     loadDevice: loadDevice,
     saveDevice: saveDevice,
     saveTemplate: saveTemplate,
