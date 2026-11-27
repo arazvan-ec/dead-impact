@@ -22,7 +22,7 @@
 //
 // De cada guardada lee por OCR tres zonas (título arriba a la izquierda, arriba
 // al centro y centro para diálogos) y las apunta en resumen.txt con la hora.
-// Para para ajustar los umbrales sin volver a jugar, `distancias.txt` lleva la
+// Para ajustar los umbrales sin volver a jugar, `distancias.txt` lleva la
 // medida de cada fotograma.
 //
 // Cómo se usa:
@@ -153,11 +153,7 @@ function guardar(imagen, nombre) {
 function reducir(imagen) {
   // AREA promedia cada bloque: con LINEAR, reducir ×36 muestrearía 4 píxeles
   // por celda y el ruido pasaría a la firma.
-  try {
-    return images.resize(imagen, [GW, GH], 'AREA');
-  } catch (e) {
-    return images.resize(imagen, [GW, GH]);
-  }
+  return images.resize(imagen, [GW, GH], 'AREA');
 }
 
 // Lee la rejilla de una vez (una llamada Java, como `src/autojs/screen.js`,

@@ -261,7 +261,7 @@ test('el resumen y las distancias se escriben, con el motivo de parar y lo más 
 
 // --- fallos -----------------------------------------------------------------
 test('una captura que falla, una que lanza y un resize roto no matan la sonda', () => {
-  const reg = correr(secuencia(null, 'falla', A, A, B, B), { resizeFalla: (n) => n === 1 });
+  const reg = correr(secuencia(null, 'falla', A, A, A, B, B), { resizeFalla: (n) => n === 1 });
   assert.equal(reg.error, undefined);
   assert.deepEqual(reg.nombres, ['p001.jpg', 'p002.jpg']);
   assert.match(reg.resumen, /una captura falló/);
