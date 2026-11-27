@@ -43,9 +43,8 @@ function sitioFromName(text, pos, ref) {
 // nombre que 📍 pone solo: el diálogo de nombre confundía al owner (7 de 10
 // pulsaciones acabaron en «sin nombre», medido en el móvil el 2026-11-27).
 function sitioSiguienteNombre(ids) {
-  const usados = Array.isArray(ids) ? ids : [];
   let n = 1;
-  while (usados.indexOf('sitio-' + n) !== -1) n += 1;
+  while (ids.indexOf('sitio-' + n) !== -1) n += 1;
   return 'sitio-' + n;
 }
 

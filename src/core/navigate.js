@@ -50,10 +50,6 @@ function navInit(destino, cfg, ahora) {
   };
 }
 
-function navHipot(dx, dy) {
-  return Math.sqrt(dx * dx + dy * dy);
-}
-
 function navAcotar(n, min, max) {
   return Math.min(max, Math.max(min, n));
 }
@@ -110,7 +106,7 @@ function navStep(estado, obs, ahora) {
   const pos = { x: obs.x, y: obs.y };
   const dx = estado.target.x - pos.x;
   const dy = estado.target.y - pos.y;
-  const dist = navHipot(dx, dy);
+  const dist = Math.sqrt(dx * dx + dy * dy);
   if (dist <= cfg.arrivePx) {
     return navParada(estado, 'llegado', 'a ' + Math.round(dist * 10) / 10 + ' px del sitio, en ' + navTextoPos(pos));
   }

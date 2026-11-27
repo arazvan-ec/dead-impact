@@ -52,16 +52,11 @@ function createGoTo(deps) {
     }
   }
 
-  function redondear(n) {
-    return Math.round(n * 10) / 10;
-  }
-
   // Lo que la burbuja dice al terminar, por motivo.
   function textoFinal(titulo, parada) {
     if (parada.reason === 'llegado') return `📍 Llegué a ${titulo}`;
     if (parada.reason === 'atascado') return `📍 Atascado yendo a ${titulo}: ${parada.message}`;
     if (parada.reason === 'perdido') return `📍 Perdido yendo a ${titulo}: no localizo el minimapa`;
-    if (parada.reason === 'limite') return `📍 Ir a ${titulo}: ${parada.message}`;
     return `📍 Ir a ${titulo}: ${parada.message}`;
   }
 
@@ -135,7 +130,7 @@ function createGoTo(deps) {
       if (sitio.ref !== actual) {
         return negar(titulo, `se midió con otra referencia (${sitio.ref}) y la de ahora es ${actual}: vuelve a guardarlo con 📍`);
       }
-      registrar(`ir-a: ${titulo} hacia (${redondear(sitio.x)}, ${redondear(sitio.y)})`);
+      registrar(`ir-a: ${titulo} hacia (${Math.round(sitio.x * 10) / 10}, ${Math.round(sitio.y * 10) / 10})`);
       let motivo = false;
       const dueno = deps.walkSession((caminar) => { motivo = bucle(sitio, referencia.image, caminar); });
       if (!dueno) return negar(titulo, 'ya hay algo moviendo al personaje');

@@ -67,7 +67,6 @@ test('nextName: sitio-<n> con la primera n libre desde 1', () => {
   assert.equal(place.nextName(['salida', 'al', 'k']), 'sitio-1');
   assert.equal(place.nextName(['sitio-1', 'sitio-2']), 'sitio-3');
   assert.equal(place.nextName(['sitio-1', 'sitio-3']), 'sitio-2');
-  assert.equal(place.nextName(undefined), 'sitio-1');
 });
 
 test('nextName da siempre un id que fromName acepta tal cual', () => {
