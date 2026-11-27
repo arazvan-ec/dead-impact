@@ -1,0 +1,45 @@
+'use strict';
+
+// Un sitio guardado (docs/plans/campamento-flows.md §PR-4b): `{id, title, x, y}`
+// con (x, y) en px del minimapa de referencia, tal como lo localiza
+// `minimap-locate`. Vive en `data/places/<id>.json`. Este módulo es la forma del
+// dato: de un nombre del owner a un sitio válido, y la comprobación que se repite
+// justo antes de tocar el disco (como `validateRoute` con las rutas).
+
+const sitioTargetStore = require('./target-store');
+
+// La forma del id es la de las rutas y los targets: acaba siendo el nombre de
+// fichero `data/places/<id>.json` y no puede salirse de su carpeta.
+const SITIO_ID = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+const SITIO_ID_MAX = 32;
+
+function sitioEsNumero(valor) {
+  return typeof valor === 'number' && isFinite(valor);
+}
+
+// fromName(text, pos) → {ok: true, place} | {ok: false, reason}
+// `pos` es `{x, y}`. El nombre se pliega a ASCII con `slugify` (el mismo que usan
+// las rutas): «../x» o «a/b» no llegan a ser una ruta de disco.
+function sitioFromName(text, pos) {
+  const titulo = typeof text === 'string' ? text.trim() : '';
+  if (titulo === '') return { ok: false, reason: 'sin nombre' };
+  const id = sitioTargetStore.slugify(titulo);
+  if (id === '') return { ok: false, reason: 'nombre no válido: usa letras o números' };
+  return { ok: true, place: { id: id, title: titulo, x: pos.x, y: pos.y } };
+}
+
+// validate(place) → {ok: true} | {ok: false, errors: [string]}
+function sitioValidate(place) {
+  const errors = [];
+  if (!place || typeof place !== 'object' || Array.isArray(place)) {
+    return { ok: false, errors: ['place debe ser un objeto'] };
+  }
+  if (typeof place.id !== 'string' || place.id.length > SITIO_ID_MAX || !SITIO_ID.test(place.id)) {
+    errors.push('place.id debe ser kebab-case (a-z, 0-9 y guiones), de 1 a ' + SITIO_ID_MAX + ' caracteres');
+  }
+  if (typeof place.title !== 'string' || place.title === '') errors.push('place.title debe ser un texto no vacío');
+  if (!sitioEsNumero(place.x) || !sitioEsNumero(place.y)) errors.push('place.x y place.y deben ser números');
+  return errors.length === 0 ? { ok: true } : { ok: false, errors: errors };
+}
+
+module.exports = { fromName: sitioFromName, validate: sitioValidate };

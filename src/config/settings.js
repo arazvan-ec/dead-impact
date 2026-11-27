@@ -105,4 +105,64 @@ module.exports = {
   // gesto empezado no se interrumpe, y ■ tiene que parar en menos de 1 s.
   routeStepMs: [300, 600, 800],
   routeDefaultStepMs: 600,
+
+  // --- sitios (docs/plans/campamento-flows.md, PR-4b) ---
+
+  // Dónde se guardan los sitios, un `<id>.json` por sitio, y la imagen de
+  // referencia contra la que se localiza (el minimapa del primer 📍). Relativas
+  // al directorio del script, como `routesDir`.
+  placesDir: 'data/places',
+  placesReferencePath: 'data/places/referencia.png',
+
+  // El minimapa del juego. TODO medido en el móvil del owner el 2026-11-27 con
+  // `tools/sonda-minimapa.js` (no se rederiva: se copia de la sonda).
+  minimap: {
+    // La pantalla para la que valen las medidas. En otra resolución (vertical,
+    // otro móvil) el recorte caería en cualquier parte: 📍 se niega a guardar.
+    screen: { width: 2316, height: 1080 },
+    // Interior del minimapa, en px del dispositivo.
+    rect: { x: 108, y: 32, w: 277, h: 273 },
+    // Tres trozos de 80x80 del minimapa actual, en coordenadas del minimapa y
+    // lejos de la flecha del personaje, que está fija hacia (138, 136) y
+    // engañaría a la búsqueda. Los dos primeros son los de la sonda; el tercero
+    // se añade porque la sonda midió 8 px de discrepancia entre dos y con dos no
+    // hay desempate.
+    //
+    // La referencia puede ser de cualquier tamaño: la del primer 📍 es un
+    // minimapa (277x273) y la del Campamento entero, cosida aparte, mide ~450x455.
+    // La posición sale en coordenadas de la referencia (dónde cae la esquina del
+    // minimapa vivo dentro de ella). La tabla de abajo es el PEOR caso, la
+    // referencia de un solo minimapa; una mayor solo lo ensancha.
+    //
+    // Hasta dónde puede irse el personaje del punto de la referencia antes de que
+    // un trozo se salga de ella: un trozo en (ox, oy) de 80x80 cabe en la
+    // referencia de 277x273 con 15 px de margen si el desplazamiento está en
+    // [15 - ox, 182 - ox] en x y en [15 - oy, 178 - oy] en y. Un solo trozo no
+    // puede cubrir los cuatro sentidos hasta ~90 px (haría falta ox y oy entre 90
+    // y 107, o sea encima de la flecha), así que se reparten:
+    //
+    //   trozo           izq   der   arr   abajo   (px de desplazamiento)
+    //   A (30, 60)       15   152    45    118
+    //   B (150, 150)    135    32   135     28
+    //   C (100, 30)      85    82    15    148
+    //   segundo mejor    85    82    45    118    <- hasta ahí coinciden dos
+    //
+    // C va arriba y centrado: es el hueco que deja un cuarto trozo seguro a 26 px
+    // de la flecha (B está a ~14), y de los dos huecos sin flecha (arriba y
+    // abajo) arriba deja la peor dirección en 45 px y abajo la dejaría en 28.
+    // Lo vigila `test/minimap-locate.test.js`.
+    patches: [
+      { x: 30, y: 60, w: 80, h: 80 },
+      { x: 150, y: 150, w: 80, h: 80 },
+      { x: 100, y: 30, w: 80, h: 80 },
+    ],
+    // `images.findImage` con la misma configuración que la sonda: `level: 0` es
+    // búsqueda a resolución completa (en automático, con un trozo de 80 px la
+    // búsqueda gruesa trabajaría a ~20 px y los iconos y la niebla perderían el
+    // sitio bueno).
+    findThreshold: 0.7,
+    findLevel: 0,
+    // Dos trozos coinciden si difieren a lo sumo esto en cada eje.
+    agreeTolerancePx: 3,
+  },
 };
