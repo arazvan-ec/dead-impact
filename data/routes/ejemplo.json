@@ -1,9 +1,0 @@
-{
-  "id": "ejemplo",
-  "title": "EJEMPLO de ruta (no la usa ningún flujo; bórrala si molesta)",
-  "steps": [
-    { "dir": { "dx": 0, "dy": -1 }, "ms": 600 },
-    { "dir": { "dx": 1, "dy": 0 }, "ms": 300 },
-    { "dir": { "dx": 1, "dy": -1 }, "ms": 1000 }
-  ]
-}

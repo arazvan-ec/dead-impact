@@ -560,8 +560,6 @@ test('F4 un flujo con un recognize features se elige pero NO corre: aún sin cab
 
 // --- F5: rutas grabadas desde la burbuja (PR-4a) ----------------------------
 
-const RUTA_EJEMPLO = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'routes', 'ejemplo.json'), 'utf8'));
-
 const PASOS_RUTA = [
   { dir: { dx: 0, dy: -1 }, ms: 600 },
   { dir: { dx: 1, dy: 0 }, ms: 300 },
@@ -588,16 +586,10 @@ function conAjuste(nombre, valor, cuerpo) {
   }
 }
 
-test('F5 la ruta de ejemplo del repo es válida y NINGÚN flujo del repo la usa', () => {
-  assert.deepEqual(flowValidate.validateRoute(RUTA_EJEMPLO), { ok: true });
-  assert.match(RUTA_EJEMPLO.title, /EJEMPLO/);
-  const dirFlujos = path.join(__dirname, '..', 'data', 'flows');
-  fs.readdirSync(dirFlujos).forEach((nombre) => {
-    const flujo = JSON.parse(fs.readFileSync(path.join(dirFlujos, nombre), 'utf8'));
-    Object.keys(flujo.nodes).forEach((id) => {
-      assert.notEqual(flujo.nodes[id].action.route, RUTA_EJEMPLO.id, `${nombre}/${id} usa la ruta de ejemplo`);
-    });
-  });
+test('F5 el repo no trae rutas: cada ruta sale en ⛓ y caminaría, así que solo las graba el owner', () => {
+  const dirRutas = path.join(__dirname, '..', 'data', 'routes');
+  const rutas = fs.existsSync(dirRutas) ? fs.readdirSync(dirRutas).filter((f) => f.endsWith('.json')) : [];
+  assert.deepEqual(rutas, []);
 });
 
 test('F5 un flujo con una acción route camina la ruta grabada: un WALK por paso, SIMULADOS con dryRun', () => {
