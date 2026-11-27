@@ -61,3 +61,18 @@ test('validate: un sitio sin ref, o con una ref que no es fichero@AxB, no vale',
     assert.match(r.errors.join(' '), /place\.ref/);
   });
 });
+
+test('nextName: sitio-<n> con la primera n libre desde 1', () => {
+  assert.equal(place.nextName([]), 'sitio-1');
+  assert.equal(place.nextName(['salida', 'al', 'k']), 'sitio-1');
+  assert.equal(place.nextName(['sitio-1', 'sitio-2']), 'sitio-3');
+  assert.equal(place.nextName(['sitio-1', 'sitio-3']), 'sitio-2');
+});
+
+test('nextName da siempre un id que fromName acepta tal cual', () => {
+  const nombre = place.nextName(['sitio-1']);
+  const r = place.fromName(nombre, { x: 1, y: 2 }, 'referencia.png@277x273');
+  assert.equal(r.ok, true);
+  assert.equal(r.place.id, nombre);
+  assert.equal(r.place.title, nombre);
+});

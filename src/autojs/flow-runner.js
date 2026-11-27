@@ -36,7 +36,7 @@
 // es el gesto de un nodo `walk` con su `dryRun`, y no hay una segunda
 // implementación del joystick.
 //
-// createFlowRunner(deps) -> {run, isActive, walk}
+// createFlowRunner(deps) -> {run, isActive, walk, walkSession}
 // deps: machine, screen, tapper, toTap, isHit, settings, clock, sleep, log,
 //       publish, isCancelled, rng.
 function createFlowRunner(deps) {
@@ -60,6 +60,8 @@ function createFlowRunner(deps) {
 
   // El `id` con que el log y `[flujo …]` nombran un paso del panel de rutas.
   const ID_DE_LOG_DEL_PANEL = 'grabador-de-rutas';
+  // El de los pasos de «ir a <sitio>» (`go-to.js`).
+  const ID_DE_LOG_DE_IR_A = 'ir-a';
 
   // Pausa troceada: una espera larga (`waitMs`, el asentado) no puede retrasar
   // la parada más de `flowKillPollMs`.
@@ -334,7 +336,31 @@ function createFlowRunner(deps) {
     }
   }
 
-  return { run: run, isActive: function () { return activo; }, walk: walk };
+  // walkSession(fn) -> boolean: dueño de los gestos durante TODO un bucle de
+  // caminar (`ir a` de `src/autojs/go-to.js`), no solo durante un paso. Entre un
+  // paso y el siguiente el bucle captura y localiza; con `walk` suelto el
+  // corredor soltaría la bandera en cada hueco y el watcher reactivo podría
+  // pulsar justo ahí. `fn` recibe `caminar(dir, ms)`, el MISMO gesto que `walk`
+  // (con su `dryRun`), y no vuelve a pedir la bandera. Devuelve false, sin
+  // llamar a `fn`, si ya hay un dueño. Suelta la bandera pase lo que pase.
+  function walkSession(fn) {
+    if (activo) {
+      log('flow-runner: walkSession rechazada, hay un flujo en marcha');
+      return false;
+    }
+    activo = true;
+    try {
+      // Igual que `run`: el watcher puede estar a media vuelta al alzarse la
+      // bandera, y el primer gesto espera a que acabe.
+      dormir(settings.flowSettleMs);
+      fn(function (dir, ms) { return caminar(ID_DE_LOG_DE_IR_A, dir, ms); });
+      return true;
+    } finally {
+      activo = false;
+    }
+  }
+
+  return { run: run, isActive: function () { return activo; }, walk: walk, walkSession: walkSession };
 }
 
 module.exports = { createFlowRunner: createFlowRunner };

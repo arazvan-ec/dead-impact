@@ -173,4 +173,36 @@ module.exports = {
     referenceGapMs: 150,
     referenceTolerancePx: 1,
   },
+
+  // --- ir a un sitio (docs/plans/campamento-flows.md, PR-4b-2) ---
+  //
+  // Las constantes del planificador `src/core/navigate.js`. Medido en el móvil
+  // del owner el 2026-11-27: 800 ms de joystick son ~23 px de minimapa en
+  // vertical y ~28 en horizontal, o sea 30-35 ms/px, y la localización tiene
+  // ~1 px de ruido.
+  navigate: {
+    // ms de joystick por px de minimapa, y los topes de un paso: corto, porque a
+    // ciegas deriva (150 es lo mínimo que mueve algo; 600 deja a ■ responder).
+    msPerPx: 32,
+    minStepMs: 150,
+    maxStepMs: 600,
+    // Llegado: a ≤ esto del sitio (el doble del ruido de localización).
+    arrivePx: 2,
+    // Un paso que avanza menos de esta fracción de lo esperado cuenta como
+    // bloqueado; `maxBlocked` seguidos, atascado.
+    blockedFraction: 0.3,
+    maxBlocked: 3,
+    // Por debajo de este avance esperado (px) un paso no se juzga: el ruido de
+    // ~1 px lo confundiría con un bloqueo.
+    minJudgePx: 5,
+    // Localizaciones fallidas seguidas antes de darse por perdido.
+    maxLost: 3,
+    // Red de seguridad: el Campamento mide ~450 px, a ~19 px por paso largo
+    // son ~25 pasos; esto deja holgura sin dejar el bucle suelto.
+    maxSteps: 60,
+    maxMs: 120000,
+    // Pausa tras cada paso antes de volver a mirar el minimapa: que el
+    // personaje deje de moverse y el frame no sea el de antes del gesto.
+    settleMs: 300,
+  },
 };

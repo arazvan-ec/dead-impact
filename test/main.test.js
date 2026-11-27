@@ -807,28 +807,28 @@ function esUnaToma(ref) {
 }
 
 test('P1 📍 de punta a punta: el primero crea la referencia en (0, 0), el segundo localiza y guarda', () => {
-  capturandoLog((lineas) => conMain({ mocks: mocksDeSitios({ rawInput: ['Aparición', 'Fundición'] }) }, (spies, registro) => {
+  capturandoLog((lineas) => conMain({ mocks: mocksDeSitios({}) }, (spies, registro) => {
     registro.burbuja.sitio.emitir('click');
 
-    assert.deepEqual(JSON.parse(spies.files.contenido('data/places/aparicion.json')),
-      { id: 'aparicion', title: 'Aparición', x: 0, y: 0, ref: 'referencia.png@277x273' });
+    assert.deepEqual(JSON.parse(spies.files.contenido('data/places/sitio-1.json')),
+      { id: 'sitio-1', title: 'sitio-1', x: 0, y: 0, ref: 'referencia.png@277x273' });
     assert.equal(spies.images.save.length, 1);
     assert.deepEqual([spies.images.save[0].formato, spies.images.save[0].calidad], ['png', 100]);
     assert.notEqual(spies.files.contenido('data/places/referencia.png'), undefined, 'la referencia queda en su sitio');
     assert.equal(spies.files.contenido('data/places/referencia.png.tmp'), undefined);
-    assert.ok(lineas.some((l) => /(^|\s)sitio: aparicion en \(0, 0\)$/.test(l)));
+    assert.ok(lineas.some((l) => /(^|\s)sitio: sitio-1 en \(0, 0\)$/.test(l)));
 
     registro.burbuja.sitio.emitir('click');
 
-    const fundicion = JSON.parse(spies.files.contenido('data/places/fundicion.json'));
-    assert.deepEqual(fundicion, { id: 'fundicion', title: 'Fundición', x: 2, y: -23, ref: 'referencia.png@277x273' });
+    const fundicion = JSON.parse(spies.files.contenido('data/places/sitio-2.json'));
+    assert.deepEqual(fundicion, { id: 'sitio-2', title: 'sitio-2', x: 2, y: -23, ref: 'referencia.png@277x273' });
     assert.deepEqual(sitioValidate.validate(fundicion), { ok: true });
     assert.equal(spies.images.save.length, 1, 'la referencia no se reescribe');
-    assert.ok(lineas.some((l) => /(^|\s)sitio: fundicion en \(2, -23\)$/.test(l)));
+    assert.ok(lineas.some((l) => /(^|\s)sitio: sitio-2 en \(2, -23\)$/.test(l)));
     assert.ok(lineas.some((l) => /minimapa: trozos \(2, -23\) · \(2, -23\) · \(2, -23\)$/.test(l)));
     assert.deepEqual(spies.toasts.filter((t) => /sitio|📍|referencia/i.test(t)), [], 'sin toast');
     const estado = registro.burbuja.estado.textos;
-    assert.match(estado[estado.length - 1], /📍 «Fundición» en \(2, -23\)/);
+    assert.match(estado[estado.length - 1], /^📍 Guardado sitio-2 en \(2, -23\)$/);
     assert.deepEqual(spies.gestures, [], 'ni un gesto');
   }));
 });
@@ -839,7 +839,6 @@ test('P1 sin consenso (8 px entre dos trozos, el tercero perdido): se dice y no 
   capturandoLog((lineas) => conMain({
     store: {},
     mocks: mocksDeSitios({
-      rawInput: ['Aparición', 'Lejos'],
       findImage: (ref, trozo) => {
         if (esUnaToma(ref)) return { x: trozo.origen.x, y: trozo.origen.y };
         const h = hallazgos[k % 3];
@@ -858,7 +857,7 @@ test('P1 sin consenso (8 px entre dos trozos, el tercero perdido): se dice y no 
     assert.ok(lineas.some((l) => /sitio: no localizado \(los trozos no coinciden/.test(l)));
     const estado = registro.burbuja.estado.textos;
     assert.match(estado[estado.length - 1], /No localizado.*No guardo nada/);
-    assert.equal(spies.dialogs.rawInput.length, 1, 'no se pregunta el nombre de lo que no se guarda');
+    assert.equal(spies.dialogs.rawInput.length, 0, '📍 no pregunta nombres');
   }));
 });
 
@@ -901,4 +900,154 @@ test('P1 con un sitio medido contra otra referencia: 📍 se niega y no guarda n
     const estado = registro.burbuja.estado.textos;
     assert.match(estado[estado.length - 1], /otra referencia \(fundicion\).*referencia\.png@277x273/);
   }));
+});
+
+// --- PR-4b-2: «📍 Ir a <sitio>» de punta a punta, con los módulos REALES ----
+
+const REF_SITIOS = 'referencia.png@277x273';
+
+function sitioEnDisco(id, x, y) {
+  return JSON.stringify({ id: id, title: id, x: x, y: y, ref: REF_SITIOS });
+}
+
+// Un mundo que SE MUEVE con cada gesto: el personaje anda `ms / 32` px en la
+// dirección del joystick (el segundo punto del trazo respecto al centro), y el
+// minimapa de ahora lo ve en la referencia desplazado esa cantidad. `ctx.spies`
+// se rellena cuando `conMain` ya ha instalado los dobles.
+function mocksDeIrA(ctx, sitios, pared) {
+  const posicion = () => {
+    let x = 0;
+    let y = 0;
+    ctx.spies.gestures.forEach((g) => {
+      if (pared && pared(g)) return;
+      const c = settings.flowJoystick;
+      const dx = (g.points[1][0] - c.center.x) / c.radius;
+      const dy = (g.points[1][1] - c.center.y) / c.radius;
+      x += dx * g.durationMs / settings.navigate.msPerPx;
+      y += dy * g.durationMs / settings.navigate.msPerPx;
+    });
+    return { x: Math.round(x), y: Math.round(y) };
+  };
+  const files = { 'data/targets.json': '{}', 'data/places/referencia.png': '<png 277x273>' };
+  Object.keys(sitios).forEach((id) => { files[`data/places/${id}.json`] = sitios[id]; });
+  return mocksDeSitios({
+    select: 0,
+    files: files,
+    findImage: (ref, trozo) => {
+      const p = posicion();
+      return { x: trozo.origen.x + p.x, y: trozo.origen.y + p.y };
+    },
+  });
+}
+
+test('P2 ⛓ ofrece «📍 Ir a <sitio>» por cada sitio guardado, después de los flujos y las rutas', () => {
+  const ctx = {};
+  const mocksIrA = mocksDeIrA(ctx, { salida: sitioEnDisco('salida', 0, 0), al: sitioEnDisco('al', 23.5, -50) });
+  mocksIrA.files['data/routes/mi-ruta.json'] = JSON.stringify({ id: 'mi-ruta', title: 'Mi ruta', steps: PASOS_RUTA });
+  capturandoLog(() => conMain({
+    mocks: Object.assign(mocksIrA, { select: -1 }),
+  }, (spies, registro) => {
+    ctx.spies = spies;
+    registro.burbuja.flujos.emitir('click');
+
+    assert.deepEqual(spies.dialogs.select[0].items, ['🧭 Ruta: Mi ruta', '📍 Ir a al', '📍 Ir a salida']);
+  }));
+});
+
+test('P2 un sitio con datos inválidos no sale en ⛓ y se dice en el log', () => {
+  const ctx = {};
+  capturandoLog((lineas) => conMain({
+    mocks: Object.assign(mocksDeIrA(ctx, { roto: JSON.stringify({ id: 'roto', title: 'Roto', x: 'a', y: 0, ref: REF_SITIOS }) }), { select: -1 }),
+  }, (spies, registro) => {
+    ctx.spies = spies;
+    registro.burbuja.flujos.emitir('click');
+
+    assert.deepEqual(spies.dialogs.select, [], 'no hay nada que elegir');
+    assert.ok(lineas.some((l) => /sitio data\/places\/roto\.json descartado: place\.x y place\.y deben ser números/.test(l)));
+  }));
+});
+
+test('P2 con 🛡 encendido «Ir a» no camina ni simula un bucle: lo dice en la burbuja', () => {
+  const ctx = {};
+  capturandoLog((lineas) => conMain({
+    mocks: mocksDeIrA(ctx, { al: sitioEnDisco('al', 23.5, -50) }), alDormir: soltarAlEstarOcioso,
+  }, (spies, registro) => {
+    ctx.spies = spies;
+    registro.burbuja.flujos.emitir('click');
+
+    assert.deepEqual(spies.gestures, []);
+    assert.equal(lineas.filter((l) => /^ir-a: al desde/.test(l)).length, 0, 'ni un paso simulado');
+    assert.deepEqual(spies.images.clip, [], 'ni siquiera captura el minimapa');
+    const estado = registro.burbuja.estado.textos;
+    assert.match(estado[estado.length - 1], /^📍 Ir a al: 🛡 encendido: no camino/);
+    assert.deepEqual(spies.toasts.filter((t) => /📍|ir-a/i.test(t)), [], 'sin toast');
+  }));
+});
+
+test('P2 «Ir a» de verdad: localiza, anda por el joystick y llega, con una línea de log por paso', () => {
+  const ctx = {};
+  conAjuste('dryRun', false, () => capturandoLog((lineas) => conMain({
+    mocks: mocksDeIrA(ctx, { al: sitioEnDisco('al', 0, -50) }), alDormir: soltarAlEstarOcioso,
+  }, (spies, registro) => {
+    ctx.spies = spies;
+    registro.burbuja.flujos.emitir('click');
+
+    const pasos = lineas.filter((l) => /^ir-a: al desde/.test(l));
+    assert.ok(pasos.length >= 2 && pasos.length <= 4, `pasos: ${pasos.length}`);
+    assert.equal(pasos[0], 'ir-a: al desde (0, 0) → paso arriba 600 ms');
+    assert.equal(spies.gestures.length, pasos.length, 'un gesto de joystick por línea');
+    const { center, radius } = settings.flowJoystick;
+    assert.deepEqual(spies.gestures[0].points.slice(0, 2), [[center.x, center.y], [center.x, center.y - radius]]);
+    assert.ok(lineas.some((l) => /^ir-a: al fin: llegado \(/.test(l)));
+    const estado = registro.burbuja.estado.textos;
+    assert.equal(estado[estado.length - 1], '📍 Llegué a al');
+    assert.deepEqual(spies.press, [], 'caminar no pulsa');
+    assert.deepEqual(spies.toasts.filter((t) => /📍|ir-a/i.test(t)), [], 'sin toast');
+    assert.equal(registro.liberadas.overlay, 1);
+  })));
+});
+
+test('P2 «Ir a» contra un obstáculo: para atascado con el motivo en la burbuja', () => {
+  const ctx = {};
+  conAjuste('dryRun', false, () => capturandoLog((lineas) => conMain({
+    mocks: mocksDeIrA(ctx, { al: sitioEnDisco('al', 0, -50) }, () => true), alDormir: soltarAlEstarOcioso,
+  }, (spies, registro) => {
+    ctx.spies = spies;
+    registro.burbuja.flujos.emitir('click');
+
+    assert.equal(spies.gestures.length, 3);
+    assert.ok(lineas.some((l) => /^ir-a: al fin: atascado /.test(l)));
+    const estado = registro.burbuja.estado.textos;
+    assert.match(estado[estado.length - 1], /^📍 Atascado yendo a al/);
+  })));
+});
+
+test('P2 «Ir a» un sitio medido con otra referencia se niega sin andar', () => {
+  const ctx = {};
+  const ajeno = JSON.stringify({ id: 'al', title: 'al', x: 0, y: -50, ref: 'referencia.png@450x455' });
+  conAjuste('dryRun', false, () => capturandoLog((lineas) => conMain({
+    mocks: mocksDeIrA(ctx, { al: ajeno }), alDormir: soltarAlEstarOcioso,
+  }, (spies, registro) => {
+    ctx.spies = spies;
+    registro.burbuja.flujos.emitir('click');
+
+    assert.deepEqual(spies.gestures, []);
+    const estado = registro.burbuja.estado.textos;
+    assert.match(estado[estado.length - 1], /se midió con otra referencia \(referencia\.png@450x455\)/);
+  })));
+});
+
+test('P2 con el panel ☰ abierto «Ir a» no camina', () => {
+  const ctx = {};
+  conAjuste('dryRun', false, () => capturandoLog(() => conMain({
+    mocks: mocksDeIrA(ctx, { al: sitioEnDisco('al', 0, -50) }), alDormir: soltarAlEstarOcioso,
+  }, (spies, registro) => {
+    ctx.spies = spies;
+    registro.burbuja.panel.emitir('click');
+    registro.burbuja.flujos.emitir('click');
+
+    assert.deepEqual(spies.gestures, []);
+    const estado = registro.burbuja.estado.textos;
+    assert.match(estado[estado.length - 1], /cierra el panel ☰ antes/);
+  })));
 });

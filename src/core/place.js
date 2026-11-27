@@ -39,6 +39,15 @@ function sitioFromName(text, pos, ref) {
   return { ok: true, place: { id: id, title: titulo, x: pos.x, y: pos.y, ref: ref } };
 }
 
+// nextName(ids) → 'sitio-<n>', con la primera n ≥ 1 que no está en `ids`. Es el
+// nombre que 📍 pone solo: el diálogo de nombre confundía al owner (7 de 10
+// pulsaciones acabaron en «sin nombre», medido en el móvil el 2026-11-27).
+function sitioSiguienteNombre(ids) {
+  let n = 1;
+  while (ids.indexOf('sitio-' + n) !== -1) n += 1;
+  return 'sitio-' + n;
+}
+
 // validate(place) → {ok: true} | {ok: false, errors: [string]}
 function sitioValidate(place) {
   const errors = [];
@@ -56,4 +65,9 @@ function sitioValidate(place) {
   return errors.length === 0 ? { ok: true } : { ok: false, errors: errors };
 }
 
-module.exports = { fromName: sitioFromName, validate: sitioValidate, refOf: sitioRefOf };
+module.exports = {
+  fromName: sitioFromName,
+  validate: sitioValidate,
+  refOf: sitioRefOf,
+  nextName: sitioSiguienteNombre,
+};

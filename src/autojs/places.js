@@ -1,8 +1,8 @@
 'use strict';
 
 // 📍: guardar el sitio donde está el personaje (`docs/plans/campamento-flows.md`
-// §PR-4b, entrega 4b-1). Sin gestos ni toques: solo mira el minimapa. Tampoco hay
-// «ir a»: eso es 4b-2.
+// §PR-4b, entrega 4b-1). Sin gestos ni toques: solo mira el minimapa. El «ir a»
+// es `go-to.js`.
 //
 // El primer 📍 no localiza nada: el minimapa de ese momento pasa a ser la
 // REFERENCIA y el sitio queda en (0, 0). Los siguientes buscan trozos del
@@ -11,15 +11,17 @@
 // minimapa: aquí no importa su tamaño). Si no hay consenso se dice en la línea de
 // la burbuja y NO se guarda nada.
 //
+// El nombre lo pone 📍 solo (`sitio-<n>`): sin diálogo.
+//
 // Sin toasts: son ventanas del sistema que acaban dentro de las capturas. Los
 // avisos van por `setStatus` (la línea de la burbuja) y por el log.
 //
-// Corre en el worker del overlay, nunca en el hilo de la interfaz: `dialogs.*` y
-// la captura bloquean.
+// Corre en el worker del overlay, nunca en el hilo de la interfaz: la captura
+// bloquea.
 
 // createPlaces(deps) -> {mark}
-// deps: log, prompts, minimap {current, reference, localize},
-//       fromName(texto, pos, ref) → {ok, place} | {ok: false, reason},
+// deps: log, minimap {current, reference, localize},
+//       nextName(ids) → 'sitio-<n>', fromName(texto, pos, ref) → {ok, place} | {ok: false, reason},
 //       refOf(fichero, imagen) → ref, referenceName (el fichero de la referencia),
 //       placesOnDisk() → [{id, ref}] (ref: texto o null),
 //       readReference() → {exists, image}, saveReference(imagen) → boolean,
@@ -65,20 +67,15 @@ function createPlaces(deps) {
     return `sitios medidos con otra referencia (${ajenos.join(', ')}) y la de ahora es ${actual}: borra data/places/ o restaura la referencia`;
   }
 
-  // El nombre del sitio, o null si el owner no lo da o no es usable. Un id que ya
-  // existe se confirma antes de sustituirlo: el JSON es trabajo del owner.
-  function pedirSitio(pos, ref, ids) {
-    const texto = deps.prompts.ask('Nombre del sitio', '');
-    const hecho = deps.fromName(texto, pos, ref);
+  // El sitio a guardar, con el nombre automático `sitio-<n>` (la primera n libre):
+  // sin diálogo, porque el owner no lo completaba (7 de 10 pulsaciones acabaron
+  // en «sin nombre», medido en el móvil el 2026-11-27). Como el id es libre por
+  // construcción, tampoco hay nada que confirmar sustituir.
+  function nuevoSitio(pos, ref, ids) {
+    const hecho = deps.fromName(deps.nextName(ids), pos, ref);
     if (!hecho.ok) {
       registrar(`sitio: localizado en (${pos.x}, ${pos.y}) pero ${hecho.reason}, no se guarda`);
       deps.setStatus(`📍 ${hecho.reason}: no guardo nada`);
-      return null;
-    }
-    if (ids.indexOf(hecho.place.id) !== -1
-      && deps.prompts.confirm(`Ya tienes «${hecho.place.id}». ¿La sustituyo?`) !== true) {
-      registrar(`sitio: ${hecho.place.id} ya existe y no se sustituye`);
-      deps.setStatus(`📍 «${hecho.place.id}» ya existe: no guardo nada`);
       return null;
     }
     return hecho.place;
@@ -111,7 +108,7 @@ function createPlaces(deps) {
       const pos = posicion(referencia, toma.image);
       if (!pos.ok) return noLocalizado(pos.reason);
 
-      const sitio = pedirSitio(pos, deps.refOf(deps.referenceName, pos.nueva ? toma.image : referencia.image), ids);
+      const sitio = nuevoSitio(pos, deps.refOf(deps.referenceName, pos.nueva ? toma.image : referencia.image), ids);
       if (!sitio) return false;
 
       // La referencia va ANTES que el sitio: si solo se escribiera el sitio, un
@@ -123,14 +120,14 @@ function createPlaces(deps) {
       }
       if (!deps.savePlace(sitio)) {
         registrar(`sitio: no se pudo guardar ${sitio.id}`);
-        deps.setStatus(`📍 No pude guardar «${sitio.title}»`);
+        deps.setStatus(`📍 No pude guardar ${sitio.title}`);
         return false;
       }
 
       registrar(`sitio: ${sitio.id} en (${sitio.x}, ${sitio.y})`);
       deps.setStatus(pos.nueva
-        ? `📍 Referencia creada: «${sitio.title}» en (0, 0)`
-        : `📍 «${sitio.title}» en (${sitio.x}, ${sitio.y})`);
+        ? `📍 Referencia creada: ${sitio.title} en (0, 0)`
+        : `📍 Guardado ${sitio.title} en (${sitio.x}, ${sitio.y})`);
       return true;
     } finally {
       soltar(toma && toma.image);

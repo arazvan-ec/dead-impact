@@ -30,6 +30,7 @@ const flowMachine = require('./src/core/flow-machine');
 const flowValidate = require('./src/core/flow-validate');
 const recorderMachine = require('./src/core/recorder-machine');
 const routeRecorderModule = require('./src/core/route-recorder');
+const navigateModule = require('./src/core/navigate');
 const targetStoreModule = require('./src/core/target-store');
 const watcherModule = require('./src/core/watcher');
 const env = require('./src/autojs/env');
@@ -46,6 +47,7 @@ const minimapLocateModule = require('./src/core/minimap-locate');
 const placeModule = require('./src/core/place');
 const minimapModule = require('./src/autojs/minimap');
 const placesModule = require('./src/autojs/places');
+const goToModule = require('./src/autojs/go-to');
 
 // Cada cuánto mira el hilo de flujos si hay uno pedido. Solo es la latencia
 // entre elegirlo en la burbuja y que arranque.
@@ -210,6 +212,29 @@ function sitiosEnDisco(storeFs) {
     };
   });
 }
+
+// Los sitios de `data/places/` que pasan `validate`, por id. Lo que no pasa se
+// descarta POR SITIO con sus errores en el log y los demás siguen, como las rutas.
+function sitiosValidos(storeFs) {
+  const validos = [];
+  storeFs.loadPlaces(ajustes.placesDir).forEach((entrada) => {
+    if (entrada.error) {
+      registrar(`sitio ${entrada.file} descartado: ${entrada.error}`);
+      return;
+    }
+    const veredicto = placeModule.validate(entrada.place);
+    if (veredicto.ok !== true) {
+      registrar(`sitio ${entrada.file} descartado: ${veredicto.errors.join('; ')}`);
+      return;
+    }
+    validos.push(entrada.place);
+  });
+  return validos;
+}
+
+// El prefijo del id de las entradas «📍 Ir a <sitio>» del selector ⛓. Los ids
+// de flujo son kebab-case y no pueden llevar «:», así que no chocan con ninguno.
+const PREFIJO_IR_A = 'ir-a:';
 
 // Guardar un sitio: pasa `validate` ANTES de tocar el disco, como las rutas.
 function guardarSitio(storeFs, sitio) {
@@ -511,7 +536,12 @@ function main() {
   // `data/flows/` aparece al abrir el selector, sin reiniciar el script.
   function flujosDelSelector() {
     const fundido = targetStoreModule.merge(targets, storeFs.loadDevice(ajustes.deviceStorePath));
-    return flujosValidos(storeFs, fundido).map((f) => ({ id: f.id, title: f.title }));
+    const flujos = flujosValidos(storeFs, fundido).map((f) => ({ id: f.id, title: f.title }));
+    // Cada sitio guardado sale también en ⛓ como «📍 Ir a <sitio>», igual que cada
+    // ruta sale como «🧭 Ruta: …». No es un flujo: `ejecutarFlujo` lo reconoce por
+    // el prefijo y lo corre con `go-to`.
+    const irA = sitiosValidos(storeFs).map((sitio) => ({ id: PREFIJO_IR_A + sitio.id, title: '📍 Ir a ' + sitio.title }));
+    return flujos.concat(irA);
   }
 
   // El panel de rutas (🧭). Camina por el corredor y escribe su línea de estado
@@ -541,8 +571,8 @@ function main() {
   });
   const sitios = placesModule.createPlaces({
     log: registrar,
-    prompts: prompts,
     minimap: minimapa,
+    nextName: placeModule.nextName,
     fromName: placeModule.fromName,
     placesOnDisk: function () { return sitiosEnDisco(storeFs); },
     referenceName: ajustes.placesReferencePath.replace(/^.*\//, ''),
@@ -603,6 +633,32 @@ function main() {
     trazoDeJoystick: joystickTrazo.trazoDeJoystick,
   });
 
+  // «📍 Ir a <sitio>» (PR-4b-2). Camina por el corredor, localiza con el mismo
+  // minimapa que 📍 y oculta la burbuja en cada captura con la misma función.
+  const irA = goToModule.createGoTo({
+    log: registrar,
+    setStatus: function (texto) { overlay.setStatus(texto); },
+    settings: ajustes,
+    navigate: navigateModule,
+    minimap: minimapa,
+    readReference: function () { return storeFs.readReference(ajustes.placesReferencePath); },
+    referenceName: ajustes.placesReferencePath.replace(/^.*\//, ''),
+    refOf: placeModule.refOf,
+    placeById: function (id) {
+      return sitiosValidos(storeFs).filter((sitio) => sitio.id === id)[0] || null;
+    },
+    walkSession: function (fn) { return corredor.walkSession(fn); },
+    sinBurbuja: overlay.withoutBubble,
+    blockedBy: function () {
+      if (overlay.isPanelOpen()) return 'cierra el panel ☰ antes: tapa el minimapa';
+      if (panelDeRutas.isOpen()) return 'cierra el panel 🧭 antes: tapa el minimapa';
+      return null;
+    },
+    isCancelled: overlay.isCancelled,
+    sleep: sleep,
+    clock: { now: function () { return Date.now(); } },
+  });
+
   // Un solo hilo para TODOS los flujos, que espera a que se pida uno. No es
   // comodidad: la proyección de captura es POR HILO y `screen.capture()` solo
   // admite tres re-peticiones en todo el proceso, así que un hilo por flujo se
@@ -613,6 +669,10 @@ function main() {
 
   function ejecutarFlujo(id) {
     try {
+      if (id.indexOf(PREFIJO_IR_A) === 0) {
+        irA.go(id.slice(PREFIJO_IR_A.length));
+        return;
+      }
       // Se mide AQUI por lo mismo que en ▶: la pantalla pudo girar desde el arranque.
       const resAhora = env.deviceRes();
       const fundido = targetStoreModule.merge(targets, storeFs.loadDevice(ajustes.deviceStorePath));

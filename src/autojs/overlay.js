@@ -42,7 +42,8 @@ const LATIDO_MS = 1000;
 const LATIDOS_POR_LINEA = 30;
 
 // createOverlay(deps) -> {start, setStatus, onCommand, onModeChange, onFlowSelected,
-//   setFlowActive, isRunning, isCancelled, isReleased, release}
+//   setFlowActive, isRunning, isCancelled, isReleased, withoutBubble,
+//   isPanelOpen, release}
 // `deps.routePad` (opcional) es el panel de rutas de `route-pad.js`: 🧭 lo abre,
 // ■ lo para y soltar la interfaz lo cierra.
 // `deps.places` (opcional) es el 📍 de `places.js`: `mark(sinBurbuja)` guarda el
@@ -1428,6 +1429,10 @@ function createOverlay(deps) {
     isRunning: isRunning,
     isCancelled: isCancelled,
     isReleased: isReleased,
+    // Para «ir a» (`go-to.js`): captura con la burbuja oculta, como 📍, y si el
+    // panel ☰ (que no se oculta) está tapando el minimapa.
+    withoutBubble: sinBurbuja,
+    isPanelOpen: function () { return panelVisible; },
     release: release,
   };
 }
