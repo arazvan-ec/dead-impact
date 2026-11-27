@@ -789,6 +789,8 @@ function mocksDeSitios(extra) {
   return Object.assign({
     device: { width: 2316, height: 1080 },
     clip: clipConOrigenDeMain,
+    // La referencia que se lee de disco es el PNG que se guardó: un minimapa.
+    read: () => mocks.crearImagen({ width: 277, height: 273, nombre: 'referencia-leida' }),
     // Todos los trozos aparecen 2 px a la derecha y 23 más arriba en la
     // referencia: el personaje ha subido.
     findImage: (ref, trozo) => (esUnaToma(ref)
@@ -809,7 +811,7 @@ test('P1 📍 de punta a punta: el primero crea la referencia en (0, 0), el segu
     registro.burbuja.sitio.emitir('click');
 
     assert.deepEqual(JSON.parse(spies.files.contenido('data/places/aparicion.json')),
-      { id: 'aparicion', title: 'Aparición', x: 0, y: 0 });
+      { id: 'aparicion', title: 'Aparición', x: 0, y: 0, ref: 'referencia.png@277x273' });
     assert.equal(spies.images.save.length, 1);
     assert.deepEqual([spies.images.save[0].formato, spies.images.save[0].calidad], ['png', 100]);
     assert.notEqual(spies.files.contenido('data/places/referencia.png'), undefined, 'la referencia queda en su sitio');
@@ -819,7 +821,7 @@ test('P1 📍 de punta a punta: el primero crea la referencia en (0, 0), el segu
     registro.burbuja.sitio.emitir('click');
 
     const fundicion = JSON.parse(spies.files.contenido('data/places/fundicion.json'));
-    assert.deepEqual(fundicion, { id: 'fundicion', title: 'Fundición', x: 2, y: -23 });
+    assert.deepEqual(fundicion, { id: 'fundicion', title: 'Fundición', x: 2, y: -23, ref: 'referencia.png@277x273' });
     assert.deepEqual(sitioValidate.validate(fundicion), { ok: true });
     assert.equal(spies.images.save.length, 1, 'la referencia no se reescribe');
     assert.ok(lineas.some((l) => /(^|\s)sitio: fundicion en \(2, -23\)$/.test(l)));
@@ -857,5 +859,46 @@ test('P1 sin consenso (8 px entre dos trozos, el tercero perdido): se dice y no 
     const estado = registro.burbuja.estado.textos;
     assert.match(estado[estado.length - 1], /No localizado.*No guardo nada/);
     assert.equal(spies.dialogs.rawInput.length, 1, 'no se pregunta el nombre de lo que no se guarda');
+  }));
+});
+
+test('P1 con sitios en data/places/ pero sin referencia.png: 📍 no crea otra referencia que los deje huérfanos', () => {
+  const viejo = { id: 'fundicion', title: 'Fundición', x: 0, y: 0, ref: 'referencia.png@277x273' };
+  capturandoLog((lineas) => conMain({
+    mocks: mocksDeSitios({
+      rawInput: 'Nuevo',
+      files: { 'data/targets.json': '{}', 'data/places/fundicion.json': JSON.stringify(viejo) },
+    }),
+  }, (spies, registro) => {
+    registro.burbuja.sitio.emitir('click');
+
+    assert.equal(spies.files.contenido('data/places/referencia.png'), undefined, 'no hay referencia nueva');
+    assert.equal(spies.files.contenido('data/places/nuevo.json'), undefined);
+    assert.equal(spies.images.save.length, 0);
+    assert.deepEqual(spies.images.clip, [], 'ni recorta ningún minimapa');
+    assert.ok(lineas.some((l) => /sitio: no localizado \(hay 1 sitio\(s\) en data\/places\/ y falta referencia\.png/.test(l)));
+    const estado = registro.burbuja.estado.textos;
+    assert.match(estado[estado.length - 1], /restáurala o borra data\/places\//);
+  }));
+});
+
+test('P1 con un sitio medido contra otra referencia: 📍 se niega y no guarda nada', () => {
+  const ajeno = { id: 'fundicion', title: 'Fundición', x: 3, y: 4, ref: 'referencia.png@450x455' };
+  capturandoLog(() => conMain({
+    mocks: mocksDeSitios({
+      rawInput: 'Nuevo',
+      files: {
+        'data/targets.json': '{}',
+        'data/places/fundicion.json': JSON.stringify(ajeno),
+        'data/places/referencia.png': '<png 277x273>',
+      },
+    }),
+  }, (spies, registro) => {
+    registro.burbuja.sitio.emitir('click');
+
+    assert.equal(spies.files.contenido('data/places/nuevo.json'), undefined);
+    assert.equal(spies.dialogs.rawInput.length, 0);
+    const estado = registro.burbuja.estado.textos;
+    assert.match(estado[estado.length - 1], /otra referencia \(fundicion\).*referencia\.png@277x273/);
   }));
 });

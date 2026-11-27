@@ -13,6 +13,8 @@ const place = require('../src/core/place');
 const RUTA = path.join(__dirname, '..', 'src', 'autojs', 'places.js');
 const { createPlaces } = require(RUTA);
 
+const REF = 'referencia.png@277x273';
+
 function imagen(nombre) {
   const i = { nombre: nombre, recycleCount: 0, width: 277, height: 273 };
   i.recycle = function () { i.recycleCount += 1; };
@@ -46,7 +48,11 @@ function armar(o) {
       },
     },
     fromName: place.fromName,
-    placeIds: () => op.ids || [],
+    referenceName: 'referencia.png',
+    refOf: place.refOf,
+    // Los sitios que ya hay en disco. `op.ids` son los de la referencia de
+    // ahora (277x273); `op.enDisco` da la lista entera, {id, ref}.
+    placesOnDisk: () => op.enDisco || (op.ids || []).map((id) => ({ id: id, ref: REF })),
     readReference: () => { registro.orden.push('readReference'); return referencia; },
     saveReference: (img) => { registro.orden.push('saveReference'); registro.refs.push(img); return op.refOk !== false; },
     savePlace: (p) => { registro.orden.push('savePlace'); registro.saved.push(p); return op.placeOk !== false; },
@@ -61,7 +67,7 @@ test('sin referencia: el minimapa de ahora pasa a ser la referencia y el sitio q
   assert.equal(t.places.mark(t.sinBurbuja), true);
 
   assert.deepEqual(t.registro.refs, [t.actual], 'la referencia es el minimapa recién capturado');
-  assert.deepEqual(t.registro.saved, [{ id: 'fundicion', title: 'Fundición', x: 0, y: 0 }]);
+  assert.deepEqual(t.registro.saved, [{ id: 'fundicion', title: 'Fundición', x: 0, y: 0, ref: REF }]);
   assert.deepEqual(t.registro.localiza, [], 'no hay con qué localizar');
   assert.ok(t.registro.logs.includes('sitio: fundicion en (0, 0)'));
   assert.match(t.registro.estados[t.registro.estados.length - 1], /Referencia creada.*Fundición.*\(0, 0\)/);
@@ -76,7 +82,7 @@ test('con referencia: localiza contra ella y guarda el sitio en lo localizado', 
 
   assert.deepEqual(t.registro.localiza, [[t.referencia.image, t.actual]]);
   assert.deepEqual(t.registro.refs, [], 'la referencia NO se reescribe');
-  assert.deepEqual(t.registro.saved, [{ id: 'fundicion', title: 'Fundición', x: -23, y: 4.5 }]);
+  assert.deepEqual(t.registro.saved, [{ id: 'fundicion', title: 'Fundición', x: -23, y: 4.5, ref: REF }]);
   assert.ok(t.registro.logs.includes('sitio: fundicion en (-23, 4.5)'));
   assert.deepEqual(t.registro.asks, [['Nombre del sitio', '']]);
 });
@@ -209,4 +215,54 @@ test('una referencia ilegible se rechaza ANTES de capturar nada', () => {
   const t = armar({ referencia: { exists: true, image: null }, nombre: 'x' });
   t.places.mark(t.sinBurbuja);
   assert.deepEqual(t.registro.orden, ['readReference']);
+});
+
+test('la referencia nueva se mide con el tamaño de ESA toma, y el sitio nuevo guarda contra cuál se midió', () => {
+  const t = armar({ referencia: { exists: false, image: null }, nombre: 'A1' });
+  t.actual.width = 450;
+  t.actual.height = 455;
+  t.places.mark(t.sinBurbuja);
+  assert.equal(t.registro.saved[0].ref, 'referencia.png@450x455');
+
+  const u = armar({ nombre: 'A1' });
+  u.places.mark(u.sinBurbuja);
+  assert.equal(u.registro.saved[0].ref, 'referencia.png@277x273', 'con referencia, la de la referencia leída');
+});
+
+test('sin referencia pero con sitios en data/places/: no crea otra referencia ni captura, y dice qué hacer', () => {
+  const t = armar({
+    referencia: { exists: false, image: null },
+    enDisco: [{ id: 'fundicion', ref: REF }],
+    nombre: 'A1',
+  });
+
+  assert.equal(t.places.mark(t.sinBurbuja), false);
+
+  assert.match(t.registro.estados[0], /1 sitio\(s\) en data\/places\/ y falta referencia\.png: restáurala o borra data\/places\/.*No guardo nada/);
+  assert.deepEqual(t.registro.orden, ['readReference'], 'ni oculta la burbuja ni captura');
+  assert.deepEqual(t.registro.refs, []);
+  assert.deepEqual(t.registro.saved, []);
+});
+
+test('sitios medidos con otra referencia (o sin marca) bloquean 📍 antes de capturar', () => {
+  [
+    [{ id: 'a', ref: REF }, { id: 'viejo', ref: 'referencia.png@450x455' }],
+    [{ id: 'sinmarca', ref: null }],
+  ].forEach((enDisco) => {
+    const t = armar({ enDisco: enDisco, nombre: 'A1' });
+    assert.equal(t.places.mark(t.sinBurbuja), false);
+    assert.match(t.registro.estados[0], /otra referencia \((viejo|sinmarca)\).*borra data\/places\/ o restaura la referencia.*No guardo nada/);
+    assert.deepEqual(t.registro.orden, ['readReference']);
+    assert.deepEqual(t.registro.saved, []);
+  });
+});
+
+test('sitios de la misma referencia no estorban', () => {
+  const t = armar({ enDisco: [{ id: 'a', ref: REF }, { id: 'b', ref: REF }], nombre: 'A1' });
+  assert.equal(t.places.mark(t.sinBurbuja), true);
+});
+
+test('sin referencia y sin sitios: el primer 📍 sigue creándola', () => {
+  const t = armar({ referencia: { exists: false, image: null }, enDisco: [], nombre: 'A1' });
+  assert.equal(t.places.mark(t.sinBurbuja), true);
 });

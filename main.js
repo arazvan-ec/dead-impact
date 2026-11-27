@@ -199,11 +199,15 @@ function guardarRuta(storeFs, ruta) {
   return storeFs.saveRoute(ajustes.routesDir, ruta);
 }
 
-// Los ids que ya ocupan un fichero de `data/places/`, válido o no: guardar un
-// sitio escribe `<id>.json`, y lo que choca es el nombre del fichero.
-function idsDeSitios(storeFs) {
+// Lo que ya hay en `data/places/`, válido o no: guardar un sitio escribe
+// `<id>.json`, y lo que choca es el nombre del fichero. `ref` es contra qué
+// referencia se midió (null si el JSON no lo dice o no es un texto).
+function sitiosEnDisco(storeFs) {
   return storeFs.loadPlaces(ajustes.placesDir).map((entrada) => {
-    return entrada.file.replace(/^.*\//, '').replace(/\.json$/, '');
+    return {
+      id: entrada.file.replace(/^.*\//, '').replace(/\.json$/, ''),
+      ref: entrada.place && typeof entrada.place.ref === 'string' ? entrada.place.ref : null,
+    };
   });
 }
 
@@ -540,7 +544,9 @@ function main() {
     prompts: prompts,
     minimap: minimapa,
     fromName: placeModule.fromName,
-    placeIds: function () { return idsDeSitios(storeFs); },
+    placesOnDisk: function () { return sitiosEnDisco(storeFs); },
+    referenceName: ajustes.placesReferencePath.replace(/^.*\//, ''),
+    refOf: placeModule.refOf,
     readReference: function () { return storeFs.readReference(ajustes.placesReferencePath); },
     saveReference: function (imagen) { return storeFs.saveReference(ajustes.placesReferencePath, imagen); },
     savePlace: function (sitio) { return guardarSitio(storeFs, sitio); },

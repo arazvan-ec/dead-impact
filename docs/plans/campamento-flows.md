@@ -261,8 +261,9 @@ partida.
       con TRES trozos y aceptar solo si dos coinciden (±3 px); bucle cerrado
       con pasos cortos, porque a ciegas deriva. Sin medir aún: si un único
       minimapa de referencia cubre todo el Campamento.
-- [ ] Forma de los datos: `Sitio = { id, title, x, y }` en coordenadas del
-      minimapa de referencia (`data/places/<id>.json`) y la referencia en
+- [ ] Forma de los datos: `Sitio = { id, title, x, y, ref }` en coordenadas del
+      minimapa de referencia (`data/places/<id>.json`; `ref` es
+      `referencia.png@<ancho>x<alto>`, la referencia con la que se midió) y la referencia en
       `data/places/referencia.png` (PNG a calidad 100: sin plugin). Se guarda
       poniéndose en el sitio y pulsando 📍. El primer 📍 crea la referencia
       con ese sitio en (0, 0).

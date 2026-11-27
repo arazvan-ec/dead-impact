@@ -18,8 +18,10 @@
 // la captura bloquean.
 
 // createPlaces(deps) -> {mark}
-// deps: log, prompts, minimap {current, reference, localize}, fromName(texto, pos) →
-//       {ok, place} | {ok: false, reason}, placeIds() → [id],
+// deps: log, prompts, minimap {current, reference, localize},
+//       fromName(texto, pos, ref) → {ok, place} | {ok: false, reason},
+//       refOf(fichero, imagen) → ref, referenceName (el fichero de la referencia),
+//       placesOnDisk() → [{id, ref}] (ref: texto o null),
 //       readReference() → {exists, image}, saveReference(imagen) → boolean,
 //       savePlace(place) → boolean, setStatus(texto).
 function createPlaces(deps) {
@@ -49,17 +51,31 @@ function createPlaces(deps) {
     return resultado.ok ? { ok: true, x: resultado.x, y: resultado.y, nueva: false } : resultado;
   }
 
+  // Por qué los sitios que ya hay no valen con la referencia de ahora, o null.
+  // Una marca `ref` que no es la de la referencia actual (o que falta) es un
+  // sitio medido contra otra cosa: ni se mezcla con los nuevos ni se usa.
+  function conflictoDeReferencia(referencia, guardados) {
+    if (guardados.length === 0) return null;
+    if (!referencia.exists) {
+      return `hay ${guardados.length} sitio(s) en data/places/ y falta ${deps.referenceName}: restáurala o borra data/places/`;
+    }
+    const actual = deps.refOf(deps.referenceName, referencia.image);
+    const ajenos = guardados.filter((g) => g.ref !== actual).map((g) => g.id);
+    if (ajenos.length === 0) return null;
+    return `sitios medidos con otra referencia (${ajenos.join(', ')}) y la de ahora es ${actual}: borra data/places/ o restaura la referencia`;
+  }
+
   // El nombre del sitio, o null si el owner no lo da o no es usable. Un id que ya
   // existe se confirma antes de sustituirlo: el JSON es trabajo del owner.
-  function pedirSitio(pos) {
+  function pedirSitio(pos, ref, ids) {
     const texto = deps.prompts.ask('Nombre del sitio', '');
-    const hecho = deps.fromName(texto, pos);
+    const hecho = deps.fromName(texto, pos, ref);
     if (!hecho.ok) {
       registrar(`sitio: localizado en (${pos.x}, ${pos.y}) pero ${hecho.reason}, no se guarda`);
       deps.setStatus(`📍 ${hecho.reason}: no guardo nada`);
       return null;
     }
-    if (deps.placeIds().indexOf(hecho.place.id) !== -1
+    if (ids.indexOf(hecho.place.id) !== -1
       && deps.prompts.confirm(`Ya tienes «${hecho.place.id}». ¿La sustituyo?`) !== true) {
       registrar(`sitio: ${hecho.place.id} ya existe y no se sustituye`);
       deps.setStatus(`📍 «${hecho.place.id}» ya existe: no guardo nada`);
@@ -79,6 +95,14 @@ function createPlaces(deps) {
     const referencia = deps.readReference();
     if (referencia.exists && !referencia.image) return noLocalizado('la referencia no se puede leer');
 
+    // Los sitios de `data/places/` solo valen con la referencia con la que se
+    // midieron. Sin referencia, una nueva dejaría huérfanos los que hay; con
+    // otra, sus (x, y) ya no significan nada. Se rechaza ANTES de capturar.
+    const guardados = deps.placesOnDisk();
+    const conflicto = conflictoDeReferencia(referencia, guardados);
+    if (conflicto) return noLocalizado(conflicto);
+    const ids = guardados.map((g) => g.id);
+
     let toma = null;
     try {
       toma = sinBurbuja(() => (referencia.exists ? deps.minimap.current() : deps.minimap.reference()));
@@ -87,7 +111,7 @@ function createPlaces(deps) {
       const pos = posicion(referencia, toma.image);
       if (!pos.ok) return noLocalizado(pos.reason);
 
-      const sitio = pedirSitio(pos);
+      const sitio = pedirSitio(pos, deps.refOf(deps.referenceName, pos.nueva ? toma.image : referencia.image), ids);
       if (!sitio) return false;
 
       // La referencia va ANTES que el sitio: si solo se escribiera el sitio, un
