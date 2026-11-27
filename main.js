@@ -541,8 +541,8 @@ function main() {
   });
   const sitios = placesModule.createPlaces({
     log: registrar,
-    prompts: prompts,
     minimap: minimapa,
+    nextName: placeModule.nextName,
     fromName: placeModule.fromName,
     placesOnDisk: function () { return sitiosEnDisco(storeFs); },
     referenceName: ajustes.placesReferencePath.replace(/^.*\//, ''),

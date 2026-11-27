@@ -807,28 +807,28 @@ function esUnaToma(ref) {
 }
 
 test('P1 📍 de punta a punta: el primero crea la referencia en (0, 0), el segundo localiza y guarda', () => {
-  capturandoLog((lineas) => conMain({ mocks: mocksDeSitios({ rawInput: ['Aparición', 'Fundición'] }) }, (spies, registro) => {
+  capturandoLog((lineas) => conMain({ mocks: mocksDeSitios({}) }, (spies, registro) => {
     registro.burbuja.sitio.emitir('click');
 
-    assert.deepEqual(JSON.parse(spies.files.contenido('data/places/aparicion.json')),
-      { id: 'aparicion', title: 'Aparición', x: 0, y: 0, ref: 'referencia.png@277x273' });
+    assert.deepEqual(JSON.parse(spies.files.contenido('data/places/sitio-1.json')),
+      { id: 'sitio-1', title: 'sitio-1', x: 0, y: 0, ref: 'referencia.png@277x273' });
     assert.equal(spies.images.save.length, 1);
     assert.deepEqual([spies.images.save[0].formato, spies.images.save[0].calidad], ['png', 100]);
     assert.notEqual(spies.files.contenido('data/places/referencia.png'), undefined, 'la referencia queda en su sitio');
     assert.equal(spies.files.contenido('data/places/referencia.png.tmp'), undefined);
-    assert.ok(lineas.some((l) => /(^|\s)sitio: aparicion en \(0, 0\)$/.test(l)));
+    assert.ok(lineas.some((l) => /(^|\s)sitio: sitio-1 en \(0, 0\)$/.test(l)));
 
     registro.burbuja.sitio.emitir('click');
 
-    const fundicion = JSON.parse(spies.files.contenido('data/places/fundicion.json'));
-    assert.deepEqual(fundicion, { id: 'fundicion', title: 'Fundición', x: 2, y: -23, ref: 'referencia.png@277x273' });
+    const fundicion = JSON.parse(spies.files.contenido('data/places/sitio-2.json'));
+    assert.deepEqual(fundicion, { id: 'sitio-2', title: 'sitio-2', x: 2, y: -23, ref: 'referencia.png@277x273' });
     assert.deepEqual(sitioValidate.validate(fundicion), { ok: true });
     assert.equal(spies.images.save.length, 1, 'la referencia no se reescribe');
-    assert.ok(lineas.some((l) => /(^|\s)sitio: fundicion en \(2, -23\)$/.test(l)));
+    assert.ok(lineas.some((l) => /(^|\s)sitio: sitio-2 en \(2, -23\)$/.test(l)));
     assert.ok(lineas.some((l) => /minimapa: trozos \(2, -23\) · \(2, -23\) · \(2, -23\)$/.test(l)));
     assert.deepEqual(spies.toasts.filter((t) => /sitio|📍|referencia/i.test(t)), [], 'sin toast');
     const estado = registro.burbuja.estado.textos;
-    assert.match(estado[estado.length - 1], /📍 «Fundición» en \(2, -23\)/);
+    assert.match(estado[estado.length - 1], /^📍 Guardado sitio-2 en \(2, -23\)$/);
     assert.deepEqual(spies.gestures, [], 'ni un gesto');
   }));
 });
@@ -839,7 +839,6 @@ test('P1 sin consenso (8 px entre dos trozos, el tercero perdido): se dice y no 
   capturandoLog((lineas) => conMain({
     store: {},
     mocks: mocksDeSitios({
-      rawInput: ['Aparición', 'Lejos'],
       findImage: (ref, trozo) => {
         if (esUnaToma(ref)) return { x: trozo.origen.x, y: trozo.origen.y };
         const h = hallazgos[k % 3];
@@ -858,7 +857,7 @@ test('P1 sin consenso (8 px entre dos trozos, el tercero perdido): se dice y no 
     assert.ok(lineas.some((l) => /sitio: no localizado \(los trozos no coinciden/.test(l)));
     const estado = registro.burbuja.estado.textos;
     assert.match(estado[estado.length - 1], /No localizado.*No guardo nada/);
-    assert.equal(spies.dialogs.rawInput.length, 1, 'no se pregunta el nombre de lo que no se guarda');
+    assert.equal(spies.dialogs.rawInput.length, 0, '📍 no pregunta nombres');
   }));
 });
 
