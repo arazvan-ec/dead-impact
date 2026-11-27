@@ -13,7 +13,7 @@
 // AutoJS6). Los recortes son imágenes nuevas y sí se reciclan; el del minimapa
 // completo lo recicla quien lo pide (`snapshot`).
 
-// createMinimap(deps) -> {snapshot, localize}
+// createMinimap(deps) -> {snapshot, current, reference, localize}
 // deps: settings, log, capture() -> Image|null, locate(results, tolerancePx).
 function createMinimap(deps) {
   const registrar = deps.log;
@@ -37,6 +37,67 @@ function createMinimap(deps) {
     } catch (error) {
       registrar(`minimapa: no se pudo recortar (${error})`);
       return { error: 'no se pudo recortar el minimapa' };
+    }
+  }
+
+  function soltar(imagen) {
+    try {
+      if (imagen) imagen.recycle();
+    } catch (error) {
+      registrar(`minimapa: no se pudo liberar una imagen (${error})`);
+    }
+  }
+
+  // La primera captura tras volver al juego puede salir recortada o vieja, y el
+  // 📍 corre en un worker nuevo cuya primera captura además vuelve a pedir la
+  // proyección (`screen.js`, `trasFallarLaCaptura`). `tools/sonda-minimapa.js`
+  // lo resolvía así: descartar una captura y esperar antes de la buena. Esa
+  // captura descartada es el frame de `captureScreen()`: no se recicla.
+  function asentar() {
+    deps.capture();
+    sleep(cfg.settleMs);
+  }
+
+  // current() -> {image} | {error}: `snapshot` tras asentar la captura. Es lo que
+  // se compara con una referencia que ya existe.
+  function current() {
+    asentar();
+    return snapshot();
+  }
+
+  // reference() -> {image} | {error}
+  //
+  // El minimapa que va a ser la REFERENCIA de todos los sitios. Una referencia
+  // mala envenena todo lo que se guarde después, así que no se crea con una sola
+  // toma: se asienta la captura, se toman DOS (con una pausa, para que no sean el
+  // mismo frame) y la segunda se localiza contra la primera con la misma regla de
+  // consenso que usa 📍. Hay referencia solo si salen en (0, 0) ±`referenceTolerancePx`.
+  // Una toma recortada o vieja no encaja con la siguiente, y quien camina mientras
+  // tanto tampoco. Si no, `error` y no se guarda nada. La imagen devuelta es de
+  // quien la pide.
+  function reference() {
+    asentar();
+    const primera = snapshot();
+    if (primera.error) return primera;
+    sleep(cfg.referenceGapMs);
+    const segunda = snapshot();
+    if (segunda.error) {
+      soltar(primera.image);
+      return segunda;
+    }
+    try {
+      const veredicto = localize(primera.image, segunda.image);
+      if (!veredicto.ok) {
+        soltar(primera.image);
+        return { error: `dos tomas del minimapa no coinciden (${veredicto.reason}), no creo la referencia` };
+      }
+      if (Math.abs(veredicto.x) > cfg.referenceTolerancePx || Math.abs(veredicto.y) > cfg.referenceTolerancePx) {
+        soltar(primera.image);
+        return { error: `el minimapa se movió entre dos tomas (${veredicto.x}, ${veredicto.y}), no creo la referencia` };
+      }
+      return { image: primera.image };
+    } finally {
+      soltar(segunda.image);
     }
   }
 
@@ -76,7 +137,7 @@ function createMinimap(deps) {
     return deps.locate(resultados, cfg.agreeTolerancePx);
   }
 
-  return { snapshot: snapshot, localize: localize };
+  return { snapshot: snapshot, current: current, reference: reference, localize: localize };
 }
 
 module.exports = { createMinimap: createMinimap };

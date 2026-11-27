@@ -35,7 +35,10 @@ function armar(o) {
       confirm: (t) => { registro.orden.push('confirm'); registro.confirms.push(t); return op.confirma === true; },
     },
     minimap: {
-      snapshot: () => { registro.orden.push('snapshot'); return op.toma || { image: actual }; },
+      // `current`: el minimapa para comparar con una referencia que existe.
+      // `reference`: el que va a SER la referencia (doble toma, exigente).
+      current: () => { registro.orden.push('current'); return op.toma || { image: actual }; },
+      reference: () => { registro.orden.push('reference'); return op.toma || { image: actual }; },
       localize: (ref, act) => {
         registro.orden.push('localize');
         registro.localiza.push([ref, act]);
@@ -151,7 +154,7 @@ test('si la referencia no se puede guardar, no se guarda el sitio; si el sitio n
 test('la burbuja se oculta SOLO para capturar: el nombre se pregunta con ella ya visible', () => {
   const t = armar({ nombre: 'A1' });
   t.places.mark(t.sinBurbuja);
-  assert.deepEqual(t.registro.orden.slice(0, 4), ['oculta', 'snapshot', 'visible', 'readReference']);
+  assert.deepEqual(t.registro.orden.slice(0, 4), ['readReference', 'oculta', 'current', 'visible']);
   assert.ok(t.registro.orden.indexOf('ask') > t.registro.orden.indexOf('visible'));
 });
 
@@ -175,4 +178,35 @@ test('un recicle que lanza no tumba el 📍', () => {
   t.actual.recycle = function () { throw new Error('ya reciclada'); };
   assert.equal(t.places.mark(t.sinBurbuja), true);
   assert.ok(t.registro.logs.some((l) => /no se pudo liberar una imagen/.test(l)));
+});
+
+test('la toma que va a SER la referencia es la exigente; contra una que existe basta la normal', () => {
+  const nueva = armar({ referencia: { exists: false, image: null }, nombre: 'A1' });
+  nueva.places.mark(nueva.sinBurbuja);
+  assert.deepEqual(nueva.registro.orden.filter((o) => o === 'current' || o === 'reference'), ['reference']);
+
+  const vieja = armar({ nombre: 'A1' });
+  vieja.places.mark(vieja.sinBurbuja);
+  assert.deepEqual(vieja.registro.orden.filter((o) => o === 'current' || o === 'reference'), ['current']);
+});
+
+test('si las dos tomas de la referencia no coinciden: se dice y no se guarda NADA, ni referencia ni sitio', () => {
+  const t = armar({
+    referencia: { exists: false, image: null },
+    toma: { error: 'el minimapa se movió entre dos tomas (9, 0), no creo la referencia' },
+    nombre: 'A1',
+  });
+
+  assert.equal(t.places.mark(t.sinBurbuja), false);
+
+  assert.match(t.registro.estados[0], /No localizado: el minimapa se movió.*No guardo nada/);
+  assert.deepEqual(t.registro.refs, []);
+  assert.deepEqual(t.registro.saved, []);
+  assert.deepEqual(t.registro.asks, []);
+});
+
+test('una referencia ilegible se rechaza ANTES de capturar nada', () => {
+  const t = armar({ referencia: { exists: true, image: null }, nombre: 'x' });
+  t.places.mark(t.sinBurbuja);
+  assert.deepEqual(t.registro.orden, ['readReference']);
 });

@@ -791,8 +791,17 @@ function mocksDeSitios(extra) {
     clip: clipConOrigenDeMain,
     // Todos los trozos aparecen 2 px a la derecha y 23 más arriba en la
     // referencia: el personaje ha subido.
-    findImage: (ref, trozo) => ({ x: trozo.origen.x + 2, y: trozo.origen.y - 23 }),
+    findImage: (ref, trozo) => (esUnaToma(ref)
+      ? { x: trozo.origen.x, y: trozo.origen.y }
+      : { x: trozo.origen.x + 2, y: trozo.origen.y - 23 }),
   }, extra);
+}
+
+// La referencia se toma dos veces y la segunda se busca en la primera: ahí el
+// personaje está quieto, (0, 0). Lo que se busca en la referencia LEÍDA de disco
+// (`images.read`) es lo que cambia de sitio.
+function esUnaToma(ref) {
+  return ref.nombre === 'recorte';
 }
 
 test('P1 📍 de punta a punta: el primero crea la referencia en (0, 0), el segundo localiza y guarda', () => {
@@ -830,6 +839,7 @@ test('P1 sin consenso (8 px entre dos trozos, el tercero perdido): se dice y no 
     mocks: mocksDeSitios({
       rawInput: ['Aparición', 'Lejos'],
       findImage: (ref, trozo) => {
+        if (esUnaToma(ref)) return { x: trozo.origen.x, y: trozo.origen.y };
         const h = hallazgos[k % 3];
         k += 1;
         return h && { x: trozo.origen.x + h.x, y: trozo.origen.y + h.y };

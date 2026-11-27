@@ -18,7 +18,7 @@
 // la captura bloquean.
 
 // createPlaces(deps) -> {mark}
-// deps: log, prompts, minimap {snapshot, localize}, fromName(texto, pos) →
+// deps: log, prompts, minimap {current, reference, localize}, fromName(texto, pos) →
 //       {ok, place} | {ok: false, reason}, placeIds() → [id],
 //       readReference() → {exists, image}, saveReference(imagen) → boolean,
 //       savePlace(place) → boolean, setStatus(texto).
@@ -45,7 +45,6 @@ function createPlaces(deps) {
   // `referencia` es lo que devolvió `readReference`.
   function posicion(referencia, actual) {
     if (!referencia.exists) return { ok: true, x: 0, y: 0, nueva: true };
-    if (!referencia.image) return { ok: false, reason: 'la referencia no se puede leer' };
     const resultado = deps.minimap.localize(referencia.image, actual);
     return resultado.ok ? { ok: true, x: resultado.x, y: resultado.y, nueva: false } : resultado;
   }
@@ -74,12 +73,17 @@ function createPlaces(deps) {
   // `sinBurbuja(fn)` corre `fn` con la burbuja oculta y devuelve lo que `fn`
   // devuelve: la burbuja puede estar encima del minimapa (se arrastra a
   // cualquier parte) y saldría dentro de la referencia y de cada búsqueda.
+  // Primero se mira si hay referencia, porque de ello depende qué toma se hace:
+  // la que va a SER la referencia es doble y exigente (`minimap.reference`).
   function mark(sinBurbuja) {
-    const toma = sinBurbuja(() => deps.minimap.snapshot());
-    if (toma.error) return noLocalizado(toma.error);
-
     const referencia = deps.readReference();
+    if (referencia.exists && !referencia.image) return noLocalizado('la referencia no se puede leer');
+
+    let toma = null;
     try {
+      toma = sinBurbuja(() => (referencia.exists ? deps.minimap.current() : deps.minimap.reference()));
+      if (toma.error) return noLocalizado(toma.error);
+
       const pos = posicion(referencia, toma.image);
       if (!pos.ok) return noLocalizado(pos.reason);
 
@@ -105,7 +109,7 @@ function createPlaces(deps) {
         : `📍 «${sitio.title}» en (${sitio.x}, ${sitio.y})`);
       return true;
     } finally {
-      soltar(toma.image);
+      soltar(toma && toma.image);
       soltar(referencia.image);
     }
   }

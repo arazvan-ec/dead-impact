@@ -205,3 +205,97 @@ test('localize: no depende del tamaño de la referencia (un mapa cosido de ~450x
     assert.deepEqual(minimapa.localize(grande, actual), { ok: true, x: 140, y: 200, agree: 2 });
   });
 });
+
+// --- tomar la referencia y el minimapa de comparación -----------------------
+//
+// La primera captura tras volver al juego puede salir cortada o vieja, y el 📍
+// corre en un worker nuevo: se descarta una y se espera. La referencia, además,
+// envenena todos los sitios si sale mal: se toman dos y tienen que localizarse
+// entre sí en (0, 0).
+
+const TIPOS_DE_TOMA = ['images.captureScreen', 'sleep', 'images.clip'];
+
+function secuencia(spies) {
+  return spies.eventos.filter((e) => TIPOS_DE_TOMA.indexOf(e.tipo) !== -1)
+    .map((e) => (e.tipo === 'sleep' ? `sleep ${e.ms}` : e.tipo));
+}
+
+// Los recortes que va creando `clip`, en orden: el primero que no mide 80x80 es
+// un minimapa.
+function recortesRegistrados() {
+  const todos = [];
+  const clip = (img, x, y, w, h) => { const c = clipConOrigen(img, x, y, w, h); todos.push(c); return c; };
+  return { todos: todos, clip: clip, minimapas: () => todos.filter((c) => c.width === 277) };
+}
+
+test('current: descarta una captura y espera 500 ms ANTES de recortar el minimapa', () => {
+  conMinimapa({}, ({ spies, minimapa, frame }) => {
+    const r = minimapa.current();
+
+    assert.ok(r.image);
+    assert.deepEqual(secuencia(spies), ['images.captureScreen', 'sleep 500', 'images.captureScreen', 'images.clip']);
+    assert.equal(frame.recycleCount, 0, 'la captura descartada tampoco se recicla: es el frame de captureScreen()');
+  });
+});
+
+test('reference: descarta una captura, espera, toma DOS minimapas con una pausa y localiza uno en el otro', () => {
+  const rec = recortesRegistrados();
+  const quieto = { x: 0, y: 0 };
+  conMinimapa({ clip: rec.clip, findImage: aparecen([quieto, quieto, quieto]) }, ({ spies, minimapa, frame }) => {
+    const r = minimapa.reference();
+
+    assert.deepEqual(secuencia(spies).slice(0, 7), [
+      'images.captureScreen', 'sleep 500',
+      'images.captureScreen', 'images.clip',
+      'sleep 150',
+      'images.captureScreen', 'images.clip',
+    ]);
+    const [primera, segunda] = rec.minimapas();
+    assert.ok(r.image === primera, 'la referencia es la PRIMERA toma');
+    spies.images.findImage.forEach((b) => assert.ok(b.img === primera, 'los trozos de la segunda se buscan en la primera'));
+    assert.equal(primera.recycleCount, 0, 'la referencia es de quien la pide');
+    assert.equal(segunda.recycleCount, 1, 'la segunda toma ya no sirve');
+    assert.equal(frame.recycleCount, 0);
+    assert.ok(spies.logs.includes('minimapa: trozos (0, 0) · (0, 0) · (0, 0)'), 'el log por trozo es lo que el owner lee');
+  });
+});
+
+test('reference: las dos tomas salen a ±1 px: vale; a 2 px: no', () => {
+  const casi = { x: 1, y: -1 };
+  conMinimapa({ findImage: aparecen([casi, casi, casi]) }, ({ minimapa }) => {
+    assert.ok(minimapa.reference().image, '(1, -1) es ruido de redondeo, no movimiento');
+  });
+  const lejos = { x: 2, y: 0 };
+  const rec = recortesRegistrados();
+  conMinimapa({ clip: rec.clip, findImage: aparecen([lejos, lejos, lejos]) }, ({ minimapa }) => {
+    const r = minimapa.reference();
+    assert.ok(!r.image, 'sin referencia');
+    assert.match(r.error, /se movió entre dos tomas \(2, 0\).*no creo la referencia/);
+    rec.minimapas().forEach((m) => assert.equal(m.recycleCount, 1, 'sin referencia, las dos tomas se liberan'));
+  });
+});
+
+test('reference: dos tomas que no se localizan entre sí (recortada, vieja) no dan referencia', () => {
+  const rec = recortesRegistrados();
+  conMinimapa({ clip: rec.clip, findImage: aparecen([{ x: 0, y: 0 }, null, { x: 40, y: 9 }]) }, ({ minimapa, spies }) => {
+    const r = minimapa.reference();
+
+    assert.ok(!r.image, 'sin referencia');
+    assert.match(r.error, /dos tomas del minimapa no coinciden.*no creo la referencia/);
+    rec.minimapas().forEach((m) => assert.equal(m.recycleCount, 1));
+    assert.ok(spies.logs.some((l) => /^minimapa: trozos /.test(l)));
+  });
+});
+
+test('reference: si la segunda toma no se puede hacer, error y la primera se libera', () => {
+  const rec = recortesRegistrados();
+  let capturas = 0;
+  const frame = mocks.crearImagen({ width: 2316, height: 1080, nombre: 'frame' });
+  conMinimapa({ clip: rec.clip, captureScreen: () => { capturas += 1; return capturas === 3 ? null : frame; } }, ({ minimapa }) => {
+    const r = minimapa.reference();
+
+    assert.match(r.error, /sin captura/);
+    assert.equal(rec.minimapas().length, 1);
+    assert.equal(rec.minimapas()[0].recycleCount, 1);
+  });
+});

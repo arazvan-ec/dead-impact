@@ -164,5 +164,13 @@ module.exports = {
     findLevel: 0,
     // Dos trozos coinciden si difieren a lo sumo esto en cada eje.
     agreeTolerancePx: 3,
+    // Antes de mirar el minimapa se descarta una captura y se espera `settleMs`:
+    // la primera tras volver al juego sale cortada (`sonda-caminar`, y la sonda
+    // del minimapa descarta una y espera 500 ms antes de su referencia).
+    settleMs: 500,
+    // La referencia se toma DOS veces con esta pausa entre medias, y las dos
+    // tienen que localizarse entre sí en (0, 0) ±`referenceTolerancePx`.
+    referenceGapMs: 150,
+    referenceTolerancePx: 1,
   },
 };
