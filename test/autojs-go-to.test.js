@@ -44,8 +44,9 @@ function armar(o) {
     settings: ajustes,
     navigate: navigate,
     minimap: {
-      current: () => {
+      current: (yaAsentada) => {
         w.orden.push('current');
+        w.asentadas = (w.asentadas || []).concat(yaAsentada === true);
         if (op.sinCaptura) return { error: 'sin captura de pantalla' };
         const toma = imagen('toma');
         w.tomas.push(toma);
@@ -110,6 +111,14 @@ test('cada iteración deja en el log «ir-a: <sitio> desde (x, y) → paso <dir>
   assert.equal(lineas.length, w.pasos.length, 'una línea por paso andado');
   lineas.forEach((l) => assert.match(l, /^ir-a: al desde \(-?[\d.]+, -?[\d.]+\) → paso [a-z-]+ \d+ ms/));
   assert.ok(w.estados.some((e) => /^📍 Ir a al: paso 1, a 50 px$/.test(e)), 'la burbuja enseña el progreso');
+});
+
+test('solo la primera captura del bucle se asienta: las demás no esconden ■ medio segundo', () => {
+  const w = armar({ inicio: { x: 100, y: 60 } });
+  w.irA.go('al');
+  assert.ok(w.asentadas.length > 2);
+  assert.deepEqual(w.asentadas.slice(0, 2), [false, true], 'la primera asienta, la segunda ya no');
+  assert.ok(w.asentadas.slice(1).every((a) => a === true));
 });
 
 test('la burbuja se oculta durante CADA captura, y solo durante ella', () => {

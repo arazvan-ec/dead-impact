@@ -192,6 +192,9 @@ module.exports = {
     // bloqueado; `maxBlocked` seguidos, atascado.
     blockedFraction: 0.3,
     maxBlocked: 3,
+    // Por debajo de este avance esperado (px) un paso no se juzga: el ruido de
+    // ~1 px lo confundiría con un bloqueo.
+    minJudgePx: 5,
     // Localizaciones fallidas seguidas antes de darse por perdido.
     maxLost: 3,
     // Red de seguridad: el Campamento mide ~450 px, a ~19 px por paso largo

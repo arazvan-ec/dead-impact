@@ -117,7 +117,13 @@ function navStep(estado, obs, ahora) {
   let lado = estado.side;
   if (estado.last) {
     const esperado = estado.last.ms / cfg.msPerPx;
-    if (navAvance(estado.last, pos) < esperado * cfg.blockedFraction) {
+    // Un paso corto no se juzga: si se esperaba avanzar menos de `minJudgePx`,
+    // el ~1 px de ruido de la localización podría hacerlo pasar por bloqueado
+    // justo al llegar (la rampa de 100 ms al borde come la mitad de un paso de
+    // 150 ms). Ni cuenta como bloqueado ni rompe una racha.
+    if (esperado < cfg.minJudgePx) {
+      // sin juicio: se deja todo como estaba
+    } else if (navAvance(estado.last, pos) < esperado * cfg.blockedFraction) {
       bloqueados += 1;
       if (estado.last.kind === 'perpendicular') lado = -lado;
     } else {

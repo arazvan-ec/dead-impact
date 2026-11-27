@@ -133,11 +133,17 @@ test('el umbral del 30%: 5.7 px de 18.75 avanza, 5.5 px no', () => {
   assert.equal(paso(a.state, ve(0, -5.5)).state.blocked, 1);
 });
 
-test('lo esperado sale de la duración del paso: uno corto de 150 ms espera 4.7 px', () => {
+test('un paso corto (se esperan < 5 px) no se juzga: el ruido de ~1 px lo confundiría con un bloqueo', () => {
   const a = paso(arrancar({ x: 0, y: -4 }), ve(0, 0));
   assert.equal(a.action.ms, 150);
-  assert.equal(paso(a.state, ve(0, -1.5)).state.blocked, 0, '1.5 px ≥ 30% de 4.7');
-  assert.equal(paso(a.state, ve(0, -1.3)).state.blocked, 1);
+  assert.equal(paso(a.state, ve(0, 0)).state.blocked, 0, 'sin avance, pero 4.7 px esperados no se juzgan');
+});
+
+test('lo esperado sale de la duración del paso: uno de 200 ms espera 6.25 px y sí se juzga', () => {
+  const a = paso(arrancar({ x: 0, y: -6.25 }), ve(0, 0));
+  assert.equal(a.action.ms, 200);
+  assert.equal(paso(a.state, ve(0, -1.9)).state.blocked, 0, '1.9 px ≥ 30% de 6.25');
+  assert.equal(paso(a.state, ve(0, -1.8)).state.blocked, 1);
 });
 
 test('alterna izquierda y derecha: directo, izquierda, derecha y a la tercera atascado', () => {

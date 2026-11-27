@@ -42,8 +42,8 @@ function createGoTo(deps) {
   // Dónde está el personaje ahora, en coordenadas de la referencia:
   // `{ok: true, x, y}` o `{ok: false, reason}`. El minimapa de ahora es una
   // imagen nuestra, siempre se recicla.
-  function observar(referencia) {
-    const toma = deps.sinBurbuja(() => deps.minimap.current());
+  function observar(referencia, yaAsentada) {
+    const toma = deps.sinBurbuja(() => deps.minimap.current(yaAsentada));
     if (toma.error) return { ok: false, reason: toma.error };
     try {
       return deps.minimap.localize(referencia, toma.image);
@@ -70,6 +70,9 @@ function createGoTo(deps) {
   function bucle(sitio, referencia, caminar) {
     const titulo = sitio.title;
     let estado = deps.navigate.init({ x: sitio.x, y: sitio.y }, cfg, deps.clock.now());
+    // La primera captura del bucle se asienta (descartar una y esperar); las
+    // siguientes no, ver `minimap.current`.
+    let asentada = false;
     for (;;) {
       if (deps.isCancelled()) return terminar(titulo, { reason: 'cancelado', message: 'parado con ■' });
       // 🛡 se puede encender a mitad: el gesto saldría simulado y el bucle
@@ -82,7 +85,8 @@ function createGoTo(deps) {
       const tapado = deps.blockedBy();
       if (tapado) return terminar(titulo, { reason: 'tapado', message: tapado });
 
-      const obs = observar(referencia);
+      const obs = observar(referencia, asentada);
+      asentada = true;
       if (!obs.ok) registrar(`ir-a: ${titulo} sin posición (${obs.reason})`);
       const salida = deps.navigate.step(estado, obs, deps.clock.now());
       estado = salida.state;

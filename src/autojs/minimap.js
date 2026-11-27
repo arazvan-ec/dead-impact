@@ -58,10 +58,13 @@ function createMinimap(deps) {
     sleep(cfg.settleMs);
   }
 
-  // current() -> {image} | {error}: `snapshot` tras asentar la captura. Es lo que
-  // se compara con una referencia que ya existe.
-  function current() {
-    asentar();
+  // current(yaAsentada) -> {image} | {error}: `snapshot` tras asentar la
+  // captura. Es lo que se compara con una referencia que ya existe. Asentar solo
+  // hace falta la primera vez en un hilo (o tras volver al juego): «Ir a» toma
+  // decenas seguidas en el mismo hilo y pasa `true` desde la segunda, para no
+  // esconder la burbuja —y ■ con ella— 500 ms en cada paso.
+  function current(yaAsentada) {
+    if (yaAsentada !== true) asentar();
     return snapshot();
   }
 
